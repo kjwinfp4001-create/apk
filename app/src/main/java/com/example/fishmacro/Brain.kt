@@ -71,16 +71,17 @@ class Brain {
     private var barSeen = 0
     private var gaugeLostAt = 0L
     private var lastAny = 0L
-    private var lastGaugeT = 0L   // 게이지나 바가 마지막으로 보인 시각
+    private var lastGaugeT = 0L
+    private var wPrev = -1.0; private var wMove = 0   // 게이지나 바가 마지막으로 보인 시각
 
-    fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW
+    fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW || st == St.PAUSE
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
     fun forgetGauge() { peak = -1.0; rise = -1.0; period = -1.0; changed = true }
 
     var log: MutableList<String>? = null   // 테스트용 기록
-    private fun go(s: St, now: Long) { log?.add("$now ${st}->$s r=$retries m=$gaugeMiss"); st = s; stAt = now; seen = 0 }
+    private fun go(s: St, now: Long) { if (s == St.WAIT) { wPrev = -1.0; wMove = 0 }; log?.add("$now ${st}->$s r=$retries m=$gaugeMiss"); st = s; stAt = now; seen = 0 }
 
     private fun startCast(now: Long, t: Touch) {
         t.tap(); tapTime = now
@@ -117,6 +118,16 @@ class Brain {
             St.CHARGE -> charge(now, g, t)
             St.THROW -> afterThrow(now, g)
             St.WAIT -> {
+                // 입질 대기 중에 움직이는 게이지가 보이면 아직 안 던진 것 → 던지기 단계로
+                if (g != null) {
+                    if (wPrev >= 0 && abs(g - wPrev) > 0.02) wMove++
+                    wPrev = g
+                    if (wMove >= 2) {
+                        wMove = 0; wPrev = -1.0
+                        gMax = -1.0; tUp = -1.0; gPrev = -1.0; gaugeSeenAt = now; tapTime = now; seenMoving = 0
+                        go(St.CHARGE, now); return
+                    }
+                }
                 seen = if (b != null) seen + 1 else 0
                 if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; fight(now, b!!, t) }
             }
@@ -144,11 +155,6 @@ class Brain {
                 gaugeMiss++
                 if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now); return }
                 retries++; startCast(now, t)
-            }
-            // 게이지가 보이다가 2초 넘게 사라졌으면 이미 던진 것 → 입질 대기
-            else if (gaugeSeenAt != 0L && seenMoving >= 3) {
-                if (gaugeLostAt == 0L) gaugeLostAt = now
-                else if (now - gaugeLostAt > 2000) { gaugeLostAt = 0; go(St.WAIT, now) }
             }
             gPrev = -1.0
             return
@@ -204,6 +210,7 @@ class Brain {
         calPrev = g ?: -1.0
         if (!calDone && g != null && calStill >= 2 && calDir != 0 && peak > 0) {
             val frac = (g / peak).coerceAtMost(1.0)
+            if (frac < 0.3) { calDone = true; return }   // 말이 안 되는 값(인식 실패)은 기록·보정에서 뺌
             lastPower = frac
             recentPowers.addLast(frac); while (recentPowers.size > 5) recentPowers.removeFirst()
             val target = power / 100.0
@@ -226,7 +233,7 @@ class Brain {
         if (g != null) lastGaugeT = now
         if (now - stAt > 1300) {
             if (calDone) go(St.WAIT, now)
-            else if (g == null && seenMoving >= 3 && now - lastGaugeT > 300) go(St.WAIT, now)
+            else if (g == null && seenMoving >= 3 && now - lastGaugeT > 600) go(St.WAIT, now)
             else if (g == null && seenMoving < 3) { gaugeMiss++; if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now) } else { retries++; go(St.IDLE, now) } }
         }
     }

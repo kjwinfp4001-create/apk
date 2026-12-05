@@ -80,10 +80,10 @@ class FishService : Service() {
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         brain.power = 100
         baseCatches = prefs.getInt("catches", 0)
-        brain.latencyMs = prefs.getFloat("lat2", 80f).toDouble()
-        brain.peak = prefs.getFloat("gpeak", -1f).toDouble()
-        brain.rise = prefs.getFloat("grise", -1f).toDouble()
-        brain.period = prefs.getFloat("gper", -1f).toDouble()
+        brain.latencyMs = prefs.getFloat("lat3", 80f).toDouble()
+        brain.peak = prefs.getFloat("gpeak3", -1f).toDouble()
+        brain.rise = prefs.getFloat("grise3", -1f).toDouble()
+        brain.period = prefs.getFloat("gper3", -1f).toDouble()
         Detector.wt = 215   // 흰색 기준 고정(버튼 삭제)
     }
 
@@ -91,10 +91,10 @@ class FishService : Service() {
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY)
-        .putInt("power2", brain.power).putFloat("lat2", brain.latencyMs.toFloat())
-        .putFloat("avgPow", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow", -1f) else brain.recentPowers.average().toFloat())
+        .putInt("power2", brain.power).putFloat("lat3", brain.latencyMs.toFloat())
+        .putFloat("avgPow3", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow3", -1f) else brain.recentPowers.average().toFloat())
         .putInt("catches", baseCatches + brain.catches)
-        .putFloat("gpeak", brain.peak.toFloat()).putFloat("grise", brain.rise.toFloat()).putFloat("gper", brain.period.toFloat()).putInt("wt", Detector.wt).apply()
+        .putFloat("gpeak3", brain.peak.toFloat()).putFloat("grise3", brain.rise.toFloat()).putFloat("gper3", brain.period.toFloat()).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -202,7 +202,7 @@ class FishService : Service() {
                     Detector.detect(a, r.width(), r.height())?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
             } else last = null
-            if (!groi.isEmpty && (idle || brain.needGauge())) {
+            if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L))) {   // 입질 대기 중에도 가끔 게이지 확인
                 gv = crop(img, toCap(groi), true)?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
             } else gv = null
             fcnt++

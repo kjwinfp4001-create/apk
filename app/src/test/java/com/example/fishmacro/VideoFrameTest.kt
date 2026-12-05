@@ -71,3 +71,27 @@ class VideoGaugeTest {
         assertTrue(v[3] > 0.7)
     }
 }
+
+/** 사용자 폰 스크린샷: 게이지 범위를 넓게 잡은 경우(40%쯤 찬 게이지)와 바가 없는 바 범위 */
+class ScreenshotTest {
+    private fun load(n: String) = javaClass.classLoader!!.getResourceAsStream(n)!!.use { loadRgb(it) }
+    @Test fun wideGaugeRange() {
+        val (px0, w0, h0) = load("shot_gauge.rgb")
+        for (sc in listOf(1.0, 0.5)) {
+            val (px, w, h) = if (sc == 1.0) Triple(px0, w0, h0) else downscale(px0, w0, h0, sc)
+            val v = Detector.gauge(px, w, h)
+            println("스크린샷 게이지 x$sc → $v")
+            assertNotNull("넓은 범위에서 게이지 못 찾음 x$sc", v)
+            assertTrue("게이지 값 이상 x$sc: $v", v!! in 0.25..0.5)
+        }
+    }
+    @Test fun noBar() {
+        val (px0, w0, h0) = load("shot_nobar.rgb")
+        for (sc in listOf(1.0, 0.5)) {
+            val (px, w, h) = if (sc == 1.0) Triple(px0, w0, h0) else downscale(px0, w0, h0, sc)
+            val b = Detector.detect(px, w, h)
+            println("스크린샷 바 없음 x$sc → $b")
+            assertTrue("바가 없는데 찾았다고 함 x$sc", b == null)
+        }
+    }
+}

@@ -201,8 +201,8 @@ object Detector {
             val width = ge - gs + 1
             val outlined = (1..4).any { d -> gs - d >= 0 && isDark[gs - d] } && (1..4).any { d -> ge + d < w && isDark[ge + d] }
             var top = 0; for (x in gs..ge) if (fill[x] > top) top = fill[x]
-            // 너무 가는 색(옆을 지나가는 물체)은 무시. 테두리가 있거나, 범위의 60% 이하 폭의 세로 막대면 게이지
-            if (width >= maxOf(2, w / 5) && (outlined || width <= maxOf(3, w * 6 / 10))) return top.toDouble() / h
+            // 너무 가는 색(옆을 지나가는 물체)은 무시: 게이지는 세로로 길쭉하니 높이 기준으로 판단
+            if (width >= maxOf(2, h / 30) && (outlined || width <= maxOf(3, w * 6 / 10))) return top.toDouble() / h
         }
         // 테두리만 보임 → 빈 게이지
         val first = isDark.indexOfFirst { it }

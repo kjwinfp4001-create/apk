@@ -102,10 +102,10 @@ class MainActivity : Activity() {
             addView(label(v, 20f, c, true).apply { gravity = Gravity.CENTER })
             addView(label(n, 11f, SUB).apply { gravity = Gravity.CENTER })
         })
-        val avg = p.getFloat("avgPow", -1f)
+        val avg = p.getFloat("avgPow3", -1f)
         stat(if (avg >= 0) "${(avg * 100).toInt()}%" else "-", "최근 평균 파워", MINT)
         stat("${p.getInt("catches", 0)}", "잡은 수", TEXT)
-        stat(if (p.getFloat("lat2", -1f) >= 0) "${p.getFloat("lat2", 0f).toInt()}ms" else "-", "학습된 지연", TEXT)
+        stat(if (p.getFloat("lat3", -1f) >= 0) "${p.getFloat("lat3", 0f).toInt()}ms" else "-", "학습된 지연", TEXT)
     }
 
     private fun stepCard(n: Int, title: String, sub: String, done: Boolean, current: Boolean = false, f: () -> Unit) =
