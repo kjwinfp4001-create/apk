@@ -79,7 +79,8 @@ class Brain {
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
     fun forgetGauge() { peak = -1.0; rise = -1.0; period = -1.0; changed = true }
 
-    private fun go(s: St, now: Long) { st = s; stAt = now; seen = 0 }
+    var log: MutableList<String>? = null   // 테스트용 기록
+    private fun go(s: St, now: Long) { log?.add("$now ${st}->$s r=$retries m=$gaugeMiss"); st = s; stAt = now; seen = 0 }
 
     private fun startCast(now: Long, t: Touch) {
         t.tap(); tapTime = now
@@ -294,8 +295,9 @@ class Brain {
         }
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
-        errAvg = errAvg * 0.97 + (b.fishX - b.pillC) * 0.03
-        val e = fishP - pillP + errAvg * 0.8
+        // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
+        errAvg = (errAvg + (b.fishX - b.pillC) * 0.03).coerceIn(-b.pillW / 2.0, b.pillW / 2.0)
+        val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)

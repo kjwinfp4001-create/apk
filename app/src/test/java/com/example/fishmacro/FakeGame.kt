@@ -43,6 +43,7 @@ class FakeGame(seed: Int) : Touch {
     private var endMs = 1000L
     private var fightAt = 0L
 
+    val log = mutableListOf<String>()
     var caught = 0; var lost = 0
     var biasSum = 0.0; var biasN = 0
     val bias get() = if (biasN == 0) 0.0 else biasSum / biasN
@@ -72,6 +73,7 @@ class FakeGame(seed: Int) : Touch {
     }
 
     private fun onTap() {
+        log.add("$now tap@$phase")
         if (rnd.nextDouble() < 0.1) { ignored++; return }   // 가끔 탭이 무시됨
         when (phase) {
             P.READY -> { phase = P.CHARGE; gStart = now; phaseAt = now }

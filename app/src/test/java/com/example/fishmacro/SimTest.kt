@@ -9,6 +9,7 @@ class SimTest {
         val game = FakeGame(seed)
         val brain = Brain()
         brain.reset(0)
+        brain.log = mutableListOf()
         val limit = 20 * 60 * 1000L     // 최대 20분(시뮬레이션 시간)
         var badFrames = 0; var fightFrames = 0
         while (game.caught < target && game.now < limit && !(frame >= 100 && game.powers.size >= 12)) {
@@ -29,6 +30,10 @@ class SimTest {
             "던지기까지=${castAvg.toInt()}ms(주기 ${game.periodMs.toInt()}) 무시된탭=${game.ignored} 재시도=${brain.retries} " +
             "보정지연=${brain.latencyMs.toInt()}ms 파워=${game.powers.joinToString(",") { "%.2f".format(it) }}"
         println(msg)
+        if (game.caught < target && frame < 100) {
+            println("  게임: " + game.log.takeLast(25).joinToString(" | "))
+            println("  앱: " + brain.log!!.takeLast(25).joinToString(" | "))
+        }
         if (frame < 100) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.12)
         if (frame >= 100) {
             // 6fps: 작은 바 조종은 한계가 있으니, 멈추지 않고 계속 던지는지·파워만 확인
