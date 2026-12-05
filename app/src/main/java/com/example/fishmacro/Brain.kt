@@ -35,6 +35,9 @@ class Brain {
     var peak = -1.0            // 게이지 최고점 값
     var period = -1.0          // 게이지 왕복 주기(ms)
     var rise = -1.0            // 기준선(최고점의 55%)을 올라 지난 뒤 최고점까지(ms)
+    // 파워가 좋았을 때(95% 이상)의 값 → 나빠지면 여기로 되돌림
+    var goodLat = -1.0; var goodPeriod = -1.0; var goodRise = -1.0
+    private var reverted = false
     var lastPower = -1.0; private set
     val recentPowers = ArrayDeque<Double>()  // 최근 5번 던진 파워
     var changed = false        // 학습값이 바뀜 (저장용)
@@ -188,7 +191,9 @@ class Brain {
                 val tDown = gPrevT + dt * (gPrev - lvl) / (gPrev - g)
                 val r = (tDown - tUp) / 2
                 val p = (tDown - tUp) / 0.45          // 삼각파: 기준선 위에 있는 시간 = 주기의 45%
-                if (r in 50.0..3000.0) {
+                // 이미 배운 주기와 15% 넘게 다르면 잘못 잰 것 → 버림
+                val ok = r in 50.0..3000.0 && (period < 0 || abs(p - period) / period <= 0.15)
+                if (ok) {
                     rise = if (rise < 0) r else rise * 0.7 + r * 0.3
                     period = if (period < 0) p else period * 0.7 + p * 0.3
                     changed = true
@@ -251,11 +256,26 @@ class Brain {
                         val sure = maxOf(40.0, frameDt * 0.75)
                         val late = if (abs(dtF) > sure) dtF > 0 else calDir < 0
                         val gain = if (frameDt > 80) 0.35 else 0.6
-                        latencyMs = (latencyMs + (if (late) err else -err) * gain).coerceIn(0.0, 400.0)
+                        val step = ((if (late) err else -err) * gain).coerceIn(-30.0, 30.0)   // 한 번에 최대 30ms
+                        latencyMs = (latencyMs + step).coerceIn(0.0, 400.0)
                         changed = true
                     }
+                    if (frac >= 0.95) {   // 좋았을 때 값 기억
+                        goodLat = latencyMs; goodPeriod = period; goodRise = rise; reverted = false; changed = true
+                    }
                     badRun = if (frac < 0.85) badRun + 1 else 0
-                    if (badRun >= 3) { latencyMs = 80.0; badRun = 0; changed = true }
+                    if (badRun >= 3) {
+                        badRun = 0; changed = true
+                        if (goodLat >= 0 && goodPeriod > 0 && !reverted) {
+                            // 좋았을 때 값으로 되돌림
+                            latencyMs = goodLat; period = goodPeriod; rise = goodRise; reverted = true
+                            log?.add("REVERT lat=${latencyMs.toInt()} period=${period.toInt()}")
+                        } else {
+                            // 되돌려도 안 되면 주기·지연을 처음부터 다시 학습
+                            period = -1.0; rise = -1.0; latencyMs = if (goodLat >= 0) goodLat else 80.0; reverted = false
+                            log?.add("RELEARN")
+                        }
+                    }
                     log?.add("THROW frac=${"%.2f".format(frac)} lat=${latencyMs.toInt()}")
                 }
             }

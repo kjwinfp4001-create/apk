@@ -79,6 +79,9 @@ class FishService : Service() {
         brain.peak = prefs.getFloat("gpeak5", -1f).toDouble()
         brain.period = prefs.getFloat("gper5", -1f).toDouble()
         brain.rise = prefs.getFloat("grise5", -1f).toDouble()
+        brain.goodLat = prefs.getFloat("goodLat5", -1f).toDouble()
+        brain.goodPeriod = prefs.getFloat("goodPer5", -1f).toDouble()
+        brain.goodRise = prefs.getFloat("goodRise5", -1f).toDouble()
         Detector.wt = 215
     }
 
@@ -89,7 +92,8 @@ class FishService : Service() {
         .putInt("power2", brain.power).putFloat("lat5", brain.latencyMs.toFloat())
         .putFloat("avgPow5", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow5", -1f) else brain.recentPowers.average().toFloat())
         .putInt("catches", baseCatches + brain.catches)
-        .putFloat("gpeak5", brain.peak.toFloat()).putFloat("gper5", brain.period.toFloat()).putFloat("grise5", brain.rise.toFloat()).putInt("wt", Detector.wt).apply()
+        .putFloat("gpeak5", brain.peak.toFloat()).putFloat("gper5", brain.period.toFloat()).putFloat("grise5", brain.rise.toFloat())
+        .putFloat("goodLat5", brain.goodLat.toFloat()).putFloat("goodPer5", brain.goodPeriod.toFloat()).putFloat("goodRise5", brain.goodRise.toFloat()).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
