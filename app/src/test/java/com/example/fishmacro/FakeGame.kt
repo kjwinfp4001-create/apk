@@ -47,6 +47,9 @@ class FakeGame(seed: Int) : Touch {
     var caught = 0; var lost = 0
     var biasSum = 0.0; var biasN = 0
     val bias get() = if (biasN == 0) 0.0 else biasSum / biasN
+    var centerSum = 0.0
+    /** 가운데 오차: 물고기가 작은 바 가운데서 평균 얼마나 떨어져 있나 (0=정가운데, 1=끝) */
+    val centerErr get() = if (biasN == 0) 0.0 else centerSum / biasN
     val powers = mutableListOf<Double>()
     var now = 0L; private set
     private var pillVel = 0.0
@@ -132,7 +135,7 @@ class FakeGame(seed: Int) : Touch {
                 val d = fishT - fishX
                 fishX += d.coerceIn(-fishSpd * dt, fishSpd * dt)
                 // 진행도
-                if (now - fightAt > 2500) { biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++ }  // 시작 직후(멈춤+따라잡기)는 빼고   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
+                if (now - fightAt > 2500) { biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++; centerSum += kotlin.math.abs(fishX - (pillX + pw / 2)) / (pw / 2) }  // 시작 직후(멈춤+따라잡기)는 빼고   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
                 val inside = fishX >= pillX && fishX <= pillX + pw
                 progress += if (inside) dt * 0.22 else -dt * 0.18
                 if (progress >= 1) { caught++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
