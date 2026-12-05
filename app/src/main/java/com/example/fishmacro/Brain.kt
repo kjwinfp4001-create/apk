@@ -73,7 +73,6 @@ class Brain {
     private var vmax = 0.0
     private var cmd = false; private var cmdAt = 0L
     var errAvg = 0.0; private set
-    private var hover = 0.0
     var centerErr = 0.0; private set      // 가운데 오차(상태창 표시): 0=정가운데, 1=끝
 
     private var barSeen = 0
@@ -364,17 +363,7 @@ class Brain {
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)
-        var want = e - stop > 0
-
-        // 가운데 근처 + 거의 같은 속도: 짧게 눌렀다 뗐다를 섞어서 그 자리에 떠 있게 (크게 흔들리지 않게)
-        val half = b.pillW / 2.0
-        val vth = maxOf(vmax * 0.25, 0.02)
-        if (accR > 0 && accL > 0 && abs(e) < half * 0.3 && abs(rv) < vth) {
-            val base = aL / (aR + aL)                               // 제자리에 있으려면 이만큼 눌러야 함
-            val duty = (base + 1.0 * e / half - 0.6 * rv / vth).coerceIn(0.0, 1.0)
-            hover += duty
-            want = if (hover >= 1.0) { hover -= 1.0; true } else false
-        } else hover = 0.0
+        val want = e - stop > 0
 
         if (want != cmd) cmdAt = now
         cmd = want
