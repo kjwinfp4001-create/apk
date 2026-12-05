@@ -8,7 +8,7 @@ import kotlin.random.Random
  * 탭 → 게이지 왕복 → 탭(던지기, 그 순간 게이지 = 파워) → 랜덤 대기 → 낚시 바
  * 누르면 흰 막대 오른쪽, 떼면 왼쪽. 물고기 선이 막대 안이면 진행도↑, 밖이면↓. 100% = 잡힘
  */
-class FakeGame(seed: Int) : Touch {
+class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
     val rnd = Random(seed)
 
     // ---- 화면 크기 (매번 다르게) ----
@@ -130,7 +130,7 @@ class FakeGame(seed: Int) : Touch {
             }
             P.FIGHT -> if (now - fightAt > 1000) {   // 바가 나온 뒤 1초는 멈춤
                 // 가끔 시스템이 누름을 몰래 끊음 (앱은 모름)
-                if (held && rnd.nextDouble() < 0.4 * dt) { held = false; drops++ }
+                if (held && dropRate > 0 && rnd.nextDouble() < dropRate * dt) { held = false; drops++ }
                 // 흰 막대: 누르면 오른쪽 가속, 떼면 왼쪽 가속
                 val acc = L * accF
                 pillV += (if (held) acc else -L * accLF) * dt

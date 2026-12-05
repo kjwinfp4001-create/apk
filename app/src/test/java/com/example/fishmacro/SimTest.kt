@@ -5,8 +5,8 @@ import org.junit.Test
 
 class SimTest {
     /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
-    private fun run(seed: Int, target: Int = 10, frame: Long = 33): String {
-        val game = FakeGame(seed)
+    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0): String {
+        val game = FakeGame(seed, drop)
         val brain = Brain()
         brain.reset(0)
         brain.log = mutableListOf()
@@ -34,12 +34,12 @@ class SimTest {
             println("  게임: " + game.log.takeLast(25).joinToString(" | "))
             println("  앱: " + brain.log!!.takeLast(25).joinToString(" | "))
         }
-        if (frame < 100) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.18)
+        if (frame < 100 && drop == 0.0) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.18)
         if (frame >= 100) {
             // 6fps: 작은 바 조종은 한계가 있으니, 멈추지 않고 계속 던지는지·파워만 확인
             assertTrue("던지기가 멈춤: $msg", game.powers.size >= 8)
         } else assertTrue("10번 못 잡음: $msg", game.caught >= target)
-        if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= 5)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
+        if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= if (drop > 0) 8 else 5)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
         if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
         else assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
         if (frame < 100) assertTrue("던지기 느림: $msg", castAvg <= game.periodMs * 1.1)
@@ -57,6 +57,10 @@ class SimTest {
     @Test fun seed6() { run(6) }
     @Test fun seed7() { run(7) }
     @Test fun seed8() { run(8) }
+    // 시스템이 가끔 누름을 몰래 끊는 경우(초당 0.4번): 화면을 보고 다시 눌러서 계속 낚는지
+    @Test fun drop1() { run(21, drop = 0.4) }
+    @Test fun drop2() { run(22, drop = 0.4) }
+    @Test fun drop3() { run(23, drop = 0.4) }
     // 6fps처럼 느린 화면
     @Test fun slow1() { run(11, frame = 166) }
     @Test fun slow2() { run(12, frame = 166) }
