@@ -374,12 +374,12 @@ class Brain {
 
         // 화면으로 누름 확인: 누르고 있는데 계속 왼쪽으로 가속 → 누름이 끊김 → 새로 누르기
         //                    뗐는데 계속 오른쪽으로 가속 → 뗌이 안 들어감 → 확실히 떼기
-        val acc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
+        val pAcc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
         prevPv = pv; prevPvT = now
         val settled = now - cmdAt > latencyMs + 250
         val vth = 0.02
         val wrong = settled && want == cmd &&
-            ((cmd && pv < -vth && acc <= 0) || (!cmd && pv > vth && acc >= 0))
+            ((cmd && pv < -vth && pAcc <= 0) || (!cmd && pv > vth && pAcc >= 0))
         wrongRun = if (wrong) wrongRun + 1 else 0
         if (wrongRun >= 5) {
             wrongRun = 0; fixes++; cmdAt = now
