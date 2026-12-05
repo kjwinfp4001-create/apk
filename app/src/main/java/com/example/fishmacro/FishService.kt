@@ -84,6 +84,7 @@ class FishService : Service() {
         brain.goodLat = prefs.getFloat("goodLat5", -1f).toDouble()
         brain.goodPeriod = prefs.getFloat("goodPer5", -1f).toDouble()
         brain.goodRise = prefs.getFloat("goodRise5", -1f).toDouble()
+        brain.periodN = prefs.getInt("perN5", 0)
         Detector.wt = 215
     }
 
@@ -95,7 +96,7 @@ class FishService : Service() {
         .putFloat("avgPow5", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow5", -1f) else brain.recentPowers.average().toFloat())
         .putInt("catches", baseCatches + brain.catches)
         .putFloat("gpeak5", brain.peak.toFloat()).putFloat("gper5", brain.period.toFloat()).putFloat("grise5", brain.rise.toFloat())
-        .putFloat("goodLat5", brain.goodLat.toFloat()).putFloat("goodPer5", brain.goodPeriod.toFloat()).putFloat("goodRise5", brain.goodRise.toFloat()).putInt("wt", Detector.wt).apply()
+        .putFloat("goodLat5", brain.goodLat.toFloat()).putFloat("goodPer5", brain.goodPeriod.toFloat()).putFloat("goodRise5", brain.goodRise.toFloat()).putInt("perN5", brain.periodN).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -299,7 +300,7 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = (if (brain.st == Brain.St.FIGHT) "가운데 오차 ${(brain.centerErr * 100).toInt()}% · " else "") + "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
+        diagText?.text = (if (brain.st == Brain.St.FIGHT) "가운데 오차 ${(brain.centerErr * 100).toInt()}% · " else "") + (if (brain.recentPowers.size >= 5) "평균 ${(brain.recentPowers.average() * 100).toInt()}% (최고 ${(brain.bestAvg * 100).toInt()}%) · " else "") + "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)

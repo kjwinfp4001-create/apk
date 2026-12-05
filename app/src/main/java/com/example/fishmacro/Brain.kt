@@ -41,6 +41,9 @@ class Brain {
     var rise = -1.0            // 기준선(최고점의 55%)을 올라 지난 뒤 최고점까지(ms)
     // 파워가 좋았을 때(95% 이상)의 값 → 나빠지면 여기로 되돌림
     var goodLat = -1.0; var goodPeriod = -1.0; var goodRise = -1.0
+    var periodN = 0                    // 주기를 잰 횟수 (3번까지 학습, 그 뒤 고정)
+    private var devRun = 0; private var devSum = 0.0
+    var bestAvg = -1.0; private set    // 최근 5번 평균 파워 중 가장 좋았던 값
     private var reverted = false
     var lastPower = -1.0; private set
     val recentPowers = ArrayDeque<Double>()  // 최근 5번 던진 파워
@@ -79,6 +82,7 @@ class Brain {
     var errAvg = 0.0; private set
     private var prevPv = 0.0; private var prevPvT = 0L
     private var wrongRun = 0
+    private var lastRefresh = 0L; private var refreshRight = false
     private var minPillL = Int.MAX_VALUE; private var maxPillR = Int.MIN_VALUE
     var fixes = 0; private set            // 화면을 보고 누름/뗌을 다시 보낸 횟수
     var centerErr = 0.0; private set      // 가운데 오차(상태창 표시): 0=정가운데, 1=끝
@@ -94,7 +98,7 @@ class Brain {
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
-    fun forgetGauge() { peak = -1.0; period = -1.0; rise = -1.0; changed = true }
+    fun forgetGauge() { peak = -1.0; period = -1.0; rise = -1.0; periodN = 0; bestAvg = -1.0; changed = true }
 
     var log: MutableList<String>? = null   // 테스트용 기록
     private fun go(s: St, now: Long) {
@@ -202,9 +206,18 @@ class Brain {
                 // 이미 배운 주기와 15% 넘게 다르면 잘못 잰 것 → 버림
                 val ok = r in 50.0..3000.0 && (period < 0 || abs(p - period) / period <= 0.15)
                 if (ok) {
-                    rise = if (rise < 0) r else rise * 0.7 + r * 0.3
-                    period = if (period < 0) p else period * 0.7 + p * 0.3
-                    changed = true
+                    if (periodN < 3) {
+                        // 처음 3번은 학습
+                        rise = if (rise < 0) r else rise * 0.7 + r * 0.3
+                        period = if (period < 0) p else period * 0.7 + p * 0.3
+                        periodN++; changed = true
+                    } else if (abs(p - period) / period > 0.03) {
+                        // 학습 뒤에는 고정: 3번 연속 같은 쪽으로 3% 넘게 다를 때만 바꿈
+                        val sgn = if (p > period) 1 else -1
+                        devRun = if (devRun * sgn > 0) devRun + sgn else sgn
+                        devSum = if (abs(devRun) == 1) p else devSum + p
+                        if (abs(devRun) >= 3) { period = devSum / 3; rise = period * 0.45 / 2; devRun = 0; changed = true }
+                    } else devRun = 0
                     // 방금 지난 최고점 + 주기 = 다음 최고점
                     schedule(now, (tUp + tDown) / 2 + period, t); gPrev = g; gPrevT = now; return
                 }
@@ -254,6 +267,7 @@ class Brain {
                 if (frac >= 0.3) {
                     lastPower = frac
                     recentPowers.addLast(frac); while (recentPowers.size > 5) recentPowers.removeFirst()
+                    if (recentPowers.size >= 5) bestAvg = maxOf(bestAvg, recentPowers.average())
                     val target = power / 100.0
                     if (period > 0 && frac < target - 0.01) {
                         // 멈춘 시각이 노린 최고점보다 뒤면 늦게 뗀 것 → 지연을 늘려 더 일찍, 앞이면 줄임
@@ -263,8 +277,11 @@ class Brain {
                         // 화면이 느리면(프레임 간격이 길면) 멈춘 시각이 부정확하니 더 확실할 때만, 더 조금씩 보정
                         val sure = maxOf(40.0, frameDt * 0.75)
                         val late = if (abs(dtF) > sure) dtF > 0 else calDir < 0
-                        val gain = if (frameDt > 80) 0.35 else 0.6
-                        val step = ((if (late) err else -err) * gain).coerceIn(-30.0, 30.0)   // 한 번에 최대 30ms
+                        // 최근 평균이 가장 좋았을 때보다 5% 넘게 떨어졌으면 더 크게 따라감 (폰이 느려지는 경우)
+                        val dropping = recentPowers.size >= 5 && bestAvg > 0 && recentPowers.average() < bestAvg - 0.05
+                        val gain = (if (frameDt > 80) 0.35 else 0.6) * (if (dropping) 1.5 else 1.0)
+                        val cap = if (dropping) 60.0 else 30.0
+                        val step = ((if (late) err else -err) * gain).coerceIn(-cap, cap)
                         latencyMs = (latencyMs + step).coerceIn(0.0, 400.0)
                         changed = true
                     }
@@ -272,6 +289,8 @@ class Brain {
                         goodLat = latencyMs; goodPeriod = period; goodRise = rise; reverted = false; changed = true
                     }
                     badRun = if (frac < 0.85) badRun + 1 else 0
+                    val farDrop = recentPowers.size >= 5 && bestAvg > 0 && recentPowers.average() < bestAvg - 0.08
+                    if (farDrop && !reverted && goodLat >= 0) { badRun = 3; recentPowers.clear() }
                     if (badRun >= 3) {
                         badRun = 0; changed = true
                         if (goodLat >= 0 && goodPeriod > 0 && !reverted) {
@@ -334,6 +353,18 @@ class Brain {
         hT[hn] = now.toDouble(); hP[hn] = b.pillC.toDouble(); hF[hn] = b.fishX.toDouble(); hn++
         if (b.pillW > 0) centerErr = centerErr * 0.95 + abs(b.fishX - b.pillC) / (b.pillW / 2.0) * 0.05
         if (hn < 3) { if (holding) t.release(); holding = false; cmd = false; return }
+
+        // 물고기(점)가 작은 바(민트 줄) 밖이면: 오른쪽 밖 → 0.3초마다 새로 꾹 누르기, 왼쪽 밖 → 0.3초마다 확실히 떼기
+        // (누름이 몰래 끊겨 있어도 겹쳐질 때까지 확실히 따라가게)
+        if (b.fishX > b.pillR || b.fishX < b.pillL) {
+            val right = b.fishX > b.pillR
+            if (now - lastRefresh >= 300 || right != refreshRight) {
+                lastRefresh = now; refreshRight = right
+                if (right) { t.reHold(); holding = true; cmd = true } else { t.forceRelease(); holding = false; cmd = false }
+                cmdAt = now
+            }
+            return
+        }
 
         val base = hT[hn - 1]
         val tt = DoubleArray(hn) { hT[it] - base }
