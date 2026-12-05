@@ -147,7 +147,7 @@ class Brain {
             }
             St.FIGHT -> {
                 if (b != null) { lastSeen = now; fight(now, b, t) }
-                else if (now - lastSeen > 1200) {
+                else if (now - lastSeen > 2500) {   // 이펙트로 잠깐 가려져도 바로 끝내지 않음
                     if (holding) { t.release(); holding = false }
                     catches++
                     go(St.COOL, now); stAt = now + 1500
