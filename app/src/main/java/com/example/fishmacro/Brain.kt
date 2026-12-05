@@ -354,17 +354,7 @@ class Brain {
         if (b.pillW > 0) centerErr = centerErr * 0.95 + abs(b.fishX - b.pillC) / (b.pillW / 2.0) * 0.05
         if (hn < 3) { if (holding) t.release(); holding = false; cmd = false; return }
 
-        // 물고기(점)가 작은 바(민트 줄) 밖이면: 오른쪽 밖 → 0.3초마다 새로 꾹 누르기, 왼쪽 밖 → 0.3초마다 확실히 떼기
-        // (누름이 몰래 끊겨 있어도 겹쳐질 때까지 확실히 따라가게)
-        if (b.fishX > b.pillR || b.fishX < b.pillL) {
-            val right = b.fishX > b.pillR
-            if (now - lastRefresh >= 300 || right != refreshRight) {
-                lastRefresh = now; refreshRight = right
-                if (right) { t.reHold(); holding = true; cmd = true } else { t.forceRelease(); holding = false; cmd = false }
-                cmdAt = now
-            }
-            return
-        }
+
 
         val base = hT[hn - 1]
         val tt = DoubleArray(hn) { hT[it] - base }
@@ -423,6 +413,20 @@ class Brain {
             wrongRun = 0; fixes++; cmdAt = now
             if (cmd) t.reHold() else t.forceRelease()
             log?.add("FIX ${if (cmd) "rehold" else "release"} at $now")
+            return
+        }
+
+        // 물고기(점)가 작은 바(민트 줄) 밖에 있고 그쪽으로 가려는 중이면:
+        // 오른쪽 밖 → 0.3초마다 새로 꾹 누르기, 왼쪽 밖 → 0.3초마다 확실히 떼기 (누름이 몰래 끊겨 있어도 확실히 따라가게)
+        val outRight = b.fishX > b.pillR && want
+        val outLeft = b.fishX < b.pillL && !want
+        if (outRight || outLeft) {
+            if (now - lastRefresh >= 300 || outRight != refreshRight || want != cmd) {
+                lastRefresh = now; refreshRight = outRight
+                if (want != cmd) cmdAt = now
+                cmd = want
+                if (outRight) { t.reHold(); holding = true } else { t.forceRelease(); holding = false }
+            }
             return
         }
 
