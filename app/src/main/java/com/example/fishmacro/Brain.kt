@@ -381,14 +381,14 @@ class Brain {
         if (b.pillL < minPillL) minPillL = b.pillL
         if (b.pillR > maxPillR) maxPillR = b.pillR
         val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
-        val settled = now - cmdAt > latencyMs + 250
+        val settled = now - cmdAt > latencyMs + 150
         // 누르는 중인데 오른쪽으로 안 가고(멈춤·왼쪽) 오른쪽으로 가속도 안 함 (오른쪽 벽 아님)
         val holdBroken = cmd && pv <= 0.005 && pAcc < aR * 0.3 && !atRight
         // 뗀 상태인데 왼쪽으로 안 가고 왼쪽으로 가속도 안 함 (왼쪽 벽 아님)
         val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
         val wrong = settled && want == cmd && (holdBroken || releaseBroken)
         wrongRun = if (wrong) wrongRun + 1 else 0
-        if (wrongRun >= 4) {
+        if (wrongRun >= 3) {
             wrongRun = 0; fixes++; cmdAt = now
             if (cmd) t.reHold() else t.forceRelease()
             log?.add("FIX ${if (cmd) "rehold" else "release"} at $now")
