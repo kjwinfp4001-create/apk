@@ -1,0 +1,43 @@
+package com.example.fishmacro
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SimTest {
+    /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
+    private fun run(seed: Int, target: Int = 10): String {
+        val game = FakeGame(seed)
+        val brain = Brain()
+        brain.reset(0)
+        val frame = 16L
+        val limit = 20 * 60 * 1000L     // 최대 20분(시뮬레이션 시간)
+        var badFrames = 0; var fightFrames = 0
+        while (game.caught < target && game.now < limit) {
+            game.advance(frame)
+            val b = Detector.detect(game.barFrame(), game.barW, game.barH)
+            val g = Detector.gauge(game.gaugeFrame(), game.gW, game.gH)
+            if (game.phase == FakeGame.P.FIGHT) { fightFrames++; if (b == null) badFrames++ }
+            brain.step(game.now, b, g, game)
+        }
+        val avgPow = if (game.powers.isEmpty()) 0.0 else game.powers.average()
+        val minPow = game.powers.minOrNull() ?: 0.0
+        val msg = "seed=$seed 잡음=${game.caught} 놓침=${game.lost} 던짐=${game.powers.size} " +
+            "평균파워=${"%.2f".format(avgPow)} 최저파워=${"%.2f".format(minPow)} " +
+            "바인식실패=${badFrames}/${fightFrames} 시간=${game.now / 1000}s 지연=${game.inputLag}ms"
+        println(msg)
+        assertTrue("10번 못 잡음: $msg", game.caught >= target)
+        assertTrue("놓친 게 많음: $msg", game.lost <= 1)
+        assertTrue("파워 낮음: $msg", minPow >= 0.85)
+        assertTrue("바 인식 실패 많음: $msg", badFrames <= fightFrames / 50)
+        return msg
+    }
+
+    @Test fun seed1() { run(1) }
+    @Test fun seed2() { run(2) }
+    @Test fun seed3() { run(3) }
+    @Test fun seed4() { run(4) }
+    @Test fun seed5() { run(5) }
+    @Test fun seed6() { run(6) }
+    @Test fun seed7() { run(7) }
+    @Test fun seed8() { run(8) }
+}

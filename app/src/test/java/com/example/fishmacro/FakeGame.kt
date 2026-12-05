@@ -1,0 +1,164 @@
+package com.example.fishmacro
+
+import kotlin.math.abs
+import kotlin.random.Random
+
+/**
+ * King Legacy 낚시를 흉내 낸 시뮬레이터 (스크린샷 색·모양 기준)
+ * 탭 → 게이지 왕복 → 탭(던지기, 그 순간 게이지 = 파워) → 랜덤 대기 → 낚시 바
+ * 누르면 흰 막대 오른쪽, 떼면 왼쪽. 물고기 선이 막대 안이면 진행도↑, 밖이면↓. 100% = 잡힘
+ */
+class FakeGame(seed: Int) : Touch {
+    val rnd = Random(seed)
+
+    // ---- 화면 크기 (매번 다르게) ----
+    val barW = rnd.nextInt(500, 900)           // 바 범위 폭
+    val barH = rnd.nextInt(70, 120)            // 바 범위 높이
+    private val trackH = rnd.nextInt(28, 44)   // 바 두께
+    private val ml = rnd.nextInt(5, 30)        // 범위 여백
+    private val L = barW - ml * 2              // 바 길이
+    private val cy = barH / 2 + rnd.nextInt(-4, 5)
+    val gW = rnd.nextInt(26, 50)               // 게이지 범위
+    val gH = rnd.nextInt(180, 320)
+    private val gm = rnd.nextInt(0, 5)         // 게이지 범위 여백
+    private val period = rnd.nextDouble(1.0, 2.2) * 1000  // 게이지 왕복(ms)
+    private val noise = rnd.nextInt(0, 8)
+    val inputLag = rnd.nextLong(40, 110)       // 터치 반영 지연(ms)
+
+    // ---- 게임 상태 ----
+    enum class P { READY, CHARGE, CAST, FIGHT, END }
+    var phase = P.READY; private set
+    private var phaseAt = 0L
+    private var gStart = 0L
+    private var biteAt = 0L
+    private var pillX = 0.0; private var pillV = 0.0
+    private var pw = 0.0
+    private var fishX = 0.0; private var fishT = 0.0; private var fishSpd = 0.0; private var fishNext = 0L
+    private var progress = 0.0
+    private var held = false
+
+    var caught = 0; var lost = 0
+    val powers = mutableListOf<Double>()
+    var now = 0L; private set
+
+    // 터치 입력은 지연 후 반영
+    private val queue = ArrayDeque<Pair<Long, Int>>() // 0=tap 1=hold 2=release
+    override fun tap() { queue.add(now + inputLag to 0) }
+    override fun hold() { queue.add(now + inputLag to 1) }
+    override fun release() { queue.add(now + inputLag to 2) }
+
+    fun gauge(t: Long): Double {           // 0→1→0 삼각파
+        val p = ((t - gStart) % period.toLong()) / period
+        return if (p < 0.5) p * 2 else 2 - p * 2
+    }
+
+    private fun onTap() {
+        when (phase) {
+            P.READY -> { phase = P.CHARGE; gStart = now; phaseAt = now }
+            P.CHARGE -> {
+                powers.add(gauge(now))
+                phase = P.CAST; phaseAt = now
+                biteAt = now + rnd.nextLong(2000, 12000)
+            }
+            else -> {}
+        }
+    }
+
+    /** 시간 진행 */
+    fun advance(dt: Long) {
+        val end = now + dt
+        while (now < end) {
+            now += 4
+            while (queue.isNotEmpty() && queue.first().first <= now) {
+                when (queue.removeFirst().second) { 0 -> onTap(); 1 -> held = true; 2 -> held = false }
+            }
+            physics(4.0 / 1000)
+        }
+    }
+
+    private fun physics(dt: Double) {
+        when (phase) {
+            P.CAST -> if (now >= biteAt) {
+                phase = P.FIGHT; phaseAt = now
+                pw = L * rnd.nextDouble(0.14, 0.35)
+                pillX = (L - pw) / 2; pillV = 0.0
+                fishX = L * rnd.nextDouble(0.2, 0.8); fishT = fishX
+                fishSpd = L * rnd.nextDouble(0.15, 0.45); fishNext = now
+                progress = 0.3
+            }
+            P.FIGHT -> {
+                // 흰 막대: 누르면 오른쪽 가속, 떼면 왼쪽 가속
+                val acc = L * 2.5
+                pillV += (if (held) acc else -acc) * dt
+                pillV = pillV.coerceIn(-L * 0.9, L * 0.9)
+                pillX += pillV * dt
+                if (pillX < 0) { pillX = 0.0; pillV = 0.0 }
+                if (pillX > L - pw) { pillX = L - pw; pillV = 0.0 }
+                // 물고기: 랜덤 목표로 이동
+                if (now >= fishNext) { fishT = L * rnd.nextDouble(0.05, 0.95); fishNext = now + rnd.nextLong(400, 2000) }
+                val d = fishT - fishX
+                fishX += d.coerceIn(-fishSpd * dt, fishSpd * dt)
+                // 진행도
+                val inside = fishX >= pillX && fishX <= pillX + pw
+                progress += if (inside) dt * 0.22 else -dt * 0.18
+                if (progress >= 1) { caught++; phase = P.END; phaseAt = now }
+                if (progress <= 0) { lost++; phase = P.END; phaseAt = now }
+            }
+            P.END -> if (now - phaseAt > 1000) { phase = P.READY; held = false }
+            else -> {}
+        }
+    }
+
+    // ---------- 화면 그리기 ----------
+    private fun rgb(r: Int, g: Int, b: Int): Int {
+        fun n(v: Int) = (v + if (noise > 0) rnd.nextInt(-noise, noise + 1) else 0).coerceIn(0, 255)
+        return (n(r) shl 16) or (n(g) shl 8) or n(b)
+    }
+
+    /** 바 범위 화면 */
+    fun barFrame(): IntArray {
+        val px = IntArray(barW * barH) { rgb(70, 67, 60) }
+        fun set(x: Int, y: Int, c: Int) { if (x in 0 until barW && y in 0 until barH) px[y * barW + x] = c }
+        if (phase != P.FIGHT) return px
+        val top = cy - trackH / 2; val bot = cy + trackH / 2
+        val ol = 3
+        for (y in top..bot) for (x in ml..ml + L) {
+            val edge = y < top + ol || y > bot - ol || x < ml + ol || x > ml + L - ol
+            val xi = x - ml
+            val c = when {
+                edge -> rgb(0, 0, 0)
+                xi >= pillX && xi <= pillX + pw -> rgb(254, 254, 252)
+                xi < progress * L -> rgb(139, 116, 0)
+                else -> rgb(35, 34, 30)
+            }
+            set(x, y, c)
+        }
+        // 물고기 선: 흰 심 + 검은 테두리, 바보다 위아래로 김
+        val fx = ml + fishX.toInt()
+        val fTop = top - 6; val fBot = bot + 6
+        for (y in fTop..fBot) for (dx in -6..6) {
+            val core = abs(dx) <= 3 && y >= fTop + 3 && y <= fBot - 3
+            set(fx + dx, y, if (core) rgb(255, 255, 255) else rgb(0, 0, 0))
+        }
+        return px
+    }
+
+    /** 게이지 범위 화면 */
+    fun gaugeFrame(): IntArray {
+        val px = IntArray(gW * gH) { rgb(40, 39, 35) }
+        if (phase != P.CHARGE) return px
+        val x0 = gm; val x1 = gW - 1 - gm; val y0 = gm; val y1 = gH - 1 - gm
+        val ol = 3
+        val inner = (y1 - ol) - (y0 + ol)
+        val fillTop = (y1 - ol) - (inner * gauge(now)).toInt()
+        for (y in y0..y1) for (x in x0..x1) {
+            val edge = x < x0 + ol || x > x1 - ol || y < y0 + ol || y > y1 - ol
+            px[y * gW + x] = when {
+                edge -> rgb(0, 0, 0)
+                y >= fillTop -> rgb(184, 72, 0)
+                else -> rgb(43, 42, 37)
+            }
+        }
+        return px
+    }
+}

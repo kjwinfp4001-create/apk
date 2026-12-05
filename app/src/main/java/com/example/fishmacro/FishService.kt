@@ -32,8 +32,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class FishService : Service() {
-    enum class St { IDLE, CHARGE, THROW, WAIT, FIGHT, COOL }
-
     private lateinit var wm: WindowManager
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var bg: Handler
@@ -44,25 +42,21 @@ class FishService : Service() {
 
     // 설정 (저장됨)
     private var roi = Rect()            // 낚시 바 인식 범위 (화면 좌표)
-    private var groi = Rect()           // 파워 게이지 인식 범위 (선택)
+    private var groi = Rect()           // 파워 게이지 인식 범위
     private var pressX = -1f; private var pressY = -1f
-    private var castMs = 700L           // 게이지 범위 없을 때: 첫 탭 후 던지기까지 시간
-    private var power = 100             // 게이지 목표 %
-    private val latencyMs = 80.0        // 탭 반영 지연 보정
 
     // 상태
     @Volatile private var running = false
-    private var st = St.IDLE
-    private var stAt = 0L
-    private var seen = 0
-    private var lastSeen = 0L
-    private var holding = false
+    private val brain = Brain()
     private var last: BarState? = null
     private var gv: Double? = null      // 게이지 값 0~1
-    private var gPrev = -1.0; private var gPrevT = 0L; private var gRate = 0.0
-    private var prevFish = -1; private var prevPill = -1; private var prevT = 0L
-    private var fishVel = 0.0; private var pillVel = 0.0
     private var fps = 0; private var fcnt = 0; private var fAt = 0L; private var uiAt = 0L
+
+    private val touch = object : Touch {
+        override fun tap() { TouchService.inst?.press(pressX, pressY, 60) }
+        override fun hold() { TouchService.inst?.hold(pressX, pressY) }
+        override fun release() { TouchService.inst?.release() }
+    }
 
     private var panel: LinearLayout? = null
     private var status: TextView? = null
@@ -78,16 +72,15 @@ class FishService : Service() {
         roi = Rect(prefs.getInt("l", 0), prefs.getInt("t", 0), prefs.getInt("r", 0), prefs.getInt("b", 0))
         pressX = prefs.getFloat("px", -1f); pressY = prefs.getFloat("py", -1f)
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
-        castMs = prefs.getLong("cast", 700L)
-        power = prefs.getInt("power2", 100)
+        brain.power = prefs.getInt("power2", 100)
         Detector.wt = prefs.getInt("wt", 215)
     }
 
     private fun save() = prefs.edit()
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
-        .putFloat("px", pressX).putFloat("py", pressY).putLong("cast", castMs)
-        .putInt("power2", power).putInt("wt", Detector.wt).apply()
+        .putFloat("px", pressX).putFloat("py", pressY)
+        .putInt("power2", brain.power).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -171,26 +164,15 @@ class FishService : Service() {
         if (s.x != capW || s.y != capH) { setupCapture(); return false } // 회전 대응
         val img = reader?.acquireLatestImage() ?: return false
         try {
-            val now = System.currentTimeMillis()
             if (!roi.isEmpty) {
                 val c = crop(img, roi) { if (px.size == it.size) px else { px = it; it } }
                 last = c?.let { (r, a) ->
                     Detector.detect(a, r.width(), r.height())?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
-                val b = last
-                if (b != null && prevFish >= 0 && now > prevT) {
-                    val dt = (now - prevT).toDouble()
-                    fishVel = fishVel * 0.5 + (b.fishX - prevFish) / dt * 0.5
-                    pillVel = pillVel * 0.5 + (b.pillC - prevPill) / dt * 0.5
-                }
-                if (b != null) { prevFish = b.fishX; prevPill = b.pillC; prevT = now } else prevFish = -1
             }
             if (!groi.isEmpty) {
                 val c = crop(img, groi) { if (gpx.size == it.size) gpx else { gpx = it; it } }
                 gv = c?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
-                val v = gv
-                if (v != null && gPrev >= 0 && now > gPrevT) gRate = gRate * 0.5 + (v - gPrev) / (now - gPrevT) * 0.5
-                gPrev = v ?: -1.0; gPrevT = now
             }
             return true
         } finally { img.close() }
@@ -213,52 +195,9 @@ class FishService : Service() {
         }
     }
 
-    private fun go(s: St, now: Long) { st = s; stAt = now; seen = 0 }
-
     private fun tick(now: Long) {
-        val t = TouchService.inst ?: return
-        val b = last
-        when (st) {
-            // 1) 탭 → 파워 게이지 시작
-            St.IDLE, St.COOL -> if (now >= stAt) {
-                t.press(pressX, pressY, 60)
-                go(St.CHARGE, now)
-            }
-            // 2) 게이지가 목표 %에 닿는 순간 한 번 더 탭 → 던지기
-            St.CHARGE -> {
-                if (now - stAt < 250) return
-                val v = gv ?: return                         // 게이지 못 찾으면 계속 기다림
-                val pred = v + gRate * latencyMs             // 탭 지연 보정한 예상값
-                if (gRate > 0 && pred >= power / 100.0 || v >= power / 100.0) {
-                    t.press(pressX, pressY, 60); go(St.THROW, now)
-                }
-            }
-            St.THROW -> if (now - stAt > 800) go(St.WAIT, now)
-            // 3) 랜덤 시간 뒤 흰 막대 나올 때까지 대기
-            St.WAIT -> {
-                seen = if (b != null) seen + 1 else 0
-                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now }
-                else if (now - stAt > 90_000) go(St.COOL, now)   // 너무 오래면 다시
-            }
-            // 4) 흰 막대(누르면 오른쪽, 떼면 왼쪽)를 물고기 선 가운데로
-            St.FIGHT -> {
-                if (b != null) {
-                    lastSeen = now
-                    val fishP = b.fishX + fishVel * latencyMs
-                    val pillP = b.pillC + pillVel * latencyMs
-                    val dead = maxOf(3.0, b.pillW * 0.06)
-                    // 흰 막대(내가 조종)를 물고기 선 위로: 물고기가 오른쪽이면 누르기, 왼쪽이면 떼기
-                    if (fishP > pillP + dead) { t.hold(pressX, pressY); holding = true }
-                    else if (fishP < pillP - dead) { if (holding) t.release(); holding = false }
-                    else if (holding) t.hold(pressX, pressY)
-                } else if (now - lastSeen > 1200) {
-                    // 5) 막대 사라짐 = 잡힘(또는 놓침) → 반복
-                    if (holding) { t.release(); holding = false }
-                    go(St.COOL, now); stAt = now + 1500
-                }
-                if (st == St.FIGHT && now - stAt > 180_000) { if (holding) t.release(); holding = false; go(St.COOL, now) }
-            }
-        }
+        if (TouchService.inst == null) return
+        brain.step(now, last, gv, touch)
     }
 
     // ---------- 오버레이 UI ----------
@@ -267,13 +206,16 @@ class FishService : Service() {
     private fun updateStatus() {
         val b = last
         status?.text = buildString {
-            append("상태 ${st}  ${fps}fps\n")
-            append(if (b == null) "바: 못 찾음" else "물고기 ${b.fishX} / 막대 ${b.pillL}~${b.pillR}")
+            append("상태 ${brain.st}  ${fps}fps  잡은 수 ${brain.catches}\n")
+            append(if (b == null) "바: 못 찾음" else "물고기 ${b.fishX} / 흰 막대 ${b.pillL}~${b.pillR}")
             if (groi.isEmpty) append("\n⚠ 게이지 범위 지정 필요")
             else {
                 val g = gv
-                val dir = if (gRate > 0.0002) "▲" else if (gRate < -0.0002) "▼" else "■"
-                append("\n게이지 ${if (g == null) "못 찾음" else "${(g * 100).toInt()}% $dir"} → 목표 ${power}%")
+                val r = brain.gRate
+                val dir = if (r > 0.0002) "▲" else if (r < -0.0002) "▼" else "■"
+                append("\n게이지 ${if (g == null) "못 찾음" else "${(g * 100).toInt()}% $dir"}")
+                if (brain.peak < 0) append(" (최고점 학습 중)")
+                else append(" 최고점 ${(brain.peak * 100).toInt()}% → 목표 ${brain.power}%")
             }
             append("\n흰색기준 ${Detector.wt}")
             if (roi.isEmpty) append("\n⚠ 낚시 바 범위 지정 필요")
@@ -306,15 +248,15 @@ class FishService : Service() {
             text = "시작"; setOnClickListener {
                 if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
                 running = !running
-                if (running) { go(St.IDLE, System.currentTimeMillis()) }
-                else { if (holding) TouchService.inst?.release(); holding = false; st = St.IDLE }
+                if (running) brain.reset(System.currentTimeMillis())
+                else { if (brain.holding) TouchService.inst?.release(); brain.reset(0) }
                 text = if (running) "정지" else "시작"
             }
         }
         body.addView(startBtn)
         row("바 범위" to { pickRegion(false) }, "게이지 범위" to { pickRegion(true) }, "누를 곳" to { pickPoint() })
-        row("파워-" to { power = (power - 5).coerceAtLeast(10); save(); updateStatus() },
-            "파워+" to { power = (power + 5).coerceAtMost(100); save(); updateStatus() })
+        row("파워-" to { brain.power = (brain.power - 5).coerceAtLeast(10); save(); updateStatus() },
+            "파워+" to { brain.power = (brain.power + 5).coerceAtMost(100); save(); updateStatus() })
         row("흰색-" to { Detector.wt = (Detector.wt - 5).coerceAtLeast(150); save(); updateStatus() },
             "흰색+" to { Detector.wt = (Detector.wt + 5).coerceAtMost(250); save(); updateStatus() })
         row("접기" to { body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE },
@@ -391,7 +333,7 @@ class FishService : Service() {
                     x1 = e.rawX; y1 = e.rawY
                     val r = Rect(minOf(x0, x1).toInt(), minOf(y0, y1).toInt(), maxOf(x0, x1).toInt(), maxOf(y0, y1).toInt())
                     wm.removeView(v)
-                    if (r.width() > 6 && r.height() > 8) { if (gauge) groi = r else roi = r; save() }
+                    if (r.width() > 6 && r.height() > 8) { if (gauge) { groi = r; brain.forgetGauge() } else roi = r; save() }
                     panel?.visibility = View.VISIBLE
                     showBox(); updateStatus()
                 }
@@ -425,7 +367,7 @@ class FishService : Service() {
 
     override fun onDestroy() {
         running = false
-        if (holding) TouchService.inst?.release()
+        if (brain.holding) TouchService.inst?.release()
         panel?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
         vd?.release(); reader?.close(); proj?.stop(); proj = null
         bg.looper.quitSafely()
