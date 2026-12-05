@@ -296,7 +296,7 @@ class Brain {
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
         // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
-        errAvg = (errAvg + (b.fishX - b.pillC) * 0.03).coerceIn(-b.pillW / 2.0, b.pillW / 2.0)
+        errAvg = (errAvg + (b.fishX - b.pillC) * 0.015).coerceIn(-b.pillW / 2.0, b.pillW / 2.0)
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤

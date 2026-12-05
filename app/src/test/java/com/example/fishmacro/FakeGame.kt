@@ -122,7 +122,7 @@ class FakeGame(seed: Int) : Touch {
                 val d = fishT - fishX
                 fishX += d.coerceIn(-fishSpd * dt, fishSpd * dt)
                 // 진행도
-                biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
+                if (now - fightAt > 2500) { biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++ }  // 시작 직후(멈춤+따라잡기)는 빼고   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
                 val inside = fishX >= pillX && fishX <= pillX + pw
                 progress += if (inside) dt * 0.22 else -dt * 0.18
                 if (progress >= 1) { caught++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
