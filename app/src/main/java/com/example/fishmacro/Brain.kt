@@ -37,7 +37,8 @@ class Brain {
     // 흰 막대 움직임 기록 (속도·가속도 추정)
     private val hT = DoubleArray(8); private val hP = DoubleArray(8); private val hF = DoubleArray(8)
     private var hn = 0
-    var accel = -1.0; private set        // 학습한 흰 막대 가속도(px/ms²)
+    var accel = -1.0; private set        // 학습한 작은 바 가속도(px/ms²)
+    private var vmax = 0.0               // 관찰한 작은 바 최고 속도(px/ms)
     private var cmd = false; private var cmdAt = 0L
 
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false }
@@ -149,8 +150,15 @@ class Brain {
         val a = maxOf(if (accel > 0) accel else 0.002, 0.0003)
         val s = if (cmd) 1 else -1
         val lat = latencyMs
-        val pillP = b.pillC + pv * lat + 0.5 * a * s * lat * lat
-        val pillV = pv + a * s * lat
+        vmax = maxOf(vmax * 0.999, kotlin.math.abs(pv))
+        // 지연시간 동안 현재 입력대로 움직였을 때 위치·속도 (최고 속도 제한 반영)
+        var pillP = b.pillC.toDouble(); var pillV = pv
+        if (vmax > 0.05) {
+            val vm = vmax * 1.05; val stepT = lat / 8
+            repeat(8) { pillV = (pillV + a * s * stepT).coerceIn(-vm, vm); pillP += pillV * stepT }
+        } else {
+            pillP += pv * lat + 0.5 * a * s * lat * lat; pillV += a * s * lat
+        }
         val fishP = b.fishX + fv * lat
         val e = fishP - pillP
         val rv = pillV - fv

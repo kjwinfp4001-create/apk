@@ -24,7 +24,7 @@ class FakeGame(seed: Int) : Touch {
     private val period = rnd.nextDouble(1.0, 1.6) * 1000  // 게이지 왕복(ms)
     private val noise = rnd.nextInt(0, 8)
     val inputLag = rnd.nextLong(40, 110)       // 터치 반영 지연(ms)
-    val accF = rnd.nextDouble(1.5, 3.0)        // 흰 막대 가속도 (바 길이 배수/s²)
+    val accF = rnd.nextDouble(1.8, 3.0)   // 영상 측정 ≈2        // 흰 막대 가속도 (바 길이 배수/s²)
     val vmaxF = rnd.nextDouble(0.6, 0.95)       // 흰 막대 최고 속도
 
     // ---- 게임 상태 ----
