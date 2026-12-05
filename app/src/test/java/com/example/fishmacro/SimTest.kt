@@ -57,6 +57,10 @@ class SimTest {
     @Test fun seed6() { run(6) }
     @Test fun seed7() { run(7) }
     @Test fun seed8() { run(8) }
+    @Test fun seed9() { run(9) }
+    @Test fun seed10() { run(10) }
+    @Test fun seed14() { run(14) }
+    @Test fun seed15() { run(15) }
     // 시스템이 가끔 누름을 몰래 끊는 경우(초당 0.4번): 화면을 보고 다시 눌러서 계속 낚는지
     @Test fun drop1() { run(21, drop = 0.4) }
     @Test fun drop2() { run(22, drop = 0.4) }

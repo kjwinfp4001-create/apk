@@ -82,7 +82,8 @@ class Brain {
     var errAvg = 0.0; private set
     private var prevPv = 0.0; private var prevPvT = 0L
     private var wrongRun = 0
-    private var lastRefresh = 0L; private var refreshRight = false
+    private var lastRefresh = 0L
+    private var outsideSince = 0L; private var rescue = 0   // 1=오른쪽으로 꾹 누르는 중, -1=왼쪽으로 떼는 중
     private var minPillL = Int.MAX_VALUE; private var maxPillR = Int.MIN_VALUE
     var fixes = 0; private set            // 화면을 보고 누름/뗌을 다시 보낸 횟수
     var centerErr = 0.0; private set      // 가운데 오차(상태창 표시): 0=정가운데, 1=끝
@@ -137,7 +138,7 @@ class Brain {
         // 어느 단계든 바가 2번 연속 보이면 바로 낚기
         if (st != St.FIGHT && st != St.WAIT && barChecked) {
             barSeen = if (b != null) barSeen + 1 else 0
-            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; fight(now, b!!, t); return }
+            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; fight(now, b!!, t); return }
         } else if (barChecked) barSeen = 0
 
         when (st) {
@@ -156,7 +157,7 @@ class Brain {
                     }
                 }
                 seen = if (b != null) seen + 1 else 0
-                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; fight(now, b!!, t) }
+                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; fight(now, b!!, t) }
             }
             St.FIGHT -> {
                 if (b != null) { lastSeen = now; fight(now, b, t) }
@@ -354,6 +355,28 @@ class Brain {
         if (b.pillW > 0) centerErr = centerErr * 0.95 + abs(b.fishX - b.pillC) / (b.pillW / 2.0) * 0.05
         if (hn < 3) { if (holding) t.release(); holding = false; cmd = false; return }
 
+        // 물고기(점)가 작은 바(민트 줄) 밖에 0.1초 넘게 있으면:
+        //  오른쪽 밖 → 그냥 꾹 누르기, 왼쪽 밖 → 그냥 떼기. 점이 민트 줄 가운데 근처에 오면 평소 조종으로.
+        val outside = b.fishX > b.pillR || b.fishX < b.pillL
+        if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
+        if (rescue == 0 && outside && now - outsideSince >= 100) rescue = if (b.fishX > b.pillR) 1 else -1
+        if (rescue != 0) {
+            val margin = b.pillW * 0.1                     // 가운데 조금 전에 멈춰서 지나치지 않게
+            val reached = if (rescue > 0) b.fishX <= b.pillC + margin else b.fishX >= b.pillC - margin
+            if (reached) rescue = 0
+            else {
+                val want = rescue > 0
+                if (want != cmd || now - lastRefresh >= 300) {
+                    // 처음이거나 0.3초마다: 누름이 몰래 끊겼을 수 있으니 확실히 다시 누르기/떼기
+                    lastRefresh = now
+                    if (want != cmd) cmdAt = now
+                    cmd = want
+                    if (want) { t.reHold(); holding = true } else { t.forceRelease(); holding = false }
+                }
+                return
+            }
+        }
+
 
 
         val base = hT[hn - 1]
@@ -416,19 +439,6 @@ class Brain {
             return
         }
 
-        // 물고기(점)가 작은 바(민트 줄) 밖에 있고 그쪽으로 가려는 중이면:
-        // 오른쪽 밖 → 0.3초마다 새로 꾹 누르기, 왼쪽 밖 → 0.3초마다 확실히 떼기 (누름이 몰래 끊겨 있어도 확실히 따라가게)
-        val outRight = b.fishX > b.pillR && want
-        val outLeft = b.fishX < b.pillL && !want
-        if (outRight || outLeft) {
-            if (now - lastRefresh >= 300 || outRight != refreshRight || want != cmd) {
-                lastRefresh = now; refreshRight = outRight
-                if (want != cmd) cmdAt = now
-                cmd = want
-                if (outRight) { t.reHold(); holding = true } else { t.forceRelease(); holding = false }
-            }
-            return
-        }
 
         if (want != cmd) cmdAt = now
         cmd = want
