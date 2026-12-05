@@ -16,7 +16,7 @@ class SimTest {
             game.advance(frame)
             val b = Detector.detect(game.barFrame(), game.barW, game.barH)
             val g = Detector.gauge(game.gaugeFrame(), game.gW, game.gH)
-            if (game.phase == FakeGame.P.FIGHT) { fightFrames++; if (b == null) { badFrames++; if (debugLeft > 0) { debugLeft--; println("  인식실패 t=${game.now} ${game.debugInfo()} band=${Detector.lastBandDebug}") } } }
+            if (game.phase == FakeGame.P.FIGHT) { fightFrames++; if (b == null) { badFrames++; if (debugLeft > 0) { debugLeft--; println("  인식실패 t=${game.now} ${game.debugInfo()}") } } }
             brain.step(game.now, b, g, game)
         }
         val later = game.powers.drop(3)                 // 처음 3번은 학습·보정 중

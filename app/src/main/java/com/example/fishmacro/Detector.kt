@@ -65,12 +65,12 @@ object Detector {
     }
     private fun runLen(v: Long) = (v and 0xffffffffL).toInt() - (v shr 32).toInt()
 
-    /** 한 줄에서 가장 긴 "검은 테두리" 구간 (물고기 선이 지나가는 짧은 틈은 이어 붙임) */
+    /** 한 줄에서 가장 긴 "검은 테두리" 구간 (물고기 선이 지나가는 짧은 틈은 이어 붙임). 바닥 회색과 헷갈리지 않게 아주 어두운 것만 */
     private fun longestDark(a: ByteArray, w: Int, y: Int, gapMax: Int): Long {
         var bs = -1; var be = -2; var s = -1; var last = -1; var gap = 0
         val o = y * w
         for (x in 0..w) {
-            val ok = x < w && a[o + x].toInt() and D70 != 0
+            val ok = x < w && a[o + x].toInt() and D55 != 0
             if (ok) { if (s < 0) s = x; last = x; gap = 0 }
             else if (s >= 0) {
                 gap++
@@ -164,12 +164,9 @@ object Detector {
     }
 
     /** 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시) */
-    @Volatile var lastBandDebug = ""
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
         val a = classify(px, w * h, false)
-        val bd = findBand(a, w, h)
-        lastBandDebug = "$bd w=$w h=$h"
-        if (bd == null) return null
+        val bd = findBand(a, w, h) ?: return null
         val m = (bd.bot - bd.top) / 2 + 2
         val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
         if (bd.right - bd.left < 20 || y1 - y0 < 6) return null
