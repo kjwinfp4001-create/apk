@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">낚시 매크로</string>
+    <string name="a11y_desc">낚시 매크로가 화면을 자동 터치합니다.</string>
+</resources>
