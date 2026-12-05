@@ -52,19 +52,23 @@ class FakeGame(seed: Int) : Touch {
     private var pillVel = 0.0
 
     // 터치 입력은 지연 후 반영
-    private val queue = ArrayDeque<Pair<Long, Int>>() // 0=tap 1=hold 2=release
+    private val queue = ArrayDeque<Pair<Long, Int>>() // 1=누름 2=뗌
     private fun add(at: Long, e: Int) {
         var i = queue.size
         while (i > 0 && queue[i - 1].first > at) i--
         queue.add(i, at to e)
     }
-    override fun tap() { add(now + inputLag, 0) }
-    override fun tapAt(at: Long) { add(maxOf(at, now) + inputLag, 0) }
+    /** ms 동안 누르고 떼기: 누름·뗌 모두 같은 지연 뒤 반영 (가끔 통째로 무시됨) */
+    override fun press(ms: Long) {
+        if (rnd.nextDouble() < 0.1) { ignored++; return }
+        add(now + inputLag, 1); add(now + inputLag + ms, 2)
+    }
     override fun hold() { add(now + inputLag, 1) }
     override fun release() { add(now + inputLag, 2) }
+    var autoThrows = 0
 
     var ignored = 0
-    val castTimes = mutableListOf<Long>()   // 게이지 시작 → 던지기까지(ms)
+    val castTimes = mutableListOf<Long>()   // 누르기 시작 → 던지기까지(ms)
     val periodMs get() = period
 
     fun gauge(t: Long): Double {           // 0→1→0 삼각파
@@ -72,18 +76,21 @@ class FakeGame(seed: Int) : Touch {
         return if (p < 0.5) p * 2 else 2 - p * 2
     }
 
-    private fun onTap() {
-        log.add("$now tap@$phase")
-        if (rnd.nextDouble() < 0.1) { ignored++; return }   // 가끔 탭이 무시됨
-        when (phase) {
-            P.READY -> { phase = P.CHARGE; gStart = now; phaseAt = now }
-            P.CHARGE -> {
-                frozenG = gauge(now); powers.add(frozenG); castTimes.add(now - gStart)
-                phase = P.FROZEN; phaseAt = now
-                biteAt = now + rnd.nextLong(2000, 15000)
-            }
-            else -> {}
-        }
+    /** 누름: 대기 중이면 게이지 시작 */
+    private fun onDown() {
+        held = true
+        if (phase == P.READY) { phase = P.CHARGE; gStart = now; phaseAt = now; log.add("$now down→charge") }
+    }
+    /** 뗌: 게이지 중이면 그 값으로 던지기 */
+    private fun onUp() {
+        held = false
+        if (phase == P.CHARGE) throwNow()
+    }
+    private fun throwNow() {
+        frozenG = gauge(now); powers.add(frozenG); castTimes.add(now - gStart)
+        log.add("$now throw ${"%.2f".format(frozenG)}")
+        phase = P.FROZEN; phaseAt = now
+        biteAt = now + rnd.nextLong(2000, 15000)
     }
 
     /** 시간 진행 */
@@ -92,7 +99,7 @@ class FakeGame(seed: Int) : Touch {
         while (now < end) {
             now += 4
             while (queue.isNotEmpty() && queue.first().first <= now) {
-                when (queue.removeFirst().second) { 0 -> onTap(); 1 -> held = true; 2 -> held = false }
+                when (queue.removeFirst().second) { 1 -> onDown(); 2 -> onUp() }
             }
             physics(4.0 / 1000)
         }
@@ -100,6 +107,7 @@ class FakeGame(seed: Int) : Touch {
 
     private fun physics(dt: Double) {
         when (phase) {
+            P.CHARGE -> if (now - gStart >= 10_000) { autoThrows++; throwNow() }   // 10초가 되면 게임이 자동으로 던짐
             P.FROZEN -> if (now - phaseAt > 1000) phase = P.CAST   // 던진 뒤 게이지가 1초 멈춰 보임
             P.CAST -> if (now >= biteAt) {
                 phase = P.FIGHT; phaseAt = now; fightAt = now

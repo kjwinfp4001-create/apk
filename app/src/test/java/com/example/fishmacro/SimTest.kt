@@ -28,7 +28,7 @@ class SimTest {
             "바인식실패=${badFrames}/${fightFrames} 시간=${game.now / 1000}s 지연=${game.inputLag}ms " +
             "가속R=${"%.1f".format(game.accF)} L=${"%.1f".format(game.accLF)} 최고속=${"%.1f".format(game.vmaxF)} " +
             "던지기까지=${castAvg.toInt()}ms(주기 ${game.periodMs.toInt()}) 무시된탭=${game.ignored} 재시도=${brain.retries} " +
-            "보정지연=${brain.latencyMs.toInt()}ms 파워=${game.powers.joinToString(",") { "%.2f".format(it) }}"
+            "누르는시간=${brain.holdMs.toInt()}ms 자동던짐=${game.autoThrows} 파워=${game.powers.joinToString(",") { "%.2f".format(it) }}"
         println(msg)
         if (game.caught < target && frame < 100) {
             println("  게임: " + game.log.takeLast(25).joinToString(" | "))
@@ -42,6 +42,8 @@ class SimTest {
         if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= 5)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
         assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
         assertTrue("던지기 느림: $msg", castAvg <= game.periodMs * 1.1)
+        assertTrue("6초 넘게 걸린 던지기: $msg", (game.castTimes.maxOrNull() ?: 0) <= 6000)
+        assertTrue("게임이 자동으로 던짐: $msg", game.autoThrows == 0)
         assertTrue("바 인식 실패 많음: $msg", badFrames <= fightFrames / 50)
         return msg
     }

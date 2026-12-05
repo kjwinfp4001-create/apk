@@ -48,8 +48,6 @@ class FishService : Service() {
     // 상태
     @Volatile private var running = false
     private val brain = Brain()
-    private val diag by lazy { DiagRecorder(this) }
-    private var prevSt = Brain.St.IDLE
     @Volatile private var note = ""
     @Volatile private var last: BarState? = null
     @Volatile private var gv: Double? = null      // 게이지 값 0~1
@@ -57,13 +55,10 @@ class FishService : Service() {
     private var baseCatches = 0; private var savedCatches = 0
 
     private val touch = object : Touch {
-        override fun tap() { TouchService.inst?.press(pressX, pressY, 60) }
-        /** 정해진 시각(ms, nanoTime 기준)에 탭: 프레임과 상관없이 정확한 타이밍 */
-        override fun tapAt(at: Long) {
-            val d = at - nowMs()
-            val now = { TouchService.inst?.pressNow(pressX, pressY, 40) }
-            if (d <= 0) now() else tapH.postDelayed({ now() }, d)
-        }
+        override fun press(ms: Long) { TouchService.inst?.pressFor(pressX, pressY, ms) }
+        override fun hold() { TouchService.inst?.hold(pressX, pressY) }
+        override fun release() { TouchService.inst?.release() }
+    }
         override fun hold() { TouchService.inst?.hold(pressX, pressY) }
         override fun release() { TouchService.inst?.release() }
     }
@@ -83,22 +78,20 @@ class FishService : Service() {
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         brain.power = 100
         baseCatches = prefs.getInt("catches", 0)
-        brain.latencyMs = prefs.getFloat("lat3", 80f).toDouble()
-        brain.peak = prefs.getFloat("gpeak3", -1f).toDouble()
-        brain.rise = prefs.getFloat("grise3", -1f).toDouble()
-        brain.period = prefs.getFloat("gper3", -1f).toDouble()
+        brain.holdMs = prefs.getFloat("hold4", -1f).toDouble()
+        brain.peak = prefs.getFloat("gpeak4", -1f).toDouble()
+        brain.period = prefs.getFloat("gper4", -1f).toDouble()
         Detector.wt = 215
-        brain.diag = { m -> diag.line(m); if (m.startsWith("RESULT") || m.startsWith("TAP_IGNORED")) diag.saveCast() }   // 흰색 기준 고정(버튼 삭제)
     }
 
     private fun save() = prefs.edit()
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY)
-        .putInt("power2", brain.power).putFloat("lat3", brain.latencyMs.toFloat())
-        .putFloat("avgPow3", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow3", -1f) else brain.recentPowers.average().toFloat())
+        .putInt("power2", brain.power).putFloat("hold4", brain.holdMs.toFloat())
+        .putFloat("avgPow4", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow4", -1f) else brain.recentPowers.average().toFloat())
         .putInt("catches", baseCatches + brain.catches)
-        .putFloat("gpeak3", brain.peak.toFloat()).putFloat("grise3", brain.rise.toFloat()).putFloat("gper3", brain.period.toFloat()).putInt("wt", Detector.wt).apply()
+        .putFloat("gpeak4", brain.peak.toFloat()).putFloat("gper4", brain.period.toFloat()).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -139,7 +132,6 @@ class FishService : Service() {
 
     private val SCALE = 0.5f                       // 절반 해상도로 캡처 (처리량 1/4)
     private fun nowMs() = System.nanoTime() / 1_000_000
-    private val tapH by lazy { Handler(HandlerThread("tap").apply { start(); priority = Thread.MAX_PRIORITY }.looper) }
 
     @SuppressLint("WrongConstant")
     private fun setupCapture() {
@@ -207,23 +199,14 @@ class FishService : Service() {
                 }
             } else last = null
             if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L))) {   // 입질 대기 중에도 가끔 게이지 확인
-                gv = crop(img, toCap(groi), true)?.let { (r, a) ->
-                    val v = Detector.gauge(a, r.width(), r.height())
-                    if (running && (brain.st == Brain.St.CHARGE || brain.st == Brain.St.THROW)) diag.gauge(ts, a, r.width(), r.height(), v)
-                    v
-                }
+                gv = crop(img, toCap(groi), true)?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
             } else gv = null
             fcnt++
             val now = nowMs()
             if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }
             if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus(); bubble?.invalidate(); boxes.forEach { it.invalidate() } } }
             if ((brain.changed || brain.catches != savedCatches) && now - savedAt > 2000) { brain.changed = false; savedCatches = brain.catches; savedAt = now; save() }
-            if (running && TouchService.inst != null) {
-                brain.step(ts, last, gv, touch, barChecked)
-                if (brain.st == Brain.St.FIGHT) diag.fightFrame(ts, last, brain.holding)
-                else if (prevSt == Brain.St.FIGHT) diag.endFight()
-                prevSt = brain.st
-            }
+            if (running && TouchService.inst != null) brain.step(ts, last, gv, touch, barChecked)
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
@@ -270,7 +253,7 @@ class FishService : Service() {
 
     private fun stateInfo(): Pair<String, Int> = if (!running) "멈춤" to C_SUB else when (brain.st) {
         Brain.St.IDLE -> "준비" to C_SUB
-        Brain.St.CHARGE -> "던지는 중" to C_AMBER
+        Brain.St.CHARGE -> "누르는 중" to C_AMBER
         Brain.St.THROW -> "던짐" to C_AMBER
         Brain.St.WAIT -> "입질 기다리는 중" to C_SKY
         Brain.St.FIGHT -> "낚는 중" to C_MINT
@@ -312,7 +295,7 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = "지연 ${brain.latencyMs.toInt()}ms · 주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "-"} · 탭→멈춤 ${if (brain.lastTapToFreeze >= 0) "${brain.lastTapToFreeze}ms" else "-"}"
+        diagText?.text = "누르는 시간 ${if (brain.holdMs > 0) "${brain.holdMs.toInt()}ms" else "학습 중"} · 주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)
@@ -405,20 +388,6 @@ class FishService : Service() {
         p.addView(startBtn)
         p.addView(gapV(8))
 
-        // 진단 기록 보내기
-        p.addView(label("기록 보내기", 12f, C_SUB, true).apply {
-            gravity = Gravity.CENTER; background = round(Color.TRANSPARENT, 10f, C_LINE)
-            layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
-            setOnClickListener {
-                note = "기록을 저장하는 중…"; updateStatus()
-                val info = "scale=$SCALE screen=${scrW}x$scrH cap=${capW}x$capH roi=$roi groi=$groi press=($pressX,$pressY)\n" +
-                    "fps=$fps lat=${brain.latencyMs} period=${brain.period} rise=${brain.rise} peak=${brain.peak} " +
-                    "accR=${brain.accR} accL=${brain.accL} catches=${brain.catches} retries=${brain.retries} recent=${brain.recentPowers}\n" +
-                    "device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT}"
-                diag.export(info) { msg -> note = msg; ui.post { updateStatus() }; ui.postDelayed({ note = ""; updateStatus() }, 8000) }
-            }
-        })
-        p.addView(gapV(8))
         // 범위 버튼 (게임 화면 테두리 색과 같게)
         val ranges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun rangeBtn(t: String, col: Int, f: () -> Unit) = label(t, 12f, col, true).apply {

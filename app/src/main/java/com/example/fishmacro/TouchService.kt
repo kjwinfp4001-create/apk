@@ -7,47 +7,61 @@ import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 
-/** 접근성 제스처로 탭/길게누르기/떼기 */
+/**
+ * 접근성 제스처로 화면 누르기.
+ * - pressFor: "몇 ms 동안 누르고 떼기"를 제스처 하나로 보냄 → 누르는 시간이 정확함 (던지기용)
+ * - hold / release: 이어지는 제스처로 누르고 있다가 진짜로 뗌 (낚기용)
+ */
 class TouchService : AccessibilityService() {
     companion object {
         @Volatile var inst: TouchService? = null
     }
 
     private val main = Handler(Looper.getMainLooper())
-    private var down = false
-    private var downAt = 0L
+    private var stroke: GestureDescription.StrokeDescription? = null   // 이어지는 중인 누름
+    private var hx = 0f; private var hy = 0f
 
     override fun onServiceConnected() { inst = this }
     override fun onUnbind(intent: android.content.Intent?): Boolean { inst = null; return super.onUnbind(intent) }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
-    override fun onInterrupt() { down = false }
+    override fun onInterrupt() { stroke = null }
 
-    private fun stroke(x: Float, y: Float, ms: Long) {
-        val p = Path().apply { moveTo(x, y) }
-        val g = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(p, 0, ms))
-            .build()
-        dispatchGesture(g, null, null)
+    private fun point(x: Float, y: Float) = Path().apply { moveTo(x, y) }
+
+    private fun send(s: GestureDescription.StrokeDescription) {
+        dispatchGesture(GestureDescription.Builder().addStroke(s).build(), null, null)
     }
 
-    /** 지금 이 스레드에서 바로 탭 (예약 탭용: 메인 스레드를 거치지 않아 더 정확) */
-    fun pressNow(x: Float, y: Float, ms: Long) { down = false; stroke(x, y, ms) }
+    /** ms 동안 누르고 떼기 (제스처 하나) */
+    fun pressFor(x: Float, y: Float, ms: Long) = main.post {
+        stroke = null; main.removeCallbacks(keepAlive)
+        send(GestureDescription.StrokeDescription(point(x, y), 0, ms.coerceIn(1, 59_000)))
+    }
 
-    /** 짧게 누르기 */
-    fun press(x: Float, y: Float, ms: Long) = main.post { down = false; stroke(x, y, ms) }
-
-    /** 계속 누르기 (30초 제스처, 25초마다 갱신) */
+    /** 누르고 있기 (이미 누르고 있으면 그대로) */
     fun hold(x: Float, y: Float) = main.post {
-        val now = System.currentTimeMillis()
-        if (down && now - downAt < 25_000) return@post
-        down = true; downAt = now
-        stroke(x, y, 30_000)
+        if (stroke != null) return@post
+        hx = x; hy = y
+        val s = GestureDescription.StrokeDescription(point(x, y), 0, 50, true)
+        stroke = s; send(s)
+        main.postDelayed(keepAlive, 300)
     }
 
-    /** 떼기: 새 제스처를 보내 이전 길게누르기를 취소 */
+    /** 누르고 있는 동안 계속 이어 줌 */
+    private val keepAlive = object : Runnable {
+        override fun run() {
+            val s = stroke ?: return
+            val n = s.continueStroke(point(hx, hy), 0, 50, true)
+            stroke = n; send(n)
+            main.postDelayed(this, 300)
+        }
+    }
+
+    /** 진짜로 떼기 */
     fun release() = main.post {
-        if (!down) return@post
-        down = false
-        stroke(1f, 1f, 1)
+        val s = stroke ?: return@post
+        main.removeCallbacks(keepAlive)
+        stroke = null
+        send(s.continueStroke(point(hx, hy), 0, 1, false))
     }
 }
