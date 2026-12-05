@@ -285,9 +285,11 @@ object Detector {
                     if (gap > 1 || x == w) {
                         val e = x - gap
                         val width = e - s + 1
-                        var top = 0; for (i in s..e) if (maxL[i] > top) top = maxL[i]
-                        val score = top * width
-                        if (width in 2..40 && score > bestScore) { bestScore = score; bs = s; be = e }
+                        var top = 0; var bot = 0
+                        for (i in s..e) { if (maxL[i] > top) top = maxL[i]; if (botMax[i] > bot) bot = botMax[i] }
+                        // 가장 길게 차오르는 세로 막대 (화면 맨 아래에 붙은 것·납작한 것은 제외)
+                        val score = top
+                        if (width in 2..40 && top >= width * 3 && bot < h - 3 && score > bestScore) { bestScore = score; bs = s; be = e }
                         s = -1; gap = 0
                     }
                 }
