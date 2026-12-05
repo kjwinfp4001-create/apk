@@ -40,6 +40,8 @@ class Brain {
 
     // 게이지 관찰
     var gv: Double? = null; private set
+    var gRate = 0.0; private set          // 게이지 변화 속도(상태창 표시용)
+    private var rPrev = -1.0; private var rPrevT = 0L
     private var gPrev = -1.0; private var gPrevT = 0L
     private var gMax = -1.0
     private var tUp = -1.0
@@ -79,6 +81,9 @@ class Brain {
     /** 프레임마다 호출 */
     fun step(now: Long, b: BarState?, g: Double?, t: Touch) {
         bar = b; gv = g
+        if (g != null && rPrev >= 0 && now > rPrevT) gRate = gRate * 0.5 + (g - rPrev) / (now - rPrevT) * 0.5
+        if (g == null) gRate = 0.0
+        rPrev = g ?: -1.0; rPrevT = now
         if (b == null) hn = 0
         if (g != null || b != null) lastAny = now
 
