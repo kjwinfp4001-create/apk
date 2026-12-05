@@ -23,7 +23,77 @@ object Detector {
      * - 흰 막대(pill): 세로 흰색 길이가 일정한 넓은 구간
      * - 물고기 표시선: 막대보다 위아래로 더 긴 얇은 흰 선 + 양옆 검은 테두리
      */
+    // ---------- 큰 바(통) 찾기: 배경 영향 없애기 ----------
+    /** 큰 바 위치 (범위 안 좌표) */
+    data class Band(val top: Int, val bot: Int, val left: Int, val right: Int)
+    private var band: Band? = null
+    private var bandW = 0; private var bandH = 0
+
+    /** 바를 이루는 색: 짙은 회색 통·검은 테두리·흰색·진행도 색 */
+    private fun barish(p: Int) = mx(p) < 55 || white(p) || colored(p)
+
+    /** 한 줄에서 가장 긴 바 색 구간 (시작, 끝) */
+    private fun longestRun(px: IntArray, w: Int, y: Int): Pair<Int, Int> {
+        var bs = -1; var be = -2; var s = -1
+        val o = y * w
+        for (x in 0..w) {
+            val ok = x < w && barish(px[o + x])
+            if (ok) { if (s < 0) s = x }
+            else if (s >= 0) { if (x - 1 - s > be - bs) { bs = s; be = x - 1 }; s = -1 }
+        }
+        return bs to be
+    }
+
+    /** 가로로 길게 이어진 통(범위 폭의 45% 이상)이 있는 줄 묶음 = 큰 바 */
+    fun findBand(px: IntArray, w: Int, h: Int): Band? {
+        val need = (w * 0.45).toInt()
+        // 저장된 위치가 아직 맞으면 그대로 사용 (빠름)
+        band?.let { b ->
+            if (bandW == w && bandH == h) {
+                val (s, e) = longestRun(px, w, (b.top + b.bot) / 2)
+                if (e - s >= need) return b
+            }
+        }
+        var bestTop = -1; var bestBot = -1
+        var top = -1; var gap = 0
+        val ls = IntArray(h); val le = IntArray(h)
+        for (y in 0..h) {
+            var ok = false
+            if (y < h) { val (s, e) = longestRun(px, w, y); ls[y] = s; le[y] = e; ok = e - s >= need }
+            if (ok) { if (top < 0) top = y; gap = 0 }
+            else if (top >= 0) {
+                gap++
+                if (gap > 1 || y == h) {
+                    val bot = y - gap
+                    if (bot - top > bestBot - bestTop) { bestTop = top; bestBot = bot }
+                    top = -1; gap = 0
+                }
+            }
+        }
+        if (bestTop < 0 || bestBot - bestTop < 4 || bestBot - bestTop > h * 0.8) { band = null; return null }
+        val mid = (bestTop + bestBot) / 2
+        val b = Band(bestTop, bestBot, ls[mid], le[mid])
+        band = b; bandW = w; bandH = h
+        return b
+    }
+
+    /**
+     * 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시)
+     */
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
+        val b = findBand(px, w, h) ?: return null
+        val m = (b.bot - b.top) / 2 + 2
+        val y0 = maxOf(0, b.top - m); val y1 = minOf(h - 1, b.bot + m)
+        val x0 = b.left; val x1 = b.right
+        val sw = x1 - x0 + 1; val sh = y1 - y0 + 1
+        if (sw < 20 || sh < 6) return null
+        val sub = IntArray(sw * sh)
+        for (y in 0 until sh) System.arraycopy(px, (y0 + y) * w + x0, sub, y * sw, sw)
+        val r = detectCore(sub, sw, sh) ?: return null
+        return BarState(r.fishX + x0, r.pillL + x0, r.pillR + x0, r.cy + y0)
+    }
+
+    private fun detectCore(px: IntArray, w: Int, h: Int): BarState? {
         // 열마다 가장 긴 세로 흰색 길이(물고기 선용)와 흰색+진행도색 길이(작은 바용)
         val run = IntArray(w); val best = IntArray(w); val mid = IntArray(w)
         val prun = IntArray(w); val pbest = IntArray(w)
@@ -85,17 +155,21 @@ object Detector {
      * 범위는 게이지 통만 감싸도록 지정.
      */
     fun gauge(px: IntArray, w: Int, h: Int): Double? {
-        var bestFill = -1
+        // 게이지 통 찾기: 세로로 길게 검은 테두리가 있는 열 → 그 사이만 잼 (옆 배경 무시)
+        var xl = 0; var xr = w - 1
+        val darkCols = (0 until w).filter { x -> var n = 0; for (y in 0 until h) if (mx(px[y * w + x]) < 45) n++; n >= h / 2 }
+        if (darkCols.size >= 2 && darkCols.last() - darkCols.first() in 3..(w * 9 / 10)) { xl = darkCols.first(); xr = darkCols.last() }
+        var bestFill = 0
         val skip = maxOf(3, h / 12) // 아래 테두리
-        for (x in 0 until w) {
+        for (x in xl..xr) {
             var y = h - 1; var skipped = 0
             while (y >= 0 && !colored(px[y * w + x]) && skipped < skip) { y--; skipped++ }
             var n = 0
             while (y >= 0 && colored(px[y * w + x])) { n++; y-- }
             if (n > bestFill) bestFill = n
         }
-        if (bestFill < 0) return null
-        return bestFill.toDouble() / h
+        val v = bestFill.toDouble() / h
+        return if (v < 0.03) null else v   // 거의 안 찼으면 "게이지 없음"으로 봄
     }
 
     private fun colored(p: Int): Boolean {

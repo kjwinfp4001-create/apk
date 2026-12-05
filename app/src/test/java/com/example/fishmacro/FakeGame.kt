@@ -39,6 +39,7 @@ class FakeGame(seed: Int) : Touch {
     private var progress = 0.0
     private var held = false
     private var frozenG = 0.0
+    private var endMs = 1000L
     private var fightAt = 0L
 
     var caught = 0; var lost = 0
@@ -48,9 +49,19 @@ class FakeGame(seed: Int) : Touch {
 
     // 터치 입력은 지연 후 반영
     private val queue = ArrayDeque<Pair<Long, Int>>() // 0=tap 1=hold 2=release
-    override fun tap() { queue.add(now + inputLag to 0) }
-    override fun hold() { queue.add(now + inputLag to 1) }
-    override fun release() { queue.add(now + inputLag to 2) }
+    private fun add(at: Long, e: Int) {
+        var i = queue.size
+        while (i > 0 && queue[i - 1].first > at) i--
+        queue.add(i, at to e)
+    }
+    override fun tap() { add(now + inputLag, 0) }
+    override fun tapAt(at: Long) { add(maxOf(at, now) + inputLag, 0) }
+    override fun hold() { add(now + inputLag, 1) }
+    override fun release() { add(now + inputLag, 2) }
+
+    var ignored = 0
+    val castTimes = mutableListOf<Long>()   // 게이지 시작 → 던지기까지(ms)
+    val periodMs get() = period
 
     fun gauge(t: Long): Double {           // 0→1→0 삼각파
         val p = ((t - gStart) % period.toLong()) / period
@@ -58,12 +69,13 @@ class FakeGame(seed: Int) : Touch {
     }
 
     private fun onTap() {
+        if (rnd.nextDouble() < 0.1) { ignored++; return }   // 가끔 탭이 무시됨
         when (phase) {
             P.READY -> { phase = P.CHARGE; gStart = now; phaseAt = now }
             P.CHARGE -> {
-                frozenG = gauge(now); powers.add(frozenG)
+                frozenG = gauge(now); powers.add(frozenG); castTimes.add(now - gStart)
                 phase = P.FROZEN; phaseAt = now
-                biteAt = now + rnd.nextLong(2000, 12000)
+                biteAt = now + rnd.nextLong(2000, 15000)
             }
             else -> {}
         }
@@ -107,11 +119,11 @@ class FakeGame(seed: Int) : Touch {
                 // 진행도
                 val inside = fishX >= pillX && fishX <= pillX + pw
                 progress += if (inside) dt * 0.22 else -dt * 0.18
-                if (progress >= 1) { caught++; phase = P.END; phaseAt = now }
-                if (progress <= 0) { lost++; phase = P.END; phaseAt = now }
+                if (progress >= 1) { caught++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
+                if (progress <= 0) { lost++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
                 pillVel = pillV
             }
-            P.END -> if (now - phaseAt > 1000) { phase = P.READY; held = false }
+            P.END -> if (now - phaseAt > endMs) { phase = P.READY; held = false }
             else -> {}
         }
     }
@@ -131,8 +143,17 @@ class FakeGame(seed: Int) : Touch {
     fun barFrame(): IntArray {
         val px = IntArray(barW * barH) { rgb(70, 67, 60) }
         fun set(x: Int, y: Int, c: Int) { if (x in 0 until barW && y in 0 until barH) px[y * barW + x] = c }
-        // 뒤에 캐릭터 실루엣/주황 낚싯대 일부
+        // 뒤에 캐릭터 실루엣
         for (y in 0 until barH) for (x in barW / 3 until barW / 3 + 50) set(x, y, rgb(18, 18, 22))
+        // 배경 방해물: 흰 물체·주황/초록 물고기·흰 이펙트가 돌아다님
+        val tt = now / 1000.0
+        fun blob(cx: Int, cyy: Int, rw: Int, rh: Int, r: Int, g: Int, b: Int) {
+            for (y in cyy - rh..cyy + rh) for (x in cx - rw..cx + rw) set(x, y, rgb(r, g, b))
+        }
+        blob(((tt * 90) % barW).toInt(), 6, 14, 5, 255, 255, 255)                  // 흰 물체 (위쪽)
+        blob((barW - (tt * 60) % barW).toInt(), barH - 7, 30, 6, 230, 120, 30)       // 주황 물고기 (아래쪽)
+        blob(((tt * 40 + 200) % barW).toInt(), barH - 6, 12, 5, 40, 220, 60)        // 초록 이펙트
+        if ((now / 3000) % 4 == 1L) blob(barW / 2, 8, 60, 8, 255, 255, 250)         // "좋아요!" 같은 빛
         if (phase != P.FIGHT) return px
         val top = cy - trackH / 2; val bot = cy + trackH / 2
         val ol = 3
@@ -169,6 +190,9 @@ class FakeGame(seed: Int) : Touch {
     /** 게이지 범위 화면 */
     fun gaugeFrame(): IntArray {
         val px = IntArray(gW * gH) { rgb(40, 39, 35) }
+        // 배경 방해물: 게이지 범위 안쪽 가장자리로 주황 물체가 지나감
+        val by = ((now / 4) % (gH + 40)).toInt() - 20
+        for (y in by..by + 20) for (x in 0 until 2) if (y in 0 until gH) px[y * gW + x] = rgb(230, 120, 30)
         if (phase != P.CHARGE && phase != P.FROZEN) return px
         val gval = if (phase == P.FROZEN) frozenG else gauge(now)
         val gc = level(gval)
