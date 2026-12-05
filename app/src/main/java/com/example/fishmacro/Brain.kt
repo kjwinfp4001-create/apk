@@ -82,7 +82,6 @@ class Brain {
     var errAvg = 0.0; private set
     private var prevPv = 0.0; private var prevPvT = 0L
     private var wrongRun = 0
-    private var lastRefresh = 0L
     private var outsideSince = 0L; private var rescue = 0   // 1=오른쪽으로 꾹 누르는 중, -1=왼쪽으로 떼는 중
     private var minPillL = Int.MAX_VALUE; private var maxPillR = Int.MIN_VALUE
     var fixes = 0; private set            // 화면을 보고 누름/뗌을 다시 보낸 횟수
@@ -397,41 +396,41 @@ class Brain {
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)
         val want = e - stop > 0
 
+        // 화면으로 누름 확인용: 작은 바 가속, 왼쪽·오른쪽 끝 (벽에 붙어 멈춘 건 정상)
+        val pAcc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
+        prevPv = pv; prevPvT = now
+        if (b.pillL < minPillL) minPillL = b.pillL
+        if (b.pillR > maxPillR) maxPillR = b.pillR
+        val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
+        val settled = now - cmdAt > latencyMs + 150
+        // 누르는 중인데 오른쪽으로 안 가고 오른쪽으로 가속도 안 함 (오른쪽 벽 아님) → 누름이 끊김
+        val holdBroken = cmd && pv <= 0.005 && pAcc < aR * 0.3 && !atRight
+        // 뗀 상태인데 왼쪽으로 안 가고 왼쪽으로 가속도 안 함 (왼쪽 벽 아님) → 뗌이 안 들어감
+        val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
+
         // 물고기(점)가 작은 바(민트 줄) 밖에 0.1초 넘게 있으면:
-        //  오른쪽 밖 → 그냥 꾹 누르기, 왼쪽 밖 → 그냥 떼기. 점이 민트 줄 가운데 근처에 오면 평소 조종으로.
+        //  오른쪽 밖 → 한 번 누르고 계속 꾹 누르고 있기, 왼쪽 밖 → 계속 떼고 있기. 점이 민트 줄 가운데에 오면 평소 조종으로.
         val outside = b.fishX > b.pillR || b.fishX < b.pillL
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
         if (rescue == 0 && outside && now - outsideSince >= 100) rescue = if (b.fishX > b.pillR) 1 else -1
         if (rescue != 0) {
-            // 가운데에 왔거나, 지금 멈추기 시작해야 가운데에서 멈출 수 있으면(예측 조종이 반대로 바꾸려 하면) 끝
-            val reached = if (rescue > 0) b.fishX <= b.pillC || !want else b.fishX >= b.pillC || want
+            val reached = if (rescue > 0) b.fishX <= b.pillC else b.fishX >= b.pillC
             if (reached) rescue = 0
             else {
                 val push = rescue > 0
-                if (push != cmd || now - lastRefresh >= 300) {
-                    // 처음이거나 0.3초마다: 누름이 몰래 끊겼을 수 있으니 확실히 다시 누르기/떼기
-                    lastRefresh = now
-                    if (push != cmd) cmdAt = now
-                    cmd = push
-                    if (push) { t.reHold(); holding = true } else { t.forceRelease(); holding = false }
+                if (push != cmd) {
+                    cmdAt = now; cmd = push; wrongRun = 0
+                    if (push) { t.hold(); holding = true } else { if (holding) t.release(); holding = false }
+                } else {
+                    if (push) t.hold()   // 계속 누르고 있기 (이미 누르고 있으면 그대로)
+                    // 누름/뗌이 끊긴 게 확실할 때만 다시 보내기
+                    wrongRun = if (settled && ((push && holdBroken) || (!push && releaseBroken))) wrongRun + 1 else 0
+                    if (wrongRun >= 3) { wrongRun = 0; fixes++; cmdAt = now; if (push) t.reHold() else t.forceRelease() }
                 }
                 return
             }
         }
 
-        // 화면으로 누름 확인: 누르고 있는데 계속 왼쪽으로 가속 → 누름이 끊김 → 새로 누르기
-        //                    뗐는데 계속 오른쪽으로 가속 → 뗌이 안 들어감 → 확실히 떼기
-        val pAcc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
-        prevPv = pv; prevPvT = now
-        // 이번 낚시에서 본 작은 바의 왼쪽·오른쪽 끝 (벽에 붙어 멈춘 건 정상)
-        if (b.pillL < minPillL) minPillL = b.pillL
-        if (b.pillR > maxPillR) maxPillR = b.pillR
-        val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
-        val settled = now - cmdAt > latencyMs + 150
-        // 누르는 중인데 오른쪽으로 안 가고(멈춤·왼쪽) 오른쪽으로 가속도 안 함 (오른쪽 벽 아님)
-        val holdBroken = cmd && pv <= 0.005 && pAcc < aR * 0.3 && !atRight
-        // 뗀 상태인데 왼쪽으로 안 가고 왼쪽으로 가속도 안 함 (왼쪽 벽 아님)
-        val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
         val wrong = settled && want == cmd && (holdBroken || releaseBroken)
         wrongRun = if (wrong) wrongRun + 1 else 0
         if (wrongRun >= 3) {
@@ -440,7 +439,6 @@ class Brain {
             log?.add("FIX ${if (cmd) "rehold" else "release"} at $now")
             return
         }
-
 
         if (want != cmd) cmdAt = now
         cmd = want
