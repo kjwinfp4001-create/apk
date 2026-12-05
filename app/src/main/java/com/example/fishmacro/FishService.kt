@@ -32,7 +32,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class FishService : Service() {
-    enum class St { IDLE, CAST, WAIT, FIGHT, COOL }
+    enum class St { IDLE, CHARGE, THROW, WAIT, FIGHT, COOL }
 
     private lateinit var wm: WindowManager
     private val ui = Handler(Looper.getMainLooper())
@@ -43,10 +43,12 @@ class FishService : Service() {
     private var capW = 0; private var capH = 0; private var dpi = 0
 
     // 설정 (저장됨)
-    private var roi = Rect()            // 낚시 인식 범위 (화면 좌표)
+    private var roi = Rect()            // 낚시 바 인식 범위 (화면 좌표)
+    private var groi = Rect()           // 파워 게이지 인식 범위 (선택)
     private var pressX = -1f; private var pressY = -1f
-    private var castMs = 700L
-    private var dead = 6                // 중앙 허용 오차(px)
+    private var castMs = 700L           // 게이지 범위 없을 때: 첫 탭 후 던지기까지 시간
+    private var power = 90              // 게이지 목표 %
+    private val latencyMs = 80.0        // 탭 반영 지연 보정
 
     // 상태
     @Volatile private var running = false
@@ -56,11 +58,14 @@ class FishService : Service() {
     private var lastSeen = 0L
     private var holding = false
     private var last: BarState? = null
+    private var gv: Double? = null      // 게이지 값 0~1
+    private var gPrev = -1.0; private var gPrevT = 0L; private var gRate = 0.0
+    private var prevFish = -1; private var prevPill = -1; private var prevT = 0L
+    private var fishVel = 0.0; private var pillVel = 0.0
     private var fps = 0; private var fcnt = 0; private var fAt = 0L
 
     private var panel: LinearLayout? = null
     private var status: TextView? = null
-    private var box: View? = null
 
     private val prefs by lazy { getSharedPreferences("cfg", MODE_PRIVATE) }
 
@@ -72,15 +77,17 @@ class FishService : Service() {
         bg = Handler(HandlerThread("cap").apply { start() }.looper)
         roi = Rect(prefs.getInt("l", 0), prefs.getInt("t", 0), prefs.getInt("r", 0), prefs.getInt("b", 0))
         pressX = prefs.getFloat("px", -1f); pressY = prefs.getFloat("py", -1f)
+        groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         castMs = prefs.getLong("cast", 700L)
-        dead = prefs.getInt("dead", 6)
+        power = prefs.getInt("power", 90)
         Detector.wt = prefs.getInt("wt", 215)
     }
 
     private fun save() = prefs.edit()
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
+        .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY).putLong("cast", castMs)
-        .putInt("dead", dead).putInt("wt", Detector.wt).apply()
+        .putInt("power", power).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -137,31 +144,54 @@ class FishService : Service() {
     }
 
     private var px = IntArray(0)
+    private var gpx = IntArray(0)
 
-    /** 최신 프레임에서 ROI 픽셀만 꺼냄 */
+    /** 이미지에서 범위 픽셀(0xRRGGBB) 꺼내기. 반환: 실제 범위 */
+    private fun crop(img: android.media.Image, area: Rect, out: (IntArray) -> IntArray): Pair<Rect, IntArray>? {
+        val r = Rect(area)
+        if (!r.intersect(0, 0, img.width, img.height) || r.width() < 4 || r.height() < 4) return null
+        val pl = img.planes[0]
+        val buf = pl.buffer; val rs = pl.rowStride; val ps = pl.pixelStride
+        val w = r.width()
+        val arr = out(IntArray(w * r.height()))
+        var k = 0
+        for (y in r.top until r.bottom) {
+            var o = y * rs + r.left * ps
+            for (x in 0 until w) {
+                arr[k++] = ((buf.get(o).toInt() and 255) shl 16) or ((buf.get(o + 1).toInt() and 255) shl 8) or (buf.get(o + 2).toInt() and 255)
+                o += ps
+            }
+        }
+        return r to arr
+    }
+
+    /** 최신 프레임에서 낚시 바·게이지 인식 */
     private fun grab(): Boolean {
         val s = screenSize()
         if (s.x != capW || s.y != capH) { setupCapture(); return false } // 회전 대응
         val img = reader?.acquireLatestImage() ?: return false
         try {
-            val r = Rect(roi)
-            if (!r.intersect(0, 0, img.width, img.height) || r.width() < 10 || r.height() < 4) return false
-            val pl = img.planes[0]
-            val buf = pl.buffer; val rs = pl.rowStride; val ps = pl.pixelStride
-            val w = r.width(); val h = r.height()
-            if (px.size != w * h) px = IntArray(w * h)
-            var k = 0
-            for (y in r.top until r.bottom) {
-                var o = y * rs + r.left * ps
-                for (x in 0 until w) {
-                    val R = buf.get(o).toInt() and 255
-                    val G = buf.get(o + 1).toInt() and 255
-                    val B = buf.get(o + 2).toInt() and 255
-                    px[k++] = (R shl 16) or (G shl 8) or B
-                    o += ps
+            val now = System.currentTimeMillis()
+            if (!roi.isEmpty) {
+                val c = crop(img, roi) { if (px.size == it.size) px else { px = it; it } }
+                last = c?.let { (r, a) ->
+                    Detector.detect(a, r.width(), r.height())?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
+                val b = last
+                if (b != null && prevFish >= 0 && now > prevT) {
+                    val dt = (now - prevT).toDouble()
+                    fishVel = fishVel * 0.5 + (b.fishX - prevFish) / dt * 0.5
+                    pillVel = pillVel * 0.5 + (b.pillC - prevPill) / dt * 0.5
+                }
+                if (b != null) { prevFish = b.fishX; prevPill = b.pillC; prevT = now } else prevFish = -1
             }
-            last = Detector.detect(px, w, h)?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
+            if (!groi.isEmpty) {
+                val c = crop(img, groi) { if (gpx.size == it.size) gpx else { gpx = it; it } }
+                gv = c?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
+                val v = gv
+                if (v != null && gPrev >= 0 && now > gPrevT) gRate = gRate * 0.5 + (v - gPrev) / (now - gPrevT) * 0.5
+                gPrev = v ?: -1.0; gPrevT = now
+            }
             return true
         } finally { img.close() }
     }
@@ -188,28 +218,47 @@ class FishService : Service() {
         val t = TouchService.inst ?: return
         val b = last
         when (st) {
+            // 1) 탭 → 파워 게이지 시작
             St.IDLE, St.COOL -> if (now >= stAt) {
-                t.press(pressX, pressY, castMs)       // 낚싯대 던지기 (길게 눌러 파워)
-                go(St.CAST, now)
+                t.press(pressX, pressY, 60)
+                go(St.CHARGE, now)
             }
-            St.CAST -> if (now - stAt > castMs + 400) go(St.WAIT, now)
+            // 2) 게이지가 목표 %에 닿는 순간 한 번 더 탭 → 던지기
+            St.CHARGE -> {
+                if (now - stAt < 250) return
+                val v = gv
+                val fire = if (groi.isEmpty) now - stAt >= castMs
+                else if (v == null) now - stAt > 4000         // 게이지 못 찾으면 4초 뒤 그냥 던짐
+                else {
+                    val pred = v + gRate * latencyMs        // 지연 보정한 예상값
+                    pred >= power / 100.0 && gRate >= 0 || v >= power / 100.0
+                }
+                if (fire) { t.press(pressX, pressY, 60); go(St.THROW, now) }
+                else if (now - stAt > 8000) { t.press(pressX, pressY, 60); go(St.THROW, now) }
+            }
+            St.THROW -> if (now - stAt > 800) go(St.WAIT, now)
+            // 3) 랜덤 시간 뒤 흰 막대 나올 때까지 대기
             St.WAIT -> {
                 seen = if (b != null) seen + 1 else 0
-                if (seen >= 3) { go(St.FIGHT, now); lastSeen = now }
-                else if (now - stAt > 30_000) { go(St.COOL, now) }  // 안 물리면 다시 던짐
+                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now }
+                else if (now - stAt > 90_000) go(St.COOL, now)   // 너무 오래면 다시
             }
+            // 4) 표시선을 흰 막대 가운데로: 누르면 오른쪽, 떼면 왼쪽
             St.FIGHT -> {
                 if (b != null) {
                     lastSeen = now
-                    val c = b.pillC
-                    if (b.fishX > c + dead && !holding) { t.hold(pressX, pressY); holding = true }
-                    else if (b.fishX < c - dead && holding) { t.release(); holding = false }
-                    else if (holding) t.hold(pressX, pressY)  // 30초 제스처 갱신
-                } else if (now - lastSeen > 1500) {
+                    val fishP = b.fishX + fishVel * latencyMs
+                    val pillP = b.pillC + pillVel * latencyMs
+                    val dead = maxOf(3.0, b.pillW * 0.06)
+                    if (fishP < pillP - dead) { t.hold(pressX, pressY); holding = true }
+                    else if (fishP > pillP + dead) { if (holding) t.release(); holding = false }
+                    else if (holding) t.hold(pressX, pressY)
+                } else if (now - lastSeen > 1200) {
+                    // 5) 막대 사라짐 = 잡힘(또는 놓침) → 반복
                     if (holding) { t.release(); holding = false }
                     go(St.COOL, now); stAt = now + 1500
                 }
-                if (now - stAt > 150_000) { if (holding) { t.release(); holding = false }; go(St.COOL, now) }
+                if (st == St.FIGHT && now - stAt > 180_000) { if (holding) t.release(); holding = false; go(St.COOL, now) }
             }
         }
     }
@@ -222,8 +271,10 @@ class FishService : Service() {
         status?.text = buildString {
             append("상태 ${st}  ${fps}fps\n")
             append(if (b == null) "바: 못 찾음" else "물고기 ${b.fishX} / 막대 ${b.pillL}~${b.pillR}")
-            append("\n흰색기준 ${Detector.wt}  던지기 ${castMs}ms")
-            if (roi.isEmpty) append("\n⚠ 인식 범위 지정 필요")
+            if (!groi.isEmpty) append("\n게이지 ${gv?.let { (it * 100).toInt() }?.toString() ?: "못 찾음"}% → 목표 ${power}%")
+            else append("\n던지기 대기 ${castMs}ms (게이지 범위 없음)")
+            append("\n흰색기준 ${Detector.wt}")
+            if (roi.isEmpty) append("\n⚠ 낚시 바 범위 지정 필요")
             if (pressX < 0) append("\n⚠ 누를 곳 지정 필요")
             if (TouchService.inst == null) append("\n⚠ 접근성 꺼짐")
         }
@@ -259,7 +310,9 @@ class FishService : Service() {
             }
         }
         body.addView(startBtn)
-        row("인식 범위" to { pickRegion() }, "누를 곳" to { pickPoint() })
+        row("바 범위" to { pickRegion(false) }, "게이지 범위" to { pickRegion(true) }, "누를 곳" to { pickPoint() })
+        row("파워-" to { power = (power - 5).coerceAtLeast(10); save(); updateStatus() },
+            "파워+" to { power = (power + 5).coerceAtMost(100); save(); updateStatus() })
         row("흰색-" to { Detector.wt = (Detector.wt - 5).coerceAtLeast(150); save(); updateStatus() },
             "흰색+" to { Detector.wt = (Detector.wt + 5).coerceAtMost(250); save(); updateStatus() })
         row("던지기-" to { castMs = (castMs - 100).coerceAtLeast(100); save(); updateStatus() },
@@ -284,21 +337,24 @@ class FishService : Service() {
         updateStatus()
     }
 
-    /** 인식 범위 테두리 (범위 바깥쪽에 그려서 인식에 안 섞이게) */
+    /** 인식 범위 테두리 (범위 바깥쪽에 그려서 인식에 안 섞이게). 노랑=바, 하늘=게이지 */
+    private val boxes = mutableListOf<View>()
     private fun showBox() {
-        box?.let { wm.removeView(it) }; box = null
-        if (roi.isEmpty) return
-        val m = 6
-        val lp = WindowManager.LayoutParams(roi.width() + m * 2, roi.height() + m * 2, ovType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = roi.left - m; y = roi.top - m }
-        if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        val v = object : View(this) {
-            val pt = Paint().apply { color = Color.YELLOW; style = Paint.Style.STROKE; strokeWidth = 4f }
-            override fun onDraw(c: Canvas) { c.drawRect(2f, 2f, width - 2f, height - 2f, pt) }
+        boxes.forEach { wm.removeView(it) }; boxes.clear()
+        for ((area, col) in listOf(roi to Color.YELLOW, groi to Color.CYAN)) {
+            if (area.isEmpty) continue
+            val m = 6
+            val lp = WindowManager.LayoutParams(area.width() + m * 2, area.height() + m * 2, ovType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = area.left - m; y = area.top - m }
+            if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            val v = object : View(this) {
+                val pt = Paint().apply { color = col; style = Paint.Style.STROKE; strokeWidth = 3f }
+                override fun onDraw(c: Canvas) { c.drawRect(1.5f, 1.5f, width - 1.5f, height - 1.5f, pt) }
+            }
+            wm.addView(v, lp); boxes.add(v)
         }
-        wm.addView(v, lp); box = v
     }
 
     private fun fullLp() = WindowManager.LayoutParams(
@@ -312,10 +368,10 @@ class FishService : Service() {
 
     /** 화면을 드래그해서 낚시 바가 있는 범위 지정 */
     @SuppressLint("ClickableViewAccessibility")
-    private fun pickRegion() {
+    private fun pickRegion(gauge: Boolean) {
         if (running) return
         panel?.visibility = View.GONE
-        box?.visibility = View.GONE
+        boxes.forEach { it.visibility = View.GONE }
         var x0 = 0f; var y0 = 0f; var x1 = 0f; var y1 = 0f
         val v = object : View(this) {
             val fillP = Paint().apply { color = Color.argb(60, 0, 0, 0) }
@@ -323,7 +379,7 @@ class FishService : Service() {
             val txt = Paint().apply { color = Color.WHITE; textSize = 48f }
             override fun onDraw(c: Canvas) {
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillP)
-                c.drawText("낚시 바 전체를 드래그로 감싸세요", 60f, 120f, txt)
+                c.drawText(if (gauge) "파워 게이지 통만 드래그로 감싸세요 (숫자 빼고)" else "흰 막대가 나오는 바 전체를 넉넉히 감싸세요", 60f, 120f, txt)
                 c.drawRect(minOf(x0, x1), minOf(y0, y1), maxOf(x0, x1), maxOf(y0, y1), boxP)
             }
         }
@@ -335,7 +391,7 @@ class FishService : Service() {
                     x1 = e.rawX; y1 = e.rawY
                     val r = Rect(minOf(x0, x1).toInt(), minOf(y0, y1).toInt(), maxOf(x0, x1).toInt(), maxOf(y0, y1).toInt())
                     wm.removeView(v)
-                    if (r.width() > 20 && r.height() > 8) { roi = r; save() }
+                    if (r.width() > 6 && r.height() > 8) { if (gauge) groi = r else roi = r; save() }
                     panel?.visibility = View.VISIBLE
                     showBox(); updateStatus()
                 }
@@ -370,7 +426,7 @@ class FishService : Service() {
     override fun onDestroy() {
         running = false
         if (holding) TouchService.inst?.release()
-        panel?.let { wm.removeView(it) }; box?.let { wm.removeView(it) }
+        panel?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
         vd?.release(); reader?.close(); proj?.stop(); proj = null
         bg.looper.quitSafely()
         super.onDestroy()
