@@ -164,9 +164,12 @@ object Detector {
     }
 
     /** 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시) */
+    @Volatile var lastBandDebug = ""
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
         val a = classify(px, w * h, false)
-        val bd = findBand(a, w, h) ?: return null
+        val bd = findBand(a, w, h)
+        lastBandDebug = "$bd w=$w h=$h"
+        if (bd == null) return null
         val m = (bd.bot - bd.top) / 2 + 2
         val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
         if (bd.right - bd.left < 20 || y1 - y0 < 6) return null

@@ -46,6 +46,7 @@ class FakeGame(seed: Int) : Touch {
     val log = mutableListOf<String>()
     var caught = 0; var lost = 0
     var biasSum = 0.0; var biasN = 0
+    fun debugInfo() = "fish=${fishX.toInt()} pill=${pillX.toInt()}..${(pillX + pw).toInt()} L=$L ml=$ml cy=$cy trackH=$trackH prog=${"%.2f".format(progress)} vel=${pillVel.toInt()}"
     val bias get() = if (biasN == 0) 0.0 else biasSum / biasN
     var centerSum = 0.0
     /** 가운데 오차: 물고기가 작은 바 가운데서 평균 얼마나 떨어져 있나 (0=정가운데, 1=끝) */

@@ -11,12 +11,12 @@ class SimTest {
         brain.reset(0)
         brain.log = mutableListOf()
         val limit = 20 * 60 * 1000L     // 최대 20분(시뮬레이션 시간)
-        var badFrames = 0; var fightFrames = 0
+        var badFrames = 0; var fightFrames = 0; var debugLeft = 6
         while (game.caught < target && game.now < limit && !(frame >= 100 && game.powers.size >= 12)) {
             game.advance(frame)
             val b = Detector.detect(game.barFrame(), game.barW, game.barH)
             val g = Detector.gauge(game.gaugeFrame(), game.gW, game.gH)
-            if (game.phase == FakeGame.P.FIGHT) { fightFrames++; if (b == null) badFrames++ }
+            if (game.phase == FakeGame.P.FIGHT) { fightFrames++; if (b == null) { badFrames++; if (debugLeft > 0) { debugLeft--; println("  인식실패 t=${game.now} ${game.debugInfo()} band=${Detector.lastBandDebug}") } } }
             brain.step(game.now, b, g, game)
         }
         val later = game.powers.drop(3)                 // 처음 3번은 학습·보정 중
