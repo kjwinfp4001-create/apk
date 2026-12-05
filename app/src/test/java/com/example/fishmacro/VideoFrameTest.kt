@@ -85,6 +85,20 @@ class ScreenshotTest {
             assertTrue("게이지 값 이상 x$sc: $v", v!! in 0.25..0.5)
         }
     }
+    /** 뒤 바닥이 밝아서 큰 바 안쪽이 회색, 작은 바는 왼쪽 끝, 물고기 선은 멀리 오른쪽 */
+    @Test fun lightBackgroundEdge() {
+        val (px0, w0, h0) = load("shot_edge.rgb")
+        for (sc in listOf(1.0, 0.5)) {
+            val (px, w, h) = if (sc == 1.0) Triple(px0, w0, h0) else downscale(px0, w0, h0, sc)
+            val b = Detector.detect(px, w, h)
+            println("스크린샷 끝쪽 x$sc → $b")
+            assertNotNull("밝은 배경에서 바 못 찾음 x$sc", b)
+            val tol = 12 * sc + 2
+            assertTrue("물고기 위치 틀림 x$sc $b", kotlin.math.abs(b!!.fishX - 380 * sc) <= tol)
+            assertTrue("작은 바 왼쪽 틀림 x$sc $b", b.pillL <= 15 * sc + 2)
+            assertTrue("작은 바 오른쪽 틀림 x$sc $b", kotlin.math.abs(b.pillR - 212 * sc) <= tol)
+        }
+    }
     @Test fun noBar() {
         val (px0, w0, h0) = load("shot_nobar.rgb")
         for (sc in listOf(1.0, 0.5)) {

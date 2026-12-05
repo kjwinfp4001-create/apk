@@ -65,12 +65,57 @@ object Detector {
     }
     private fun runLen(v: Long) = (v and 0xffffffffL).toInt() - (v shr 32).toInt()
 
-    /** 가로로 길게(범위 폭의 30% 이상) 이어진 줄 묶음 = 큰 바 */
-    private fun findBand(a: ByteArray, w: Int, h: Int): Band? {
-        val need = (w * 0.30).toInt()
-        band?.let { bd ->
-            if (bandW == w && bandH == h && runLen(longestRun(a, w, (bd.top + bd.bot) / 2)) >= need) return bd
+    /** 한 줄에서 가장 긴 "검은 테두리" 구간 (물고기 선이 지나가는 짧은 틈은 이어 붙임) */
+    private fun longestDark(a: ByteArray, w: Int, y: Int, gapMax: Int): Long {
+        var bs = -1; var be = -2; var s = -1; var last = -1; var gap = 0
+        val o = y * w
+        for (x in 0..w) {
+            val ok = x < w && a[o + x].toInt() and D70 != 0
+            if (ok) { if (s < 0) s = x; last = x; gap = 0 }
+            else if (s >= 0) {
+                gap++
+                if (gap > gapMax || x == w) { if (last - s > be - bs) { bs = s; be = last }; s = -1; gap = 0 }
+            }
         }
+        return (bs.toLong() shl 32) or (be.toLong() and 0xffffffffL)
+    }
+
+    /**
+     * 큰 바 찾기 ①: 위아래 검은 테두리 줄로 찾기.
+     * 큰 바 안쪽은 반투명이라 뒤가 밝으면 회색이 되지만, 테두리는 처음부터 끝까지 검게 이어져 있음.
+     */
+    private fun findBandByOutline(a: ByteArray, w: Int, h: Int): Band? {
+        val need = (w * 0.30).toInt()
+        val gapMax = maxOf(6, w / 50)
+        var y = 0
+        val rows = ArrayList<Int>(); val runs = ArrayList<Long>()
+        while (y < h) { val r = longestDark(a, w, y, gapMax); if (runLen(r) >= need) { rows.add(y); runs.add(r) }; y++ }
+        if (rows.size < 2) return null
+        // 위 테두리 묶음과 아래 테두리 묶음: 가장 위 줄과 가장 아래 줄, 사이 간격이 적당해야 함
+        val top = rows.first(); val bot = rows.last()
+        if (bot - top < 6 || bot - top > h * 0.8) return null
+        // 좌우 끝: 가장 긴 테두리 줄 기준
+        var bestI = 0; for (i in runs.indices) if (runLen(runs[i]) > runLen(runs[bestI])) bestI = i
+        val r = runs[bestI]
+        return Band(top, bot, (r shr 32).toInt(), (r and 0xffffffffL).toInt())
+    }
+
+    /** 큰 바 찾기: 테두리로 먼저, 안 되면 바 색이 길게 이어진 줄로 */
+    private fun findBand(a: ByteArray, w: Int, h: Int): Band? {
+        band?.let { bd ->
+            // 저장된 위치의 위 테두리가 아직 있으면 그대로 사용 (빠름)
+            if (bandW == w && bandH == h) {
+                val r = longestDark(a, w, bd.top, maxOf(6, w / 50))
+                if (runLen(r) >= (bd.right - bd.left) * 0.8) return bd
+            }
+        }
+        findBandByOutline(a, w, h)?.let { band = it; bandW = w; bandH = h; return it }
+        return findBandByColor(a, w, h)
+    }
+
+    /** 큰 바 찾기 ②: 가로로 길게(범위 폭의 30% 이상) 이어진 바 색 줄 묶음 */
+    private fun findBandByColor(a: ByteArray, w: Int, h: Int): Band? {
+        val need = (w * 0.30).toInt()
         // 대충 먼저: 4줄에 1줄만 보고, 바가 있을 것 같을 때만 전부 봄
         var any = false
         var y = 0

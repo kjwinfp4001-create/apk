@@ -369,9 +369,9 @@ class Brain {
         // 가운데 근처 + 거의 같은 속도: 짧게 눌렀다 뗐다를 섞어서 그 자리에 떠 있게 (크게 흔들리지 않게)
         val half = b.pillW / 2.0
         val vth = maxOf(vmax * 0.25, 0.02)
-        if (abs(e) < half * 0.35 && abs(rv) < vth) {
+        if (accR > 0 && accL > 0 && abs(e) < half * 0.3 && abs(rv) < vth) {
             val base = aL / (aR + aL)                               // 제자리에 있으려면 이만큼 눌러야 함
-            val duty = (base + 0.6 * e / half - 0.5 * rv / vth).coerceIn(0.0, 1.0)
+            val duty = (base + 1.0 * e / half - 0.6 * rv / vth).coerceIn(0.0, 1.0)
             hover += duty
             want = if (hover >= 1.0) { hover -= 1.0; true } else false
         } else hover = 0.0
