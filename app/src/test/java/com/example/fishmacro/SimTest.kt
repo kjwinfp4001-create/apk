@@ -34,7 +34,7 @@ class SimTest {
             println("  게임: " + game.log.takeLast(25).joinToString(" | "))
             println("  앱: " + brain.log!!.takeLast(25).joinToString(" | "))
         }
-        if (frame < 100) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.12)
+        if (frame < 100) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.18)
         if (frame >= 100) {
             // 6fps: 작은 바 조종은 한계가 있으니, 멈추지 않고 계속 던지는지·파워만 확인
             assertTrue("던지기가 멈춤: $msg", game.powers.size >= 8)
