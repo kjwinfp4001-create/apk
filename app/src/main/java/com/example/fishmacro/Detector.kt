@@ -212,4 +212,92 @@ object Detector {
         }
         return null
     }
+
+    // ---------- 자동 설정: 화면 전체에서 찾기 ----------
+    private var fc = ByteArray(0)
+
+    /** 화면 전체에서 낚시 바 찾기 → (왼, 위, 오른, 아래) 범위. 바가 화면 폭의 15% 이상인 가로 통 + 작은 바 + 물고기 선 */
+    fun findBarAnywhere(px: IntArray, w: Int, h: Int): IntArray? {
+        if (fc.size < w * h) fc = ByteArray(w * h)
+        for (i in 0 until w * h) fc[i] = cls(px[i]).toByte()
+        val need = (w * 0.15).toInt()
+        var y = (h * 0.3).toInt()
+        while (y < h) {
+            if (runLen(longestRun(fc, w, y)) >= need) {
+                // 이 줄부터 아래로 이어진 줄 묶음
+                var top = y; var bot = y
+                while (top > 0 && runLen(longestRun(fc, w, top - 1)) >= need) top--
+                while (bot < h - 1 && runLen(longestRun(fc, w, bot + 1)) >= need) bot++
+                val bh = bot - top
+                if (bh in 4..(h / 8)) {
+                    val mid = longestRun(fc, w, (top + bot) / 2)
+                    val l = (mid shr 32).toInt(); val r = (mid and 0xffffffffL).toInt()
+                    val m = bh / 2 + 2
+                    val bs = core(fc, w, l, r, maxOf(0, top - m), minOf(h - 1, bot + m))
+                    if (bs != null) {
+                        val padX = (r - l) / 10; val padY = bh + 4
+                        return intArrayOf(maxOf(0, l - padX), maxOf(0, top - padY), minOf(w - 1, r + padX), minOf(h - 1, bot + padY))
+                    }
+                }
+                y = bot + 1
+            } else y += 2
+        }
+        return null
+    }
+
+    /**
+     * 게이지 자동 찾기: 여러 프레임 동안 열마다 "아래에서 위로 이어진 색 길이"를 모아서,
+     * 아래 끝은 그대로인데 길이가 크게 변하는(왕복하는) 좁은 세로 막대를 찾음.
+     */
+    class GaugeFinder(val w: Int, val h: Int) {
+        private val minL = IntArray(w) { Int.MAX_VALUE }
+        private val maxL = IntArray(w)
+        private val botMin = IntArray(w) { Int.MAX_VALUE }
+        private val botMax = IntArray(w) { -1 }
+        var frames = 0; private set
+
+        fun add(px: IntArray) {
+            frames++
+            val a = ByteArray(w * h)
+            for (i in 0 until w * h) a[i] = cls(px[i]).toByte()
+            for (x in 0 until w) {
+                var best = 0; var bestBot = -1; var run = 0
+                for (y in 0 until h) {
+                    if (a[y * w + x].toInt() and C != 0) { run++; if (run > best) { best = run; bestBot = y } } else run = 0
+                }
+                if (best < minL[x]) minL[x] = best
+                if (best > maxL[x]) maxL[x] = best
+                if (best >= 6) { if (bestBot < botMin[x]) botMin[x] = bestBot; if (bestBot > botMax[x]) botMax[x] = bestBot }
+            }
+        }
+
+        /** 찾으면 (왼, 위, 오른, 아래) 범위 */
+        fun result(): IntArray? {
+            val cand = BooleanArray(w) { x ->
+                maxL[x] >= 15 && maxL[x] - minL[x] >= maxOf(10, maxL[x] * 3 / 10) && botMax[x] >= 0 && botMax[x] - botMin[x] <= 4
+            }
+            var bs = -1; var be = -1; var bestScore = 0; var s = -1; var gap = 0
+            for (x in 0..w) {
+                val ok = x < w && cand[x]
+                if (ok) { if (s < 0) s = x; gap = 0 }
+                else if (s >= 0) {
+                    gap++
+                    if (gap > 1 || x == w) {
+                        val e = x - gap
+                        val width = e - s + 1
+                        var top = 0; for (i in s..e) if (maxL[i] > top) top = maxL[i]
+                        val score = top * width
+                        if (width in 2..40 && score > bestScore) { bestScore = score; bs = s; be = e }
+                        s = -1; gap = 0
+                    }
+                }
+            }
+            if (bs < 0) return null
+            var bot = 0; var len = 0
+            for (i in bs..be) { if (botMax[i] > bot) bot = botMax[i]; if (maxL[i] > len) len = maxL[i] }
+            val gw = be - bs + 1
+            val padX = maxOf(3, gw * 6 / 10)
+            return intArrayOf(maxOf(0, bs - padX), maxOf(0, bot - len - 2), minOf(w - 1, be + padX), minOf(h - 1, bot + 4))
+        }
+    }
 }

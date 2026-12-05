@@ -78,6 +78,13 @@ class Brain {
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
+    /** 자동 설정 중 이미 게이지가 돌고 있을 때: 탭 없이 던지기 단계부터 시작 */
+    fun resumeCharge(now: Long) {
+        reset(now)
+        gMax = -1.0; tUp = -1.0; gPrev = -1.0; gaugeSeenAt = now; tapTime = now; seenMoving = 0
+        go(St.CHARGE, now)
+    }
+
     fun forgetGauge() { peak = -1.0; rise = -1.0; period = -1.0; changed = true }
 
     var log: MutableList<String>? = null   // 테스트용 기록

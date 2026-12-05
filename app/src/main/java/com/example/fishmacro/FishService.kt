@@ -196,6 +196,7 @@ class FishService : Service() {
             val ts = nowMs()   // 탭 예약과 같은 시계 사용
             val idle = !running
             frameNo++
+            if (auto != 0 && autoStep(img)) return
             val barChecked = idle || brain.needBar() || frameNo % 3 == 0L
             if (!roi.isEmpty && barChecked) {   // 바: 기다릴 때·낚을 때는 매번, 그 외엔 3번에 1번
                 last = crop(img, toCap(roi), false)?.let { (r, a) ->
@@ -214,6 +215,60 @@ class FishService : Service() {
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
+    }
+
+    /** 화면 전체 픽셀 */
+    private fun full(img: android.media.Image): IntArray? =
+        crop(img, Rect(0, 0, img.width, img.height), false)?.second?.let { a -> if (fullPx.size != a.size) fullPx = IntArray(a.size); System.arraycopy(a, 0, fullPx, 0, a.size); fullPx }
+
+    private fun toScreen(r: IntArray) = Rect((r[0] / SCALE).toInt(), (r[1] / SCALE).toInt(), (r[2] / SCALE).toInt(), (r[3] / SCALE).toInt())
+
+    /** 자동 설정 진행. true면 이번 프레임은 여기서 끝 */
+    private fun autoStep(img: android.media.Image): Boolean {
+        val now = nowMs()
+        if (auto == 1) {
+            // 탭으로 띄운 게이지를 2.5초 동안 지켜봄
+            if (now - autoAt < 300) return true
+            val px = full(img) ?: return true
+            val f = finder ?: Detector.GaugeFinder(img.width, img.height).also { finder = it }
+            if (frameNo % 2 == 0L) f.add(px)
+            if (now - autoAt > 2800) {
+                val r = f.result()
+                finder = null
+                if (r == null) { auto = 0; autoMsg = "게이지를 못 찾았어요. [게이지]로 직접 지정해 주세요"; return false }
+                groi = toScreen(r); brain.forgetGauge(); save()
+                ui.post { showBox() }
+                // 게이지가 이미 돌고 있으니 바로 던지기 단계부터
+                running = true; brain.resumeCharge(now)
+                if (roi.isEmpty) { auto = 2; autoAt = now; autoMsg = "게이지 찾음! 입질이 와서 바가 뜨면 자동으로 잡을게요" }
+                else { auto = 0; autoMsg = "자동 설정 완료" }
+            }
+            return true
+        }
+        if (auto == 2) {
+            // 바가 뜰 때까지 화면 전체에서 3프레임에 1번 찾기
+            if (frameNo % 3 != 0L) return false
+            val px = full(img) ?: return false
+            val r = Detector.findBarAnywhere(px, img.width, img.height) ?: return false
+            roi = toScreen(r); save()
+            auto = 0; autoMsg = "자동 설정 완료"
+            ui.post { showBox() }
+            return false
+        }
+        return false
+    }
+    @Volatile private var autoMsg = ""
+
+    private fun startAuto() {
+        if (TouchService.inst == null) { autoMsg = "접근성 서비스를 먼저 켜 주세요"; updateStatus(); return }
+        if (pressX < 0) {   // 누를 곳 기본값: 화면 가운데 위쪽(바다 쪽)
+            pressX = scrW * 0.5f; pressY = scrH * 0.35f; save()
+        }
+        running = false; brain.reset(0)
+        TouchService.inst?.press(pressX, pressY, 60)   // 게이지 띄우기
+        finder = null; autoAt = nowMs(); auto = 1
+        autoMsg = "게이지 찾는 중… (3초)"
+        updateStatus()
     }
 
     // ---------- 오버레이 UI ----------
@@ -251,6 +306,11 @@ class FishService : Service() {
     private var startBtn: TextView? = null
     private var bubble: View? = null
     private var chipKey = "?"
+    // 자동 설정: 0=안 함, 1=게이지 찾는 중, 2=바가 뜨길 기다리는 중
+    @Volatile private var auto = 0
+    private var autoAt = 0L
+    private var finder: Detector.GaugeFinder? = null
+    private var fullPx = IntArray(0)
     private var frameNo = 0L
     private lateinit var panelLp: WindowManager.LayoutParams
 
@@ -295,8 +355,10 @@ class FishService : Service() {
             if (TouchService.inst == null) add("접근성 서비스가 꺼져 있어요")
             if (brain.gaugeProblem) add("게이지를 못 찾아서 멈췄어요. 게이지 범위를 다시 지정하세요")
         }
-        warnText?.text = warn.joinToString("\n")
-        warnText?.visibility = if (warn.isEmpty()) View.GONE else View.VISIBLE
+        val lines = if (autoMsg.isNotEmpty()) listOf(autoMsg) + warn.filter { auto == 0 } else warn
+        warnText?.text = lines.joinToString("\n")
+        warnText?.setTextColor(if (auto != 0 || autoMsg == "자동 설정 완료") C_MINT else C_AMBER)
+        warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)
@@ -378,7 +440,7 @@ class FishService : Service() {
             layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
             setOnClickListener {
                 if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
-                running = !running
+                running = !running; auto = 0; autoMsg = ""
                 if (running) brain.reset(nowMs())
                 else { if (brain.holding) TouchService.inst?.release(); brain.reset(0) }
                 updateStatus()
@@ -387,6 +449,13 @@ class FishService : Service() {
         p.addView(startBtn)
         p.addView(gapV(8))
 
+        // 자동 설정
+        p.addView(label("자동 설정", 13f, C_MINT, true).apply {
+            gravity = Gravity.CENTER; background = round(Color.rgb(18, 49, 47), 12f, C_MINT)
+            layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
+            setOnClickListener { if (auto == 0) startAuto() else { auto = 0; finder = null; autoMsg = "자동 설정을 취소했어요"; updateStatus() } }
+        })
+        p.addView(gapV(8))
         // 범위 버튼 (게임 화면 테두리 색과 같게)
         val ranges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         fun rangeBtn(t: String, col: Int, f: () -> Unit) = label(t, 12f, col, true).apply {

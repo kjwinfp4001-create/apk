@@ -95,3 +95,26 @@ class ScreenshotTest {
         }
     }
 }
+
+/** 자동 설정: 실제 영상 화면 전체(절반 해상도)에서 게이지·바 찾기 */
+class AutoSetupTest {
+    private fun load(n: String) = javaClass.classLoader!!.getResourceAsStream(n)!!.use { loadRgb(it) }
+    @Test fun findGauge() {
+        var f: Detector.GaugeFinder? = null
+        for (k in 0..11) { val (px, w, h) = load("full_g$k.rgb"); if (f == null) f = Detector.GaugeFinder(w, h); f.add(px) }
+        val r = f!!.result()
+        println("자동 게이지 → ${r?.toList()}  (정답 근처: x 426~437, y 178~256)")
+        assertNotNull("게이지 자동으로 못 찾음", r)
+        // 게이지 통(영상 기준 x 852~874, y 355~513 → 절반 426~437, 178~256)을 감싸야 함
+        assertTrue(r!![0] <= 430 && r[2] >= 433 && r[1] <= 200 && r[3] >= 250 && r[2] - r[0] < 40)
+    }
+    @Test fun findBar() {
+        val (px, w, h) = load("full_bar.rgb")
+        val r = Detector.findBarAnywhere(px, w, h)
+        println("자동 바 → ${r?.toList()}  (정답 근처: x 290~493, y 260~280)")
+        assertNotNull("바 자동으로 못 찾음", r)
+        assertTrue(r!![0] <= 295 && r[2] >= 488 && r[1] <= 265 && r[3] >= 275)
+        val (px2, w2, h2) = load("full_nobar.rgb")
+        assertTrue("바가 없는데 찾았다고 함", Detector.findBarAnywhere(px2, w2, h2) == null)
+    }
+}
