@@ -73,6 +73,7 @@ class FishService : Service() {
         pressX = prefs.getFloat("px", -1f); pressY = prefs.getFloat("py", -1f)
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         brain.power = prefs.getInt("power2", 100)
+        brain.latencyMs = prefs.getInt("lat", 80).toDouble()
         Detector.wt = prefs.getInt("wt", 215)
     }
 
@@ -80,7 +81,7 @@ class FishService : Service() {
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY)
-        .putInt("power2", brain.power).putInt("wt", Detector.wt).apply()
+        .putInt("power2", brain.power).putInt("lat", brain.latencyMs.toInt()).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -217,7 +218,7 @@ class FishService : Service() {
                 if (brain.peak < 0) append(" (최고점 학습 중)")
                 else append(" 최고점 ${(brain.peak * 100).toInt()}% → 목표 ${brain.power}%")
             }
-            append("\n흰색기준 ${Detector.wt}")
+            append("\n흰색기준 ${Detector.wt}  지연 ${brain.latencyMs.toInt()}ms")
             if (roi.isEmpty) append("\n⚠ 낚시 바 범위 지정 필요")
             if (pressX < 0) append("\n⚠ 누를 곳 지정 필요")
             if (TouchService.inst == null) append("\n⚠ 접근성 꺼짐")
@@ -257,6 +258,8 @@ class FishService : Service() {
         row("바 범위" to { pickRegion(false) }, "게이지 범위" to { pickRegion(true) }, "누를 곳" to { pickPoint() })
         row("파워-" to { brain.power = (brain.power - 5).coerceAtLeast(10); save(); updateStatus() },
             "파워+" to { brain.power = (brain.power + 5).coerceAtMost(100); save(); updateStatus() })
+        row("지연-" to { brain.latencyMs = (brain.latencyMs - 10).coerceAtLeast(0.0); save(); updateStatus() },
+            "지연+" to { brain.latencyMs = (brain.latencyMs + 10).coerceAtMost(300.0); save(); updateStatus() })
         row("흰색-" to { Detector.wt = (Detector.wt - 5).coerceAtLeast(150); save(); updateStatus() },
             "흰색+" to { Detector.wt = (Detector.wt + 5).coerceAtMost(250); save(); updateStatus() })
         row("접기" to { body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE },

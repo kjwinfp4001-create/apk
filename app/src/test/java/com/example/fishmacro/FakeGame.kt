@@ -24,6 +24,8 @@ class FakeGame(seed: Int) : Touch {
     private val period = rnd.nextDouble(1.0, 2.2) * 1000  // 게이지 왕복(ms)
     private val noise = rnd.nextInt(0, 8)
     val inputLag = rnd.nextLong(40, 110)       // 터치 반영 지연(ms)
+    val accF = rnd.nextDouble(1.5, 4.0)        // 흰 막대 가속도 (바 길이 배수/s²)
+    val vmaxF = rnd.nextDouble(0.6, 1.2)       // 흰 막대 최고 속도
 
     // ---- 게임 상태 ----
     enum class P { READY, CHARGE, CAST, FIGHT, END }
@@ -88,9 +90,9 @@ class FakeGame(seed: Int) : Touch {
             }
             P.FIGHT -> {
                 // 흰 막대: 누르면 오른쪽 가속, 떼면 왼쪽 가속
-                val acc = L * 2.5
+                val acc = L * accF
                 pillV += (if (held) acc else -acc) * dt
-                pillV = pillV.coerceIn(-L * 0.9, L * 0.9)
+                pillV = pillV.coerceIn(-L * vmaxF, L * vmaxF)
                 pillX += pillV * dt
                 if (pillX < 0) { pillX = 0.0; pillV = 0.0 }
                 if (pillX > L - pw) { pillX = L - pw; pillV = 0.0 }

@@ -34,8 +34,11 @@ class Brain {
 
     // 바
     var bar: BarState? = null; private set
-    private var prevFish = -1; private var prevPill = -1; private var prevT = 0L
-    private var fishVel = 0.0; private var pillVel = 0.0
+    // 흰 막대 움직임 기록 (속도·가속도 추정)
+    private val hT = DoubleArray(8); private val hP = DoubleArray(8); private val hF = DoubleArray(8)
+    private var hn = 0
+    var accel = -1.0; private set        // 학습한 흰 막대 가속도(px/ms²)
+    private var cmd = false; private var cmdAt = 0L
 
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false }
     fun forgetGauge() { peak = -1.0 }
@@ -46,12 +49,7 @@ class Brain {
     fun step(now: Long, b: BarState?, g: Double?, t: Touch) {
         // 입력 갱신
         bar = b
-        if (b != null && prevFish >= 0 && now > prevT) {
-            val dt = (now - prevT).toDouble()
-            fishVel = fishVel * 0.5 + (b.fishX - prevFish) / dt * 0.5
-            pillVel = pillVel * 0.5 + (b.pillC - prevPill) / dt * 0.5
-        }
-        if (b != null) { prevFish = b.fishX; prevPill = b.pillC; prevT = now } else { prevFish = -1; fishVel = 0.0; pillVel = 0.0 }
+        if (b == null) hn = 0
         gv = g
         if (g != null && gPrev >= 0 && now > gPrevT) gRate = gRate * 0.5 + (g - gPrev) / (now - gPrevT) * 0.5
         if (g == null) gRate = 0.0
@@ -66,11 +64,11 @@ class Brain {
             St.THROW -> if (now - stAt > 800) go(St.WAIT, now)
             St.WAIT -> {
                 seen = if (b != null) seen + 1 else 0
-                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; fight(b!!, t) }
+                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; fight(now, b!!, t) }
                 else if (now - stAt > 90_000) go(St.COOL, now)
             }
             St.FIGHT -> {
-                if (b != null) { lastSeen = now; fight(b, t) }
+                if (b != null) { lastSeen = now; fight(now, b, t) }
                 else if (now - lastSeen > 1200) {
                     if (holding) { t.release(); holding = false }
                     catches++
@@ -98,12 +96,69 @@ class Brain {
         }
     }
 
-    private fun fight(b: BarState, t: Touch) {
-        val fishP = b.fishX + fishVel * latencyMs
-        val pillP = b.pillC + pillVel * latencyMs
-        val dead = maxOf(2.0, b.pillW * 0.05)
-        if (fishP > pillP + dead) { t.hold(); holding = true }
-        else if (fishP < pillP - dead) { if (holding) t.release(); holding = false }
-        else if (holding) t.hold()
+    /** 기울기(최소제곱 1차) */
+    private fun slope(t: DoubleArray, y: DoubleArray, from: Int, n: Int): Double {
+        var mt = 0.0; var my = 0.0
+        for (i in from until n) { mt += t[i]; my += y[i] }
+        val k = n - from; mt /= k; my /= k
+        var num = 0.0; var den = 0.0
+        for (i in from until n) { num += (t[i] - mt) * (y[i] - my); den += (t[i] - mt) * (t[i] - mt) }
+        return if (den == 0.0) 0.0 else num / den
+    }
+
+    /** 2차 최소제곱의 t² 계수 ×2 = 가속도 */
+    private fun accelFit(t: DoubleArray, y: DoubleArray, n: Int): Double {
+        // 정규방정식 3x3
+        var s0 = 0.0; var s1 = 0.0; var s2 = 0.0; var s3 = 0.0; var s4 = 0.0
+        var r0 = 0.0; var r1 = 0.0; var r2 = 0.0
+        for (i in 0 until n) {
+            val x = t[i]; val x2 = x * x
+            s0 += 1; s1 += x; s2 += x2; s3 += x2 * x; s4 += x2 * x2
+            r0 += y[i]; r1 += x * y[i]; r2 += x2 * y[i]
+        }
+        // [s4 s3 s2][c]=[r2], [s3 s2 s1][b]=[r1], [s2 s1 s0][a]=[r0]  → c (크라메르)
+        fun det(a: Double, b: Double, c: Double, d: Double, e: Double, f: Double, g: Double, h: Double, i: Double) =
+            a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+        val D = det(s4, s3, s2, s3, s2, s1, s2, s1, s0)
+        if (D == 0.0) return 0.0
+        val Dc = det(r2, s3, s2, r1, s2, s1, r0, s1, s0)
+        return 2 * Dc / D
+    }
+
+    /**
+     * 흰 막대를 물고기 선 가운데로. 막대는 누르면 오른쪽, 떼면 왼쪽으로 가속.
+     * 지연시간 뒤 위치를 예측하고, 멈추는 데 필요한 거리까지 계산해서 누를지 뗄지 결정.
+     */
+    private fun fight(now: Long, b: BarState, t: Touch) {
+        // 기록 추가 (최근 8프레임)
+        if (hn == 8) { for (i in 0 until 7) { hT[i] = hT[i + 1]; hP[i] = hP[i + 1]; hF[i] = hF[i + 1] }; hn = 7 }
+        hT[hn] = now.toDouble(); hP[hn] = b.pillC.toDouble(); hF[hn] = b.fishX.toDouble(); hn++
+        if (hn < 4) { if (holding) t.release(); holding = false; cmd = false; return }
+
+        val base = hT[hn - 1]
+        val tt = DoubleArray(hn) { hT[it] - base }
+        val from = maxOf(0, hn - 5)
+        val pv = slope(tt, hP, from, hn)
+        val fv = slope(tt, hF, from, hn)
+
+        // 같은 입력이 충분히 유지됐을 때 가속도 학습
+        if (hn == 8 && now - cmdAt > latencyMs + 140) {
+            val a = kotlin.math.abs(accelFit(tt, hP, hn))
+            if (a > 1e-5) accel = if (accel < 0) a else accel * 0.8 + a * 0.2
+        }
+        val a = maxOf(if (accel > 0) accel else 0.002, 0.0003)
+        val s = if (cmd) 1 else -1
+        val lat = latencyMs
+        val pillP = b.pillC + pv * lat + 0.5 * a * s * lat * lat
+        val pillV = pv + a * s * lat
+        val fishP = b.fishX + fv * lat
+        val e = fishP - pillP
+        val rv = pillV - fv
+        val want = e - rv * kotlin.math.abs(rv) / (2 * a) > 0
+
+        if (want != cmd) cmdAt = now
+        cmd = want
+        if (want) { t.hold(); holding = true }
+        else { if (holding) t.release(); holding = false }
     }
 }
