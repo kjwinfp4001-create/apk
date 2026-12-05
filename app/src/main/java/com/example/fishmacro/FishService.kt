@@ -58,6 +58,8 @@ class FishService : Service() {
         override fun press(ms: Long) { TouchService.inst?.pressFor(pressX, pressY, ms) }
         override fun hold() { TouchService.inst?.hold(pressX, pressY) }
         override fun release() { TouchService.inst?.release() }
+        override fun reHold() { TouchService.inst?.reHold(pressX, pressY) }
+        override fun forceRelease() { TouchService.inst?.forceRelease(pressX, pressY) }
     }
 
     private var panel: LinearLayout? = null

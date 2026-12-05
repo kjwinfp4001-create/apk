@@ -57,6 +57,22 @@ class TouchService : AccessibilityService() {
         }
     }
 
+    /** 누름이 끊긴 것 같을 때: 이어 붙이기를 버리고 새로 꾹 누르기 */
+    fun reHold(x: Float, y: Float) = main.post {
+        main.removeCallbacks(keepAlive)
+        hx = x; hy = y
+        val s = GestureDescription.StrokeDescription(point(x, y), 0, 50, true)
+        stroke = s; send(s)
+        main.postDelayed(keepAlive, 300)
+    }
+
+    /** 뗌이 안 들어간 것 같을 때: 아주 짧은 제스처로 기존 누름을 끝냄 */
+    fun forceRelease(x: Float, y: Float) = main.post {
+        main.removeCallbacks(keepAlive)
+        stroke = null
+        send(GestureDescription.StrokeDescription(point(x, y), 0, 1))
+    }
+
     /** 진짜로 떼기 */
     fun release() = main.post {
         val s = stroke ?: return@post

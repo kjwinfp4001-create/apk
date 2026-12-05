@@ -8,6 +8,10 @@ interface Touch {
     fun press(ms: Long)
     fun hold()
     fun release()
+    /** 누름이 끊긴 것 같을 때 새로 누르기 */
+    fun reHold() = hold()
+    /** 뗌이 안 들어간 것 같을 때 확실히 떼기 */
+    fun forceRelease() = release()
 }
 
 /**
@@ -73,6 +77,9 @@ class Brain {
     private var vmax = 0.0
     private var cmd = false; private var cmdAt = 0L
     var errAvg = 0.0; private set
+    private var prevPv = 0.0; private var prevPvT = 0L
+    private var wrongRun = 0
+    var fixes = 0; private set            // 화면을 보고 누름/뗌을 다시 보낸 횟수
     var centerErr = 0.0; private set      // 가운데 오차(상태창 표시): 0=정가운데, 1=끝
 
     private var barSeen = 0
@@ -364,6 +371,22 @@ class Brain {
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)
         val want = e - stop > 0
+
+        // 화면으로 누름 확인: 누르고 있는데 계속 왼쪽으로 가속 → 누름이 끊김 → 새로 누르기
+        //                    뗐는데 계속 오른쪽으로 가속 → 뗌이 안 들어감 → 확실히 떼기
+        val acc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
+        prevPv = pv; prevPvT = now
+        val settled = now - cmdAt > latencyMs + 250
+        val vth = 0.02
+        val wrong = settled && want == cmd &&
+            ((cmd && pv < -vth && acc <= 0) || (!cmd && pv > vth && acc >= 0))
+        wrongRun = if (wrong) wrongRun + 1 else 0
+        if (wrongRun >= 5) {
+            wrongRun = 0; fixes++; cmdAt = now
+            if (cmd) t.reHold() else t.forceRelease()
+            log?.add("FIX ${if (cmd) "rehold" else "release"} at $now")
+            return
+        }
 
         if (want != cmd) cmdAt = now
         cmd = want

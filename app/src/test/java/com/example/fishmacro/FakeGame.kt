@@ -67,8 +67,13 @@ class FakeGame(seed: Int) : Touch {
         if (rnd.nextDouble() < 0.1) { ignored++; return }
         add(now + inputLag, 1); add(now + inputLag + ms, 2)
     }
-    override fun hold() { add(now + inputLag, 1) }
-    override fun release() { add(now + inputLag, 2) }
+    // 실제 앱처럼: 이미 누르고 있다고 생각하면 다시 누르지 않음
+    private var appHold = false
+    override fun hold() { if (!appHold) { appHold = true; add(now + inputLag, 1) } }
+    override fun release() { appHold = false; add(now + inputLag, 2) }
+    override fun reHold() { appHold = true; add(now + inputLag, 1) }
+    override fun forceRelease() { appHold = false; add(now + inputLag, 2) }
+    var drops = 0   // 시스템이 누름을 몰래 끊은 횟수
     var autoThrows = 0
 
     var ignored = 0
@@ -124,6 +129,8 @@ class FakeGame(seed: Int) : Touch {
                 progress = 0.15
             }
             P.FIGHT -> if (now - fightAt > 1000) {   // 바가 나온 뒤 1초는 멈춤
+                // 가끔 시스템이 누름을 몰래 끊음 (앱은 모름)
+                if (held && rnd.nextDouble() < 0.4 * dt) { held = false; drops++ }
                 // 흰 막대: 누르면 오른쪽 가속, 떼면 왼쪽 가속
                 val acc = L * accF
                 pillV += (if (held) acc else -L * accLF) * dt
@@ -143,7 +150,7 @@ class FakeGame(seed: Int) : Touch {
                 if (progress <= 0) { lost++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
                 pillVel = pillV
             }
-            P.END -> if (now - phaseAt > endMs) { phase = P.READY; held = false }
+            P.END -> if (now - phaseAt > endMs) { phase = P.READY; held = false; appHold = false }
             else -> {}
         }
     }
