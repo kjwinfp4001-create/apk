@@ -243,15 +243,16 @@ class FishService : Service() {
                 if (seen >= 2) { go(St.FIGHT, now); lastSeen = now }
                 else if (now - stAt > 90_000) go(St.COOL, now)   // 너무 오래면 다시
             }
-            // 4) 표시선을 흰 막대 가운데로: 누르면 오른쪽, 떼면 왼쪽
+            // 4) 흰 막대(누르면 오른쪽, 떼면 왼쪽)를 물고기 선 가운데로
             St.FIGHT -> {
                 if (b != null) {
                     lastSeen = now
                     val fishP = b.fishX + fishVel * latencyMs
                     val pillP = b.pillC + pillVel * latencyMs
                     val dead = maxOf(3.0, b.pillW * 0.06)
-                    if (fishP < pillP - dead) { t.hold(pressX, pressY); holding = true }
-                    else if (fishP > pillP + dead) { if (holding) t.release(); holding = false }
+                    // 흰 막대(내가 조종)를 물고기 선 위로: 물고기가 오른쪽이면 누르기, 왼쪽이면 떼기
+                    if (fishP > pillP + dead) { t.hold(pressX, pressY); holding = true }
+                    else if (fishP < pillP - dead) { if (holding) t.release(); holding = false }
                     else if (holding) t.hold(pressX, pressY)
                 } else if (now - lastSeen > 1200) {
                     // 5) 막대 사라짐 = 잡힘(또는 놓침) → 반복
