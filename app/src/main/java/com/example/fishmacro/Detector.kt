@@ -80,6 +80,21 @@ object Detector {
         return (bs.toLong() shl 32) or (be.toLong() and 0xffffffffL)
     }
 
+    /** 한 줄에서 흰색·진행도 색·어두운 회색이 길게 이어진 구간 (반투명 통이 밝게 보여도 포함) */
+    private fun longestRun70(a: ByteArray, w: Int, y: Int): Long {
+        var bs = -1; var be = -2; var s = -1; var last = -1; var gap = 0
+        val o = y * w
+        for (x in 0..w) {
+            val ok = x < w && a[o + x].toInt() and (W or C or D70) != 0
+            if (ok) { if (s < 0) s = x; last = x; gap = 0 }
+            else if (s >= 0) {
+                gap++
+                if (gap > 4 || x == w) { if (last - s > be - bs) { bs = s; be = last }; s = -1; gap = 0 }
+            }
+        }
+        return (bs.toLong() shl 32) or (be.toLong() and 0xffffffffL)
+    }
+
     /**
      * 큰 바 찾기 ①: 위아래 검은 테두리 줄로 찾기.
      * 큰 바 안쪽은 반투명이라 뒤가 밝으면 회색이 되지만, 테두리는 처음부터 끝까지 검게 이어져 있음.
@@ -94,10 +109,13 @@ object Detector {
         // 위 테두리 묶음과 아래 테두리 묶음: 가장 위 줄과 가장 아래 줄, 사이 간격이 적당해야 함
         val top = rows.first(); val bot = rows.last()
         if (bot - top < 6 || bot - top > h * 0.8) return null
-        // 좌우 끝: 가장 긴 테두리 줄 기준
-        var bestI = 0; for (i in runs.indices) if (runLen(runs[i]) > runLen(runs[bestI])) bestI = i
-        val r = runs[bestI]
-        return Band(top, bot, (r shr 32).toInt(), (r and 0xffffffffL).toInt())
+        // 좌우 끝: 가운데 줄에서 "바를 이루는 색"(흰색·진행도 색·회색 통)이 길게 이어진 구간
+        //  + 테두리 줄들이 닿는 가장 왼쪽·오른쪽 (작은 바가 끝에 붙어 테두리가 가려져도 빠지지 않게)
+        var l = Int.MAX_VALUE; var r = -1
+        for (rr in runs) { l = minOf(l, (rr shr 32).toInt()); r = maxOf(r, (rr and 0xffffffffL).toInt()) }
+        val mid = longestRun70(a, w, (top + bot) / 2)
+        if (runLen(mid) >= need) { l = minOf(l, (mid shr 32).toInt()); r = maxOf(r, (mid and 0xffffffffL).toInt()) }
+        return Band(top, bot, l, r)
     }
 
     /** 큰 바 찾기: 테두리로 먼저, 안 되면 바 색이 길게 이어진 줄로 */
