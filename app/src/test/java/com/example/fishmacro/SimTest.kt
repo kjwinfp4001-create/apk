@@ -28,7 +28,7 @@ class SimTest {
             "바인식실패=${badFrames}/${fightFrames} 시간=${game.now / 1000}s 지연=${game.inputLag}ms " +
             "가속R=${"%.1f".format(game.accF)} L=${"%.1f".format(game.accLF)} 최고속=${"%.1f".format(game.vmaxF)} " +
             "던지기까지=${castAvg.toInt()}ms(주기 ${game.periodMs.toInt()}) 무시된탭=${game.ignored} 재시도=${brain.retries} " +
-            "누르는시간=${brain.holdMs.toInt()}ms 자동던짐=${game.autoThrows} 파워=${game.powers.joinToString(",") { "%.2f".format(it) }}"
+            "지연=${brain.latencyMs.toInt()}ms 누름=${brain.lastHoldMs}ms 자동던짐=${game.autoThrows} 파워=${game.powers.joinToString(",") { "%.2f".format(it) }}"
         println(msg)
         if (game.caught < target && frame < 100) {
             println("  게임: " + game.log.takeLast(25).joinToString(" | "))
