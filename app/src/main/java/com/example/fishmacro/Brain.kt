@@ -79,6 +79,7 @@ class Brain {
     var errAvg = 0.0; private set
     private var prevPv = 0.0; private var prevPvT = 0L
     private var wrongRun = 0
+    private var minPillL = Int.MAX_VALUE; private var maxPillR = Int.MIN_VALUE
     var fixes = 0; private set            // 화면을 보고 누름/뗌을 다시 보낸 횟수
     var centerErr = 0.0; private set      // 가운데 오차(상태창 표시): 0=정가운데, 1=끝
 
@@ -132,7 +133,7 @@ class Brain {
         // 어느 단계든 바가 2번 연속 보이면 바로 낚기
         if (st != St.FIGHT && st != St.WAIT && barChecked) {
             barSeen = if (b != null) barSeen + 1 else 0
-            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; fight(now, b!!, t); return }
+            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; fight(now, b!!, t); return }
         } else if (barChecked) barSeen = 0
 
         when (st) {
@@ -151,7 +152,7 @@ class Brain {
                     }
                 }
                 seen = if (b != null) seen + 1 else 0
-                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; fight(now, b!!, t) }
+                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; fight(now, b!!, t) }
             }
             St.FIGHT -> {
                 if (b != null) { lastSeen = now; fight(now, b, t) }
@@ -376,12 +377,18 @@ class Brain {
         //                    뗐는데 계속 오른쪽으로 가속 → 뗌이 안 들어감 → 확실히 떼기
         val pAcc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
         prevPv = pv; prevPvT = now
+        // 이번 낚시에서 본 작은 바의 왼쪽·오른쪽 끝 (벽에 붙어 멈춘 건 정상)
+        if (b.pillL < minPillL) minPillL = b.pillL
+        if (b.pillR > maxPillR) maxPillR = b.pillR
+        val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
         val settled = now - cmdAt > latencyMs + 250
-        val vth = 0.02
-        val wrong = settled && want == cmd &&
-            ((cmd && pv < -vth && pAcc <= 0) || (!cmd && pv > vth && pAcc >= 0))
+        // 누르는 중인데 오른쪽으로 안 가고(멈춤·왼쪽) 오른쪽으로 가속도 안 함 (오른쪽 벽 아님)
+        val holdBroken = cmd && pv <= 0.005 && pAcc < aR * 0.3 && !atRight
+        // 뗀 상태인데 왼쪽으로 안 가고 왼쪽으로 가속도 안 함 (왼쪽 벽 아님)
+        val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
+        val wrong = settled && want == cmd && (holdBroken || releaseBroken)
         wrongRun = if (wrong) wrongRun + 1 else 0
-        if (wrongRun >= 5) {
+        if (wrongRun >= 4) {
             wrongRun = 0; fixes++; cmdAt = now
             if (cmd) t.reHold() else t.forceRelease()
             log?.add("FIX ${if (cmd) "rehold" else "release"} at $now")
