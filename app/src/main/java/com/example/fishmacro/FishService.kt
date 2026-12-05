@@ -48,6 +48,9 @@ class FishService : Service() {
     // 상태
     @Volatile private var running = false
     private val brain = Brain()
+    private val diag by lazy { DiagRecorder(this) }
+    private var prevSt = Brain.St.IDLE
+    @Volatile private var note = ""
     @Volatile private var last: BarState? = null
     @Volatile private var gv: Double? = null      // 게이지 값 0~1
     private var fps = 0; private var fcnt = 0; private var fAt = 0L; private var uiAt = 0L; private var savedAt = 0L
@@ -84,7 +87,8 @@ class FishService : Service() {
         brain.peak = prefs.getFloat("gpeak3", -1f).toDouble()
         brain.rise = prefs.getFloat("grise3", -1f).toDouble()
         brain.period = prefs.getFloat("gper3", -1f).toDouble()
-        Detector.wt = 215   // 흰색 기준 고정(버튼 삭제)
+        Detector.wt = 215
+        brain.diag = { m -> diag.line(m); if (m.startsWith("RESULT") || m.startsWith("TAP_IGNORED")) diag.saveCast() }   // 흰색 기준 고정(버튼 삭제)
     }
 
     private fun save() = prefs.edit()
@@ -196,7 +200,6 @@ class FishService : Service() {
             val ts = nowMs()   // 탭 예약과 같은 시계 사용
             val idle = !running
             frameNo++
-            if (auto != 0 && autoStep(img)) return
             val barChecked = idle || brain.needBar() || frameNo % 3 == 0L
             if (!roi.isEmpty && barChecked) {   // 바: 기다릴 때·낚을 때는 매번, 그 외엔 3번에 1번
                 last = crop(img, toCap(roi), false)?.let { (r, a) ->
@@ -204,71 +207,26 @@ class FishService : Service() {
                 }
             } else last = null
             if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L))) {   // 입질 대기 중에도 가끔 게이지 확인
-                gv = crop(img, toCap(groi), true)?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
+                gv = crop(img, toCap(groi), true)?.let { (r, a) ->
+                    val v = Detector.gauge(a, r.width(), r.height())
+                    if (running && (brain.st == Brain.St.CHARGE || brain.st == Brain.St.THROW)) diag.gauge(ts, a, r.width(), r.height(), v)
+                    v
+                }
             } else gv = null
             fcnt++
             val now = nowMs()
             if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }
             if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus(); bubble?.invalidate(); boxes.forEach { it.invalidate() } } }
             if ((brain.changed || brain.catches != savedCatches) && now - savedAt > 2000) { brain.changed = false; savedCatches = brain.catches; savedAt = now; save() }
-            if (running && TouchService.inst != null) brain.step(ts, last, gv, touch, barChecked)
+            if (running && TouchService.inst != null) {
+                brain.step(ts, last, gv, touch, barChecked)
+                if (brain.st == Brain.St.FIGHT) diag.fightFrame(ts, last, brain.holding)
+                else if (prevSt == Brain.St.FIGHT) diag.endFight()
+                prevSt = brain.st
+            }
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
-    }
-
-    /** 화면 전체 픽셀 */
-    private fun full(img: android.media.Image): IntArray? =
-        crop(img, Rect(0, 0, img.width, img.height), false)?.second?.let { a -> if (fullPx.size != a.size) fullPx = IntArray(a.size); System.arraycopy(a, 0, fullPx, 0, a.size); fullPx }
-
-    private fun toScreen(r: IntArray) = Rect((r[0] / SCALE).toInt(), (r[1] / SCALE).toInt(), (r[2] / SCALE).toInt(), (r[3] / SCALE).toInt())
-
-    /** 자동 설정 진행. true면 이번 프레임은 여기서 끝 */
-    private fun autoStep(img: android.media.Image): Boolean {
-        val now = nowMs()
-        if (auto == 1) {
-            // 탭으로 띄운 게이지를 2.5초 동안 지켜봄
-            if (now - autoAt < 300) return true
-            val px = full(img) ?: return true
-            val f = finder ?: Detector.GaugeFinder(img.width, img.height).also { finder = it }
-            if (frameNo % 2 == 0L) f.add(px)
-            if (now - autoAt > 2800) {
-                val r = f.result()
-                finder = null
-                if (r == null) { auto = 0; autoMsg = "게이지를 못 찾았어요. [게이지]로 직접 지정해 주세요"; return false }
-                groi = toScreen(r); brain.forgetGauge(); save()
-                ui.post { showBox() }
-                // 게이지가 이미 돌고 있으니 바로 던지기 단계부터
-                running = true; brain.resumeCharge(now)
-                if (roi.isEmpty) { auto = 2; autoAt = now; autoMsg = "게이지 찾음! 입질이 와서 바가 뜨면 자동으로 잡을게요" }
-                else { auto = 0; autoMsg = "자동 설정 완료" }
-            }
-            return true
-        }
-        if (auto == 2) {
-            // 바가 뜰 때까지 화면 전체에서 3프레임에 1번 찾기
-            if (frameNo % 3 != 0L) return false
-            val px = full(img) ?: return false
-            val r = Detector.findBarAnywhere(px, img.width, img.height) ?: return false
-            roi = toScreen(r); save()
-            auto = 0; autoMsg = "자동 설정 완료"
-            ui.post { showBox() }
-            return false
-        }
-        return false
-    }
-    @Volatile private var autoMsg = ""
-
-    private fun startAuto() {
-        if (TouchService.inst == null) { autoMsg = "접근성 서비스를 먼저 켜 주세요"; updateStatus(); return }
-        if (pressX < 0) {   // 누를 곳 기본값: 화면 가운데 위쪽(바다 쪽)
-            pressX = scrW * 0.5f; pressY = scrH * 0.35f; save()
-        }
-        running = false; brain.reset(0)
-        TouchService.inst?.press(pressX, pressY, 60)   // 게이지 띄우기
-        finder = null; autoAt = nowMs(); auto = 1
-        autoMsg = "게이지 찾는 중… (3초)"
-        updateStatus()
     }
 
     // ---------- 오버레이 UI ----------
@@ -303,14 +261,10 @@ class FishService : Service() {
     private var gaugeText: TextView? = null
     private var retryText: TextView? = null
     private var warnText: TextView? = null
+    private var diagText: TextView? = null
     private var startBtn: TextView? = null
     private var bubble: View? = null
     private var chipKey = "?"
-    // 자동 설정: 0=안 함, 1=게이지 찾는 중, 2=바가 뜨길 기다리는 중
-    @Volatile private var auto = 0
-    private var autoAt = 0L
-    private var finder: Detector.GaugeFinder? = null
-    private var fullPx = IntArray(0)
     private var frameNo = 0L
     private lateinit var panelLp: WindowManager.LayoutParams
 
@@ -355,10 +309,10 @@ class FishService : Service() {
             if (TouchService.inst == null) add("접근성 서비스가 꺼져 있어요")
             if (brain.gaugeProblem) add("게이지를 못 찾아서 멈췄어요. 게이지 범위를 다시 지정하세요")
         }
-        val lines = if (autoMsg.isNotEmpty()) listOf(autoMsg) + warn.filter { auto == 0 } else warn
+        val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
-        warnText?.setTextColor(if (auto != 0 || autoMsg == "자동 설정 완료") C_MINT else C_AMBER)
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
+        diagText?.text = "지연 ${brain.latencyMs.toInt()}ms · 주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "-"} · 탭→멈춤 ${if (brain.lastTapToFreeze >= 0) "${brain.lastTapToFreeze}ms" else "-"}"
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)
@@ -433,6 +387,8 @@ class FishService : Service() {
         statBox("게이지").let { (b, v) -> stats.addView(b); gaugeText = v }
         statBox("재시도").let { (b, v) -> stats.addView(b); retryText = v }
         p.addView(stats)
+        diagText = label("", 10f, C_SUB).apply { setPadding(dpi(2), dpi(6), 0, 0) }
+        p.addView(diagText)
         p.addView(gapV(10))
 
         startBtn = label("▶  시작", 15f, Color.rgb(11, 18, 32), true).apply {
@@ -440,7 +396,7 @@ class FishService : Service() {
             layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
             setOnClickListener {
                 if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
-                running = !running; auto = 0; autoMsg = ""
+                running = !running
                 if (running) brain.reset(nowMs())
                 else { if (brain.holding) TouchService.inst?.release(); brain.reset(0) }
                 updateStatus()
@@ -449,11 +405,18 @@ class FishService : Service() {
         p.addView(startBtn)
         p.addView(gapV(8))
 
-        // 자동 설정
-        p.addView(label("자동 설정", 13f, C_MINT, true).apply {
-            gravity = Gravity.CENTER; background = round(Color.rgb(18, 49, 47), 12f, C_MINT)
+        // 진단 기록 보내기
+        p.addView(label("기록 보내기", 12f, C_SUB, true).apply {
+            gravity = Gravity.CENTER; background = round(Color.TRANSPARENT, 10f, C_LINE)
             layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
-            setOnClickListener { if (auto == 0) startAuto() else { auto = 0; finder = null; autoMsg = "자동 설정을 취소했어요"; updateStatus() } }
+            setOnClickListener {
+                note = "기록을 저장하는 중…"; updateStatus()
+                val info = "scale=$SCALE screen=${scrW}x$scrH cap=${capW}x$capH roi=$roi groi=$groi press=($pressX,$pressY)\n" +
+                    "fps=$fps lat=${brain.latencyMs} period=${brain.period} rise=${brain.rise} peak=${brain.peak} " +
+                    "accR=${brain.accR} accL=${brain.accL} catches=${brain.catches} retries=${brain.retries} recent=${brain.recentPowers}\n" +
+                    "device=${Build.MANUFACTURER} ${Build.MODEL} sdk=${Build.VERSION.SDK_INT}"
+                diag.export(info) { msg -> note = msg; ui.post { updateStatus() }; ui.postDelayed({ note = ""; updateStatus() }, 8000) }
+            }
         })
         p.addView(gapV(8))
         // 범위 버튼 (게임 화면 테두리 색과 같게)

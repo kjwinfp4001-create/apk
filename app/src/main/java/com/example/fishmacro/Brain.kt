@@ -72,6 +72,14 @@ class Brain {
     private var gaugeLostAt = 0L
     private var lastAny = 0L
     private var lastGaugeT = 0L
+    private var aimPeak = 0.0
+    private var firstStillT = 0L; private var lastMoveT = 0L
+    private var badRun = 0
+    private var lastLat = 80.0
+    var lastTapToFreeze = -1L; private set
+    var diag: ((String) -> Unit)? = null      // 진단 기록
+    var frameDt = 33.0; private set           // 프레임 간격(ms)
+    private var lastFrameT = 0L
     private var wPrev = -1.0; private var wMove = 0   // 게이지나 바가 마지막으로 보인 시각
 
     fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW || st == St.PAUSE
@@ -88,7 +96,7 @@ class Brain {
     fun forgetGauge() { peak = -1.0; rise = -1.0; period = -1.0; changed = true }
 
     var log: MutableList<String>? = null   // 테스트용 기록
-    private fun go(s: St, now: Long) { if (s == St.WAIT) { wPrev = -1.0; wMove = 0 }; log?.add("$now ${st}->$s r=$retries m=$gaugeMiss"); st = s; stAt = now; seen = 0 }
+    private fun go(s: St, now: Long) { if (s == St.WAIT) { wPrev = -1.0; wMove = 0 }; log?.add("$now ${st}->$s r=$retries m=$gaugeMiss"); diag?.invoke("STATE $st->$s"); st = s; stAt = now; seen = 0 }
 
     private fun startCast(now: Long, t: Touch) {
         t.tap(); tapTime = now
@@ -99,6 +107,8 @@ class Brain {
     /** 프레임마다 호출 */
     fun step(now: Long, b: BarState?, g: Double?, t: Touch, barChecked: Boolean = true) {
         bar = b; gv = g
+        if (lastFrameT > 0 && now > lastFrameT) frameDt = frameDt * 0.9 + (now - lastFrameT) * 0.1
+        lastFrameT = now
         if (g != null && rPrev >= 0 && now > rPrevT) gRate = gRate * 0.5 + (g - rPrev) / (now - rPrevT) * 0.5
         if (g == null) gRate = 0.0
         rPrev = g ?: -1.0; rPrevT = now
@@ -199,11 +209,13 @@ class Brain {
 
     private fun schedule(now: Long, t: Touch) {
         val off = (1 - power / 100.0) * period / 2   // 목표가 100%보다 낮으면 그만큼 일찍
-        var at = tUp + rise - off - latencyMs
-        if (at < now) at += period                   // 이미 지났으면 다음 최고점
+        var aim = tUp + rise                         // 노리는 최고점 시각(화면에 보이는 시각 기준)
+        var at = aim - off - latencyMs
+        if (at < now) { at += period; aim += period } // 이미 지났으면 다음 최고점
         t.tapAt(at.toLong())
-        tapTime = at.toLong()
-        calDone = false; calStill = 0; calDir = 0; calPrev = -1.0; moving = 0
+        tapTime = at.toLong(); aimPeak = aim - off
+        calDone = false; calStill = 0; calDir = 0; calPrev = -1.0; moving = 0; firstStillT = 0L; lastMoveT = 0L
+        diag?.invoke("SCHEDULE now=$now tUp=${tUp.toLong()} rise=${rise.toInt()} period=${period.toInt()} peak=${"%.3f".format(peak)} lat=${latencyMs.toInt()} tapAt=${at.toLong()} aim=${aimPeak.toLong()} frameDt=${frameDt.toInt()}")
         go(St.THROW, now)
     }
 
@@ -211,27 +223,40 @@ class Brain {
     private fun afterThrow(now: Long, g: Double?) {
         if (g != null && calPrev >= 0) {
             val d = g - calPrev
-            if (abs(d) < 0.006) calStill++
-            else { calStill = 0; calDir = if (d > 0) 1 else -1; if (now > tapTime + latencyMs + 250) moving++ }
+            if (abs(d) < 0.006) { if (calStill == 0) firstStillT = now; calStill++ }
+            else { calStill = 0; calDir = if (d > 0) 1 else -1; lastMoveT = now; if (now > tapTime + latencyMs + 250) moving++ }
         }
         calPrev = g ?: -1.0
         if (!calDone && g != null && calStill >= 2 && calDir != 0 && peak > 0) {
             val frac = (g / peak).coerceAtMost(1.0)
-            if (frac < 0.3) { calDone = true; return }   // 말이 안 되는 값(인식 실패)은 기록·보정에서 뺌
+            if (frac < 0.3) { calDone = true; diag?.invoke("RESULT_IGNORED g=$g peak=$peak"); return }   // 말이 안 되는 값(인식 실패)은 기록·보정에서 뺌
             lastPower = frac
             recentPowers.addLast(frac); while (recentPowers.size > 5) recentPowers.removeFirst()
             val target = power / 100.0
+            // 게이지가 멈춘 시각 ≈ 마지막으로 움직인 프레임과 처음 멈춘 프레임의 가운데
+            val freezeT = if (lastMoveT > 0) (lastMoveT + firstStillT) / 2.0 else firstStillT.toDouble()
+            val before = lastLat
+            var signed = 0.0
             if (frac < target - 0.01) {
                 val err = (target - frac) * period / 2
-                // 올라가는 중에 멈췄으면 일렀음 → 지연을 줄임, 내려가는 중이면 늦었음 → 늘림
-                val signed = if (calDir > 0) -err else err
+                // 최고점보다 앞에서 멈췄으면 일렀음 → 지연을 줄임, 뒤에서 멈췄으면 늦었음 → 늘림
+                // 방향은 "멈춘 시각"으로 판단하고, 애매하면(한 프레임 이내) 멈추기 전 움직이던 방향으로
+                val dt = freezeT - aimPeak
+                val late = if (abs(dt) > frameDt) dt > 0 else calDir < 0
+                signed = if (late) err else -err
                 if (autoLatency) { latencyMs = (latencyMs + signed * 0.6).coerceIn(0.0, 400.0); changed = true }
             }
+            // 보정이 엉뚱하게 가면 되돌리기: 3번 연속 85% 미만이면 지연을 처음 값으로
+            badRun = if (frac < 0.85) badRun + 1 else 0
+            if (badRun >= 3) { latencyMs = 80.0; badRun = 0; changed = true; diag?.invoke("RESET_LATENCY") }
+            lastLat = latencyMs
+            lastTapToFreeze = (freezeT - tapTime).toLong()
+            diag?.invoke("RESULT frac=${"%.3f".format(frac)} g=${"%.3f".format(g)} freezeT=${freezeT.toLong()} aim=${aimPeak.toLong()} dt=${(freezeT - aimPeak).toLong()} dir=$calDir signed=${signed.toInt()} lat ${before.toInt()}->${latencyMs.toInt()} tapToFreeze=$lastTapToFreeze")
             calDone = true
         }
         // 예약 시각이 지나고도 게이지가 계속 움직이면 탭이 무시된 것 → 다음 최고점 다시 노림
         if (!calDone && moving >= 3) {
-            retries++
+            retries++; diag?.invoke("TAP_IGNORED now=$now")
             gMax = -1.0; tUp = -1.0; gPrev = -1.0; gaugeSeenAt = now
             go(St.CHARGE, now); tapTime = now
             return
