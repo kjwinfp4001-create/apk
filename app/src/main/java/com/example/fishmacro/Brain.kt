@@ -74,6 +74,8 @@ class Brain {
     private var barSeen = 0
     private var lastAny = 0L
     private var lastGaugeT = 0L
+    var frameDt = 33.0; private set
+    private var lastFrameT = 0L
     private var wPrev = -1.0; private var wMove = 0
 
     fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW || st == St.PAUSE
@@ -100,6 +102,8 @@ class Brain {
     /** 프레임마다 호출 */
     fun step(now: Long, b: BarState?, g: Double?, t: Touch, barChecked: Boolean = true) {
         bar = b; gv = g
+        if (lastFrameT > 0 && now > lastFrameT) frameDt = frameDt * 0.9 + (now - lastFrameT) * 0.1
+        lastFrameT = now
         if (g != null && rPrev >= 0 && now > rPrevT) gRate = gRate * 0.5 + (g - rPrev) / (now - rPrevT) * 0.5
         if (g == null) gRate = 0.0
         rPrev = g ?: -1.0; rPrevT = now
@@ -243,8 +247,11 @@ class Brain {
                         val freezeT = if (lastMoveT > 0) (lastMoveT + firstStillT) / 2.0 else firstStillT.toDouble()
                         val err = (target - frac) * period / 2
                         val dtF = freezeT - aimPeak
-                        val late = if (abs(dtF) > 40) dtF > 0 else calDir < 0
-                        latencyMs = (latencyMs + (if (late) err else -err) * 0.6).coerceIn(0.0, 400.0)
+                        // 화면이 느리면(프레임 간격이 길면) 멈춘 시각이 부정확하니 더 확실할 때만, 더 조금씩 보정
+                        val sure = maxOf(40.0, frameDt * 0.75)
+                        val late = if (abs(dtF) > sure) dtF > 0 else calDir < 0
+                        val gain = if (frameDt > 80) 0.35 else 0.6
+                        latencyMs = (latencyMs + (if (late) err else -err) * gain).coerceIn(0.0, 400.0)
                         changed = true
                     }
                     badRun = if (frac < 0.85) badRun + 1 else 0
