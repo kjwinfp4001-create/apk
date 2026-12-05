@@ -48,9 +48,15 @@ class FakeGame(seed: Int) : Touch {
 
     // 터치 입력은 지연 후 반영
     private val queue = ArrayDeque<Pair<Long, Int>>() // 0=tap 1=hold 2=release
-    override fun tap() { queue.add(now + inputLag to 0) }
-    override fun hold() { queue.add(now + inputLag to 1) }
-    override fun release() { queue.add(now + inputLag to 2) }
+    private fun add(at: Long, e: Int) {
+        var i = queue.size
+        while (i > 0 && queue[i - 1].first > at) i--
+        queue.add(i, at to e)
+    }
+    override fun tap() { add(now + inputLag, 0) }
+    override fun tapAt(at: Long) { add(maxOf(at, now) + inputLag, 0) }
+    override fun hold() { add(now + inputLag, 1) }
+    override fun release() { add(now + inputLag, 2) }
 
     fun gauge(t: Long): Double {           // 0→1→0 삼각파
         val p = ((t - gStart) % period.toLong()) / period

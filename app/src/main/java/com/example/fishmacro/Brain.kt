@@ -3,6 +3,8 @@ package com.example.fishmacro
 /** 터치 출력 (앱=접근성 제스처, 테스트=시뮬레이터) */
 interface Touch {
     fun tap()
+    /** 정해진 시각에 탭 (기본: 바로) */
+    fun tapAt(at: Long) = tap()
     fun hold()
     fun release()
 }
@@ -41,6 +43,24 @@ class Brain {
     private var vmax = 0.0               // 관찰한 작은 바 최고 속도(px/ms)
     private var cmd = false; private var cmdAt = 0L
 
+    fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW
+    fun needBar() = st == St.WAIT || st == St.FIGHT
+
+    // 게이지 타이밍 학습
+    var period = -1.0; private set        // 왕복 주기(ms)
+    private var tpLast = -1.0             // 마지막 최고점 시각
+    private var tUp = -1.0                // 기준선을 올라가며 지난 시각
+    private var gPrevS = -1.0; private var gPrevST = 0L
+    private var frameDt = 33.0            // 프레임 간격(ms)
+    private var lastFrameT = 0L
+    // 던진 뒤 보정
+    private var calDone = true
+    private var calStill = 0
+    private var calDir = 0
+    private var calPrev = -1.0
+    var lastPower = -1.0; private set     // 마지막으로 던진 파워(최고점 대비)
+    var autoLatency = true
+
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false }
     fun forgetGauge() { peak = -1.0 }
 
@@ -49,6 +69,8 @@ class Brain {
     /** 프레임마다 호출 */
     fun step(now: Long, b: BarState?, g: Double?, t: Touch) {
         // 입력 갱신
+        if (lastFrameT > 0 && now > lastFrameT) frameDt = frameDt * 0.9 + (now - lastFrameT) * 0.1
+        lastFrameT = now
         bar = b
         if (b == null) hn = 0
         gv = g
@@ -58,11 +80,14 @@ class Brain {
 
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) {
-                t.tap(); gMax = -1.0
+                t.tap(); gMax = -1.0; tUp = -1.0; tpLast = -1.0; gPrevS = -1.0
                 go(St.CHARGE, now)
             }
             St.CHARGE -> charge(now, g, t)
-            St.THROW -> if (now - stAt > 800) go(St.WAIT, now)
+            St.THROW -> {
+                calibrate(g)
+                if (now - stAt > 1100) go(St.WAIT, now)
+            }
             St.WAIT -> {
                 seen = if (b != null) seen + 1 else 0
                 if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; fight(now, b!!, t) }
@@ -80,20 +105,70 @@ class Brain {
         }
     }
 
+    /**
+     * 게이지: 기준선(최고점의 55%)을 올라갈 때와 내려갈 때의 시각 가운데 = 최고점 시각.
+     * 최고점 간격 = 주기. 다음 최고점 시각에서 지연만큼 앞당겨 탭을 예약.
+     */
     private fun charge(now: Long, g: Double?, t: Touch) {
-        if (now - stAt < 250 || g == null) return
+        if (now - stAt < 150 || g == null) { gPrevS = -1.0; return }
         if (g > gMax) gMax = g
         if (peak < 0) {
-            // 최고점 학습: 올라갔다가 확실히 내려오면 그때의 최대값이 최고점
             if (gMax > 0.2 && g < gMax - 0.08 && gRate < 0) peak = gMax
             else if (now - stAt > 6000 && gMax > 0.2) peak = gMax
-            return
+        } else if (gMax > peak) peak = gMax
+
+        if (peak > 0 && gPrevS >= 0) {
+            val lvl = peak * 0.55
+            val dtv = (now - gPrevST).toDouble()
+            if (gPrevS < lvl && g >= lvl) tUp = gPrevST + dtv * (lvl - gPrevS) / (g - gPrevS)
+            if (gPrevS >= lvl && g < lvl && tUp > 0) {
+                val tDown = gPrevST + dtv * (gPrevS - lvl) / (gPrevS - g)
+                val tp = (tUp + tDown) / 2
+                if (tpLast > 0) {
+                    val p = tp - tpLast
+                    if (p in 300.0..5000.0) period = if (period < 0) p else period * 0.7 + p * 0.3
+                }
+                tpLast = tp; tUp = -1.0
+            }
         }
-        if (gMax > peak) peak = gMax  // 더 높은 값이 보이면 갱신
-        val target = peak * power / 100.0 - 0.015
-        val pred = g + gRate * latencyMs
-        if ((gRate > 0 && pred >= target) || g >= target) {
-            t.tap(); go(St.THROW, now)
+        gPrevS = g; gPrevST = now
+
+        if (period > 0 && tpLast > 0) {
+            val off = (1 - power / 100.0) * period / 2      // 목표 % → 최고점보다 얼마나 일찍
+            var tn = tpLast + period
+            var at = tn - off - latencyMs
+            while (at < now - 1) { tn += period; at = tn - off - latencyMs }
+            // 다음 프레임보다 먼저 와야 하면 지금 예약
+            if (at - now <= frameDt * 1.2) {
+                t.tapAt(at.toLong())
+                calDone = false; calStill = 0; calDir = 0; calPrev = -1.0
+                go(St.THROW, now)
+            }
+        } else if (now - stAt > 12_000) {
+            // 주기를 못 잡으면 예전 방식(값으로 판단)
+            val target = peak * power / 100.0 - 0.015
+            if (peak > 0 && ((gRate > 0 && g + gRate * latencyMs >= target) || g >= target)) { t.tap(); calDone = true; go(St.THROW, now) }
+        }
+    }
+
+    /** 던진 뒤 멈춘 게이지 값으로 지연 자동 보정 */
+    private fun calibrate(g: Double?) {
+        if (calDone || g == null || peak <= 0 || period <= 0) return
+        if (calPrev >= 0) {
+            val d = g - calPrev
+            if (kotlin.math.abs(d) < 0.006) calStill++
+            else { calStill = 0; calDir = if (d > 0) 1 else -1 }
+        }
+        calPrev = g
+        if (calStill >= 2 && calDir != 0) {
+            val frac = (g / peak).coerceAtMost(1.0)
+            lastPower = frac
+            val target = power / 100.0
+            // 실제 반영 시각 - 의도한 시각 (올라가는 중에 멈췄으면 일렀던 것)
+            val err = (frac - target).let { kotlin.math.abs(it) } * period / 2
+            val signed = if (frac >= target) 0.0 else if (calDir > 0) -err else err
+            if (autoLatency) latencyMs = (latencyMs + signed * 0.6).coerceIn(0.0, 300.0)
+            calDone = true
         }
     }
 
