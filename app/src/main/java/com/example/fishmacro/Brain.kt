@@ -143,7 +143,8 @@ class Brain {
 
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) startCast(now, t)
-            St.PAUSE -> if (g != null) { gaugeProblem = false; gaugeMiss = 0; go(St.COOL, now); stAt = now + 2000 }
+            // 게이지를 못 찾아 멈춤: 게이지가 보이면 다시 시작, 안 보여도 5초마다 한 번씩 다시 시도 (영원히 멈추지 않게)
+            St.PAUSE -> if (g != null || now - stAt > 5000) { gaugeMiss = 2; go(St.COOL, now); stAt = now + 300 }
             St.CHARGE -> charge(now, g, t)
             St.THROW -> afterThrow(now, g, t)
             St.WAIT -> {
@@ -355,27 +356,6 @@ class Brain {
         if (b.pillW > 0) centerErr = centerErr * 0.95 + abs(b.fishX - b.pillC) / (b.pillW / 2.0) * 0.05
         if (hn < 3) { if (holding) t.release(); holding = false; cmd = false; return }
 
-        // 물고기(점)가 작은 바(민트 줄) 밖에 0.1초 넘게 있으면:
-        //  오른쪽 밖 → 그냥 꾹 누르기, 왼쪽 밖 → 그냥 떼기. 점이 민트 줄 가운데 근처에 오면 평소 조종으로.
-        val outside = b.fishX > b.pillR || b.fishX < b.pillL
-        if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
-        if (rescue == 0 && outside && now - outsideSince >= 100) rescue = if (b.fishX > b.pillR) 1 else -1
-        if (rescue != 0) {
-            val margin = b.pillW * 0.1                     // 가운데 조금 전에 멈춰서 지나치지 않게
-            val reached = if (rescue > 0) b.fishX <= b.pillC + margin else b.fishX >= b.pillC - margin
-            if (reached) rescue = 0
-            else {
-                val want = rescue > 0
-                if (want != cmd || now - lastRefresh >= 300) {
-                    // 처음이거나 0.3초마다: 누름이 몰래 끊겼을 수 있으니 확실히 다시 누르기/떼기
-                    lastRefresh = now
-                    if (want != cmd) cmdAt = now
-                    cmd = want
-                    if (want) { t.reHold(); holding = true } else { t.forceRelease(); holding = false }
-                }
-                return
-            }
-        }
 
 
 
@@ -416,6 +396,28 @@ class Brain {
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)
         val want = e - stop > 0
+
+        // 물고기(점)가 작은 바(민트 줄) 밖에 0.1초 넘게 있으면:
+        //  오른쪽 밖 → 그냥 꾹 누르기, 왼쪽 밖 → 그냥 떼기. 점이 민트 줄 가운데 근처에 오면 평소 조종으로.
+        val outside = b.fishX > b.pillR || b.fishX < b.pillL
+        if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
+        if (rescue == 0 && outside && now - outsideSince >= 100) rescue = if (b.fishX > b.pillR) 1 else -1
+        if (rescue != 0) {
+            // 가운데에 왔거나, 지금 멈추기 시작해야 가운데에서 멈출 수 있으면(예측 조종이 반대로 바꾸려 하면) 끝
+            val reached = if (rescue > 0) b.fishX <= b.pillC || !want else b.fishX >= b.pillC || want
+            if (reached) rescue = 0
+            else {
+                val push = rescue > 0
+                if (push != cmd || now - lastRefresh >= 300) {
+                    // 처음이거나 0.3초마다: 누름이 몰래 끊겼을 수 있으니 확실히 다시 누르기/떼기
+                    lastRefresh = now
+                    if (push != cmd) cmdAt = now
+                    cmd = push
+                    if (push) { t.reHold(); holding = true } else { t.forceRelease(); holding = false }
+                }
+                return
+            }
+        }
 
         // 화면으로 누름 확인: 누르고 있는데 계속 왼쪽으로 가속 → 누름이 끊김 → 새로 누르기
         //                    뗐는데 계속 오른쪽으로 가속 → 뗌이 안 들어감 → 확실히 떼기
