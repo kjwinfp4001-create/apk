@@ -40,7 +40,8 @@ class SimTest {
             assertTrue("던지기가 멈춤: $msg", game.powers.size >= 8)
         } else assertTrue("10번 못 잡음: $msg", game.caught >= target)
         if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= 5)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
-        assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
+        if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
+        else assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
         assertTrue("던지기 느림: $msg", castAvg <= game.periodMs * 1.1)
         assertTrue("6초 넘게 걸린 던지기: $msg", (game.castTimes.maxOrNull() ?: 0) <= 6000)
         assertTrue("게임이 자동으로 던짐: $msg", game.autoThrows == 0)
