@@ -47,9 +47,9 @@ object Detector {
         return bs to be
     }
 
-    /** 가로로 길게 이어진 통(범위 폭의 45% 이상)이 있는 줄 묶음 = 큰 바 */
+    /** 가로로 길게 이어진 통(범위 폭의 30% 이상)이 있는 줄 묶음 = 큰 바 */
     fun findBand(px: IntArray, w: Int, h: Int): Band? {
-        val need = (w * 0.45).toInt()
+        val need = (w * 0.30).toInt()
         // 저장된 위치가 아직 맞으면 그대로 사용 (빠름)
         band?.let { b ->
             if (bandW == w && bandH == h) {

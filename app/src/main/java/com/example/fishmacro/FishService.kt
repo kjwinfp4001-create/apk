@@ -51,20 +51,21 @@ class FishService : Service() {
     @Volatile private var last: BarState? = null
     @Volatile private var gv: Double? = null      // 게이지 값 0~1
     private var fps = 0; private var fcnt = 0; private var fAt = 0L; private var uiAt = 0L; private var savedAt = 0L
+    private var baseCatches = 0; private var savedCatches = 0
 
     private val touch = object : Touch {
         override fun tap() { TouchService.inst?.press(pressX, pressY, 60) }
         /** 정해진 시각(ms, nanoTime 기준)에 탭: 프레임과 상관없이 정확한 타이밍 */
         override fun tapAt(at: Long) {
             val d = at - nowMs()
-            if (d <= 0) tap() else tapH.postDelayed({ tap() }, d)
+            val now = { TouchService.inst?.pressNow(pressX, pressY, 40) }
+            if (d <= 0) now() else tapH.postDelayed({ now() }, d)
         }
         override fun hold() { TouchService.inst?.hold(pressX, pressY) }
         override fun release() { TouchService.inst?.release() }
     }
 
     private var panel: LinearLayout? = null
-    private var status: TextView? = null
 
     private val prefs by lazy { getSharedPreferences("cfg", MODE_PRIVATE) }
 
@@ -77,12 +78,13 @@ class FishService : Service() {
         roi = Rect(prefs.getInt("l", 0), prefs.getInt("t", 0), prefs.getInt("r", 0), prefs.getInt("b", 0))
         pressX = prefs.getFloat("px", -1f); pressY = prefs.getFloat("py", -1f)
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
-        brain.power = prefs.getInt("power2", 100)
+        brain.power = 100
+        baseCatches = prefs.getInt("catches", 0)
         brain.latencyMs = prefs.getFloat("lat2", 80f).toDouble()
         brain.peak = prefs.getFloat("gpeak", -1f).toDouble()
         brain.rise = prefs.getFloat("grise", -1f).toDouble()
         brain.period = prefs.getFloat("gper", -1f).toDouble()
-        Detector.wt = prefs.getInt("wt", 215)
+        Detector.wt = 215   // 흰색 기준 고정(버튼 삭제)
     }
 
     private fun save() = prefs.edit()
@@ -90,6 +92,8 @@ class FishService : Service() {
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY)
         .putInt("power2", brain.power).putFloat("lat2", brain.latencyMs.toFloat())
+        .putFloat("avgPow", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow", -1f) else brain.recentPowers.average().toFloat())
+        .putInt("catches", baseCatches + brain.catches)
         .putFloat("gpeak", brain.peak.toFloat()).putFloat("grise", brain.rise.toFloat()).putFloat("gper", brain.period.toFloat()).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -189,9 +193,9 @@ class FishService : Service() {
         try {
             val s = screenSize()
             if (s.x != scrW || s.y != scrH) { bg.post { setupCapture() }; return } // 회전 대응 (finally에서 닫힘)
-            val ts = if (img.timestamp > 0) img.timestamp / 1_000_000 else nowMs()
+            val ts = nowMs()   // 탭 예약과 같은 시계 사용
             val idle = !running
-            if (!roi.isEmpty && (idle || brain.needBar())) {
+            if (!roi.isEmpty) {   // 바는 언제나 검사
                 last = crop(img, toCap(roi), false)?.let { (r, a) ->
                     Detector.detect(a, r.width(), r.height())?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
@@ -202,103 +206,257 @@ class FishService : Service() {
             fcnt++
             val now = nowMs()
             if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }
-            if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus() } }
-            if (brain.changed && now - savedAt > 2000) { brain.changed = false; savedAt = now; save() }
+            if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus(); bubble?.invalidate() } }
+            if ((brain.changed || brain.catches != savedCatches) && now - savedAt > 2000) { brain.changed = false; savedCatches = brain.catches; savedAt = now; save() }
             if (running && TouchService.inst != null) brain.step(ts, last, gv, touch)
         } catch (e: Exception) {
-            ui.post { status?.text = "오류: ${e.message?.take(40)}" }
+            ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
     }
 
     // ---------- 오버레이 UI ----------
     private fun ovType() = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
+    // ---- 디자인 A (다크 글래스) ----
+    private val C_BG = Color.argb(235, 11, 18, 32)
+    private val C_CARD = Color.rgb(17, 26, 44)
+    private val C_LINE = Color.rgb(34, 48, 74)
+    private val C_TEXT = Color.rgb(230, 237, 247)
+    private val C_SUB = Color.rgb(139, 155, 180)
+    private val C_MINT = Color.rgb(94, 234, 212)
+    private val C_AMBER = Color.rgb(251, 191, 36)
+    private val C_SKY = Color.rgb(125, 211, 252)
+    private val C_RED = Color.rgb(248, 113, 113)
+    private fun dp(v: Float) = (v * resources.displayMetrics.density)
+    private fun dpi(v: Int) = dp(v.toFloat()).toInt()
+    private fun round(color: Int, r: Float, stroke: Int = 0, sw: Int = 1) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(r); if (stroke != 0) setStroke(dpi(sw), stroke)
+    }
+    private fun label(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color); if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+        includeFontPadding = false
+    }
+
+    private var stateText: TextView? = null
+    private var fpsText: TextView? = null
+    private var dot: View? = null
+    private var powerText: TextView? = null
+    private var chips: LinearLayout? = null
+    private var catchText: TextView? = null
+    private var gaugeText: TextView? = null
+    private var retryText: TextView? = null
+    private var warnText: TextView? = null
+    private var startBtn: TextView? = null
+    private var bubble: View? = null
+    private lateinit var panelLp: WindowManager.LayoutParams
+
+    private fun stateInfo(): Pair<String, Int> = if (!running) "멈춤" to C_SUB else when (brain.st) {
+        Brain.St.IDLE -> "준비" to C_SUB
+        Brain.St.CHARGE -> "던지는 중" to C_AMBER
+        Brain.St.THROW -> "던짐" to C_AMBER
+        Brain.St.WAIT -> "입질 기다리는 중" to C_SKY
+        Brain.St.FIGHT -> "낚는 중" to C_MINT
+        Brain.St.COOL -> "잡음!" to C_MINT
+    }
+
     private fun updateStatus() {
-        val b = last
-        status?.text = buildString {
-            append("상태 ${brain.st}  ${fps}fps  잡은 수 ${brain.catches}  재시도 ${brain.retries}\n")
-            append(if (b == null) "바: 못 찾음" else "물고기 ${b.fishX} / 흰 막대 ${b.pillL}~${b.pillR}")
-            if (groi.isEmpty) append("\n⚠ 게이지 범위 지정 필요")
-            else {
-                val g = gv
-                val r = brain.gRate
-                val dir = if (r > 0.0002) "▲" else if (r < -0.0002) "▼" else "■"
-                append("\n게이지 ${if (g == null) "못 찾음" else "${(g * 100).toInt()}% $dir"}")
-                if (brain.peak < 0) append(" (최고점 학습 중)")
-                else append(" → 목표 ${brain.power}%")
-                append("\n타이밍 ${if (brain.rise > 0 && brain.period > 0) "학습됨(주기 ${brain.period.toInt()}ms)" else "학습 중"}  지난 파워 ${if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "-"}")
+        val (t, c) = stateInfo()
+        stateText?.text = t
+        (dot?.background as? android.graphics.drawable.GradientDrawable)?.setColor(c)
+        fpsText?.text = "${fps}fps"
+        powerText?.text = if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "-"
+        powerText?.setTextColor(if (brain.lastPower in 0.0..0.949) C_AMBER else C_MINT)
+        chips?.let { box ->
+            box.removeAllViews()
+            brain.recentPowers.forEach { v ->
+                val pct = (v * 100).toInt()
+                val good = pct >= 95
+                box.addView(label("$pct", 11f, if (good) C_MINT else C_AMBER, true).apply {
+                    background = round(if (good) Color.rgb(18, 49, 47) else Color.rgb(58, 42, 18), 6f)
+                    setPadding(dpi(5), dpi(2), dpi(5), dpi(2))
+                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(3) }
+                })
             }
-            append("\n흰색기준 ${Detector.wt}  지연 ${brain.latencyMs.toInt()}ms(자동)")
-            if (roi.isEmpty) append("\n⚠ 낚시 바 범위 지정 필요")
-            if (pressX < 0) append("\n⚠ 누를 곳 지정 필요")
-            if (TouchService.inst == null) append("\n⚠ 접근성 꺼짐")
         }
+        catchText?.text = "${brain.catches}"
+        gaugeText?.text = gv?.let { "${(it * 100).toInt()}%" } ?: "-"
+        retryText?.text = "${brain.retries}"
+        val warn = buildList {
+            if (roi.isEmpty) add("바 범위를 지정하세요")
+            if (groi.isEmpty) add("게이지 범위를 지정하세요")
+            if (pressX < 0) add("누를 곳을 지정하세요")
+            if (TouchService.inst == null) add("접근성 서비스가 꺼져 있어요")
+        }
+        warnText?.text = warn.joinToString("\n")
+        warnText?.visibility = if (warn.isEmpty()) View.GONE else View.VISIBLE
+        startBtn?.apply {
+            text = if (running) "■  정지" else "▶  시작"
+            background = round(if (running) C_RED else C_MINT, 12f)
+            setTextColor(if (running) Color.rgb(27, 11, 11) else Color.rgb(11, 18, 32))
+        }
+    }
+
+    private fun statBox(name: String): Pair<LinearLayout, TextView> {
+        val v = label("-", 15f, C_TEXT, true)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = round(C_CARD, 10f)
+            setPadding(dpi(8), dpi(6), dpi(8), dpi(6))
+            addView(label(name, 10f, C_SUB)); addView(v.apply { setPadding(0, dpi(3), 0, 0) })
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dpi(3); rightMargin = dpi(3) }
+        }
+        return box to v
+    }
+
+    private fun iconBtn(t: String, desc: String, f: () -> Unit) = label(t, 15f, C_SUB, true).apply {
+        gravity = Gravity.CENTER; contentDescription = desc
+        background = round(Color.rgb(23, 35, 58), 8f)
+        layoutParams = LinearLayout.LayoutParams(dpi(30), dpi(30)).apply { leftMargin = dpi(4) }
+        setOnClickListener { f() }
     }
 
     @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
     private fun showPanel() {
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, ovType(),
+        panelLp = WindowManager.LayoutParams(
+            dpi(248), WindowManager.LayoutParams.WRAP_CONTENT, ovType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START; x = 20; y = 120 }
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = dpi(16); y = dpi(16) }
 
         val p = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(200, 20, 30, 50)); setPadding(16, 16, 16, 16)
+            background = round(C_BG, 20f, C_LINE)
+            setPadding(dpi(14), dpi(12), dpi(14), dpi(14))
         }
-        val st0 = TextView(this).apply { setTextColor(Color.WHITE); textSize = 11f; text = "이동: 여기 드래그" }
-        status = TextView(this).apply { setTextColor(Color.WHITE); textSize = 11f }
-        p.addView(st0); p.addView(status)
+        fun gapV(h: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dpi(h)) }
 
-        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        fun row(vararg bs: Pair<String, () -> Unit>) = body.addView(LinearLayout(this).apply {
-            bs.forEach { (t, f) -> addView(Button(this@FishService).apply { text = t; textSize = 11f; minWidth = 0; minimumWidth = 0; setPadding(12, 0, 12, 0); setOnClickListener { f() } }) }
-        })
-        lateinit var startBtn: Button
-        startBtn = Button(this).apply {
-            text = "시작"; setOnClickListener {
+        // 머리줄: 상태 점·상태·fps / 접기·종료 (여기를 끌어서 이동)
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        dot = View(this).apply { background = round(C_SUB, 4f); layoutParams = LinearLayout.LayoutParams(dpi(8), dpi(8)).apply { rightMargin = dpi(8) } }
+        stateText = label("멈춤", 13f, C_TEXT, true)
+        fpsText = label("", 11f, C_SUB).apply { setPadding(dpi(8), 0, 0, 0) }
+        header.addView(dot); header.addView(stateText); header.addView(fpsText)
+        header.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        header.addView(iconBtn("–", "접기") { collapse(true) })
+        header.addView(iconBtn("×", "종료") { stopSelf() })
+        p.addView(header)
+
+        warnText = label("", 11f, C_AMBER).apply { setPadding(0, dpi(8), 0, 0); setLineSpacing(0f, 1.3f) }
+        p.addView(warnText)
+        p.addView(gapV(10))
+
+        // 던진 파워 + 최근 5번
+        val pw = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        left.addView(label("던진 파워", 11f, C_SUB))
+        powerText = label("-", 32f, C_MINT, true).apply { setPadding(0, dpi(4), 0, 0) }
+        left.addView(powerText)
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
+        right.addView(label("최근 5번", 11f, C_SUB).apply { setPadding(0, 0, 0, dpi(4)) })
+        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        right.addView(chips)
+        pw.addView(left); pw.addView(right)
+        p.addView(pw)
+        p.addView(gapV(10))
+
+        // 잡은 수 / 게이지 / 재시도
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(-dpi(3), 0, -dpi(3), 0) }
+        statBox("잡은 수").let { (b, v) -> stats.addView(b); catchText = v }
+        statBox("게이지").let { (b, v) -> stats.addView(b); gaugeText = v }
+        statBox("재시도").let { (b, v) -> stats.addView(b); retryText = v }
+        p.addView(stats)
+        p.addView(gapV(10))
+
+        startBtn = label("▶  시작", 15f, Color.rgb(11, 18, 32), true).apply {
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
+            setOnClickListener {
                 if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
                 running = !running
                 if (running) brain.reset(nowMs())
                 else { if (brain.holding) TouchService.inst?.release(); brain.reset(0) }
-                text = if (running) "정지" else "시작"
+                updateStatus()
             }
         }
-        body.addView(startBtn)
-        row("바 범위" to { pickRegion(false) }, "게이지 범위" to { pickRegion(true) }, "누를 곳" to { pickPoint() })
-        row("파워-" to { brain.power = (brain.power - 5).coerceAtLeast(10); save(); updateStatus() },
-            "파워+" to { brain.power = (brain.power + 5).coerceAtMost(100); save(); updateStatus() })
-        row("지연-" to { brain.latencyMs = (brain.latencyMs - 10).coerceAtLeast(0.0); save(); updateStatus() },
-            "지연+" to { brain.latencyMs = (brain.latencyMs + 10).coerceAtMost(300.0); save(); updateStatus() })
-        row("흰색-" to { Detector.wt = (Detector.wt - 5).coerceAtLeast(150); save(); updateStatus() },
-            "흰색+" to { Detector.wt = (Detector.wt + 5).coerceAtMost(250); save(); updateStatus() })
-        row("접기" to { body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE },
-            "종료" to { stopSelf() })
-        // 접기 버튼이 body 안에 있으니, 헤더 탭으로도 펼치기
-        st0.setOnClickListener { body.visibility = View.VISIBLE }
-        p.addView(body)
+        p.addView(startBtn)
+        p.addView(gapV(8))
 
-        // 헤더 드래그로 패널 이동
+        // 범위 버튼 (게임 화면 테두리 색과 같게)
+        val ranges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun rangeBtn(t: String, col: Int, f: () -> Unit) = label(t, 12f, col, true).apply {
+            gravity = Gravity.CENTER; background = round(Color.TRANSPARENT, 10f, col)
+            layoutParams = LinearLayout.LayoutParams(0, dpi(44), 1f).apply { leftMargin = dpi(3); rightMargin = dpi(3) }
+            setOnClickListener { f() }
+        }
+        ranges.addView(rangeBtn("바 범위", Color.rgb(250, 204, 21)) { pickRegion(false) })
+        ranges.addView(rangeBtn("게이지", Color.rgb(34, 211, 238)) { pickRegion(true) })
+        ranges.addView(rangeBtn("누를 곳", Color.rgb(160, 174, 196)) { pickPoint() })
+        p.addView(ranges.apply { setPadding(-dpi(3), 0, -dpi(3), 0) })
+
+        // 머리줄을 끌어서 이동
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
-        st0.setOnTouchListener { _, e ->
+        header.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y }
-                MotionEvent.ACTION_MOVE -> { lp.x = ox + (e.rawX - sx).toInt(); lp.y = oy + (e.rawY - sy).toInt(); wm.updateViewLayout(p, lp) }
-                MotionEvent.ACTION_UP -> if (Math.abs(e.rawX - sx) < 10 && Math.abs(e.rawY - sy) < 10) body.visibility = View.VISIBLE
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = panelLp.x; oy = panelLp.y }
+                MotionEvent.ACTION_MOVE -> { panelLp.x = ox + (e.rawX - sx).toInt(); panelLp.y = oy + (e.rawY - sy).toInt(); wm.updateViewLayout(p, panelLp) }
             }
             true
         }
-        wm.addView(p, lp); panel = p
+        wm.addView(p, panelLp); panel = p
+        showBubble()
         updateStatus()
+    }
+
+    /** 접었을 때: 민트 테두리 동그라미 버튼 (탭하면 펼침, 끌면 이동) */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun showBubble() {
+        val size = dpi(52)
+        val lp = WindowManager.LayoutParams(size, size, ovType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = dpi(16); y = dpi(16) }
+        val v = object : View(this) {
+            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
+            val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_MINT; style = Paint.Style.STROKE; strokeWidth = dp(2f) }
+            val fish = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_MINT; style = Paint.Style.STROKE; strokeWidth = dp(2f); strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+            val stateDot = Paint(Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(c: Canvas) {
+                val w = width.toFloat(); val r = w / 2
+                c.drawCircle(r, r, r - dp(1f), bg); c.drawCircle(r, r, r - dp(2f), ring)
+                val path = android.graphics.Path().apply {
+                    moveTo(w * 0.22f, w * 0.5f); quadTo(w * 0.45f, w * 0.28f, w * 0.66f, w * 0.5f)
+                    quadTo(w * 0.45f, w * 0.72f, w * 0.22f, w * 0.5f)
+                    moveTo(w * 0.66f, w * 0.5f); lineTo(w * 0.8f, w * 0.38f); lineTo(w * 0.8f, w * 0.62f); close()
+                }
+                c.drawPath(path, fish)
+                stateDot.color = stateInfo().second
+                c.drawCircle(w * 0.78f, w * 0.22f, dp(5f), stateDot)
+            }
+        }
+        v.contentDescription = "패널 펼치기"
+        v.visibility = View.GONE
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
+        v.setOnTouchListener { _, e ->
+            when (e.action) {
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y }
+                MotionEvent.ACTION_MOVE -> { lp.x = ox + (e.rawX - sx).toInt(); lp.y = oy + (e.rawY - sy).toInt(); wm.updateViewLayout(v, lp) }
+                MotionEvent.ACTION_UP -> if (Math.abs(e.rawX - sx) < dp(8f) && Math.abs(e.rawY - sy) < dp(8f)) collapse(false)
+            }
+            true
+        }
+        wm.addView(v, lp); bubble = v
+    }
+
+    private fun collapse(on: Boolean) {
+        panel?.visibility = if (on) View.GONE else View.VISIBLE
+        bubble?.visibility = if (on) View.VISIBLE else View.GONE
+        bubble?.invalidate()
     }
 
     /** 인식 범위 테두리 (범위 바깥쪽에 그려서 인식에 안 섞이게). 노랑=바, 하늘=게이지 */
     private val boxes = mutableListOf<View>()
     private fun showBox() {
         boxes.forEach { wm.removeView(it) }; boxes.clear()
-        for ((area, col) in listOf(roi to Color.YELLOW, groi to Color.CYAN)) {
+        for ((area, col) in listOf(roi to Color.rgb(250, 204, 21), groi to Color.rgb(34, 211, 238))) {
             if (area.isEmpty) continue
-            val m = 6
+            val m = dpi(4)
             val lp = WindowManager.LayoutParams(area.width() + m * 2, area.height() + m * 2, ovType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
@@ -329,12 +487,17 @@ class FishService : Service() {
         boxes.forEach { it.visibility = View.GONE }
         var x0 = 0f; var y0 = 0f; var x1 = 0f; var y1 = 0f
         val v = object : View(this) {
-            val fillP = Paint().apply { color = Color.argb(60, 0, 0, 0) }
-            val boxP = Paint().apply { color = Color.YELLOW; style = Paint.Style.STROKE; strokeWidth = 5f }
-            val txt = Paint().apply { color = Color.WHITE; textSize = 48f }
+            val col = if (gauge) Color.rgb(34, 211, 238) else Color.rgb(250, 204, 21)
+            val fillP = Paint().apply { color = Color.argb(70, 0, 0, 0) }
+            val boxP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = dp(2.5f); pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(8f), dp(5f)), 0f) }
+            val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
+            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_TEXT; textSize = dp(15f); isFakeBoldText = true }
+            val msg = if (gauge) "파워 게이지 통만 드래그로 감싸세요 (숫자 빼고)" else "바 전체를 드래그로 넉넉히 감싸세요"
             override fun onDraw(c: Canvas) {
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillP)
-                c.drawText(if (gauge) "파워 게이지 통만 드래그로 감싸세요 (숫자 빼고)" else "흰 막대가 나오는 바 전체를 넉넉히 감싸세요", 60f, 120f, txt)
+                val tw = txt.measureText(msg)
+                c.drawRoundRect(dp(16f), dp(16f), dp(16f) + tw + dp(28f), dp(56f), dp(14f), dp(14f), pill)
+                c.drawText(msg, dp(30f), dp(41f), txt)
                 c.drawRect(minOf(x0, x1), minOf(y0, y1), maxOf(x0, x1), maxOf(y0, y1), boxP)
             }
         }
@@ -362,10 +525,14 @@ class FishService : Service() {
         if (running) return
         panel?.visibility = View.GONE
         val v = object : View(this) {
-            val txt = Paint().apply { color = Color.WHITE; textSize = 48f }
+            val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
+            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_TEXT; textSize = dp(15f); isFakeBoldText = true }
+            val msg = "누를 곳을 탭하세요 (버튼 없는 빈 곳)"
             override fun onDraw(c: Canvas) {
-                c.drawColor(Color.argb(60, 0, 0, 0))
-                c.drawText("누를 곳을 탭하세요 (버튼 없는 바다 쪽)", 60f, 120f, txt)
+                c.drawColor(Color.argb(70, 0, 0, 0))
+                val tw = txt.measureText(msg)
+                c.drawRoundRect(dp(16f), dp(16f), dp(16f) + tw + dp(28f), dp(56f), dp(14f), dp(14f), pill)
+                c.drawText(msg, dp(30f), dp(41f), txt)
             }
         }
         v.setOnTouchListener { _, e ->
@@ -381,7 +548,7 @@ class FishService : Service() {
     override fun onDestroy() {
         running = false
         if (brain.holding) TouchService.inst?.release()
-        panel?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
+        panel?.let { wm.removeView(it) }; bubble?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
         vd?.release(); reader?.close(); proj?.stop(); proj = null
         bg.looper.quitSafely()
         super.onDestroy()

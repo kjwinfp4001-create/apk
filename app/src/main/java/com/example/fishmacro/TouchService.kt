@@ -30,6 +30,9 @@ class TouchService : AccessibilityService() {
         dispatchGesture(g, null, null)
     }
 
+    /** 지금 이 스레드에서 바로 탭 (예약 탭용: 메인 스레드를 거치지 않아 더 정확) */
+    fun pressNow(x: Float, y: Float, ms: Long) { down = false; stroke(x, y, ms) }
+
     /** 짧게 누르기 */
     fun press(x: Float, y: Float, ms: Long) = main.post { down = false; stroke(x, y, ms) }
 

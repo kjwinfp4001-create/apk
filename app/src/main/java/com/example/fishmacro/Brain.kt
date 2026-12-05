@@ -36,6 +36,7 @@ class Brain {
     var rise = -1.0            // 기준선(최고점의 55%)을 올라 지난 뒤 최고점까지 시간(ms)
     var period = -1.0          // 왕복 주기(ms)
     var lastPower = -1.0; private set
+    val recentPowers = ArrayDeque<Double>()  // 최근 5번 던진 파워
     var changed = false        // 학습값이 바뀌었음 (저장용)
 
     // 게이지 관찰
@@ -62,6 +63,8 @@ class Brain {
     private var vmax = 0.0
     private var cmd = false; private var cmdAt = 0L
 
+    private var barSeen = 0
+    private var gaugeLostAt = 0L
     private var lastAny = 0L   // 게이지나 바가 마지막으로 보인 시각
 
     fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW
@@ -94,6 +97,12 @@ class Brain {
             startCast(now, t); return
         }
 
+        // 어느 단계든 바가 2번 연속 보이면 바로 낚기 (던지기 판단이 틀렸어도 놓치지 않게)
+        if (st != St.FIGHT && st != St.WAIT) {
+            barSeen = if (b != null) barSeen + 1 else 0
+            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; fight(now, b!!, t); return }
+        } else barSeen = 0
+
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) startCast(now, t)
             St.CHARGE -> charge(now, g, t)
@@ -123,9 +132,15 @@ class Brain {
         if (g == null) {
             // 탭했는데 1.5초 동안 게이지가 안 나오면 탭이 무시된 것 → 다시 탭
             if (gaugeSeenAt == 0L && now - tapTime > 1500) { retries++; startCast(now, t) }
+            // 게이지가 보이다가 2초 넘게 사라졌으면 이미 던진 것 → 입질 대기
+            else if (gaugeSeenAt != 0L) {
+                if (gaugeLostAt == 0L) gaugeLostAt = now
+                else if (now - gaugeLostAt > 2000) { gaugeLostAt = 0; go(St.WAIT, now) }
+            }
             gPrev = -1.0
             return
         }
+        gaugeLostAt = 0
         if (gaugeSeenAt == 0L) gaugeSeenAt = now
         if (g > gMax) gMax = g
         if (peak < 0 && gMax > 0.2 && g < gMax - 0.08) { peak = gMax; changed = true }
@@ -175,6 +190,7 @@ class Brain {
         if (!calDone && g != null && calStill >= 2 && calDir != 0 && peak > 0) {
             val frac = (g / peak).coerceAtMost(1.0)
             lastPower = frac
+            recentPowers.addLast(frac); while (recentPowers.size > 5) recentPowers.removeFirst()
             val target = power / 100.0
             if (frac < target - 0.01) {
                 val err = (target - frac) * period / 2
