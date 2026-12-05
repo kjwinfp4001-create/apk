@@ -75,9 +75,10 @@ class FishService : Service() {
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         brain.power = 100
         baseCatches = prefs.getInt("catches", 0)
-        brain.holdMs = prefs.getFloat("hold4", -1f).toDouble()
-        brain.peak = prefs.getFloat("gpeak4", -1f).toDouble()
-        brain.period = prefs.getFloat("gper4", -1f).toDouble()
+        brain.latencyMs = prefs.getFloat("lat5", 80f).toDouble()
+        brain.peak = prefs.getFloat("gpeak5", -1f).toDouble()
+        brain.period = prefs.getFloat("gper5", -1f).toDouble()
+        brain.rise = prefs.getFloat("grise5", -1f).toDouble()
         Detector.wt = 215
     }
 
@@ -85,10 +86,10 @@ class FishService : Service() {
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY)
-        .putInt("power2", brain.power).putFloat("hold4", brain.holdMs.toFloat())
-        .putFloat("avgPow4", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow4", -1f) else brain.recentPowers.average().toFloat())
+        .putInt("power2", brain.power).putFloat("lat5", brain.latencyMs.toFloat())
+        .putFloat("avgPow5", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow5", -1f) else brain.recentPowers.average().toFloat())
         .putInt("catches", baseCatches + brain.catches)
-        .putFloat("gpeak4", brain.peak.toFloat()).putFloat("gper4", brain.period.toFloat()).putInt("wt", Detector.wt).apply()
+        .putFloat("gpeak5", brain.peak.toFloat()).putFloat("gper5", brain.period.toFloat()).putFloat("grise5", brain.rise.toFloat()).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -250,7 +251,7 @@ class FishService : Service() {
 
     private fun stateInfo(): Pair<String, Int> = if (!running) "멈춤" to C_SUB else when (brain.st) {
         Brain.St.IDLE -> "준비" to C_SUB
-        Brain.St.CHARGE -> "누르는 중" to C_AMBER
+        Brain.St.CHARGE -> "던지는 중" to C_AMBER
         Brain.St.THROW -> "던짐" to C_AMBER
         Brain.St.WAIT -> "입질 기다리는 중" to C_SKY
         Brain.St.FIGHT -> "낚는 중" to C_MINT
@@ -292,7 +293,7 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = "누르는 시간 ${if (brain.holdMs > 0) "${brain.holdMs.toInt()}ms" else "학습 중"} · 주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
+        diagText?.text = "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)

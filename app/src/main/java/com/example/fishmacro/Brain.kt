@@ -12,14 +12,14 @@ interface Touch {
 
 /**
  * 낚시 판단 로직 (안드로이드 의존 없음 → 시뮬레이터로 테스트)
- * 1) 꾹 누르기 → 게이지 왕복  2) 학습한 시간만큼 누르고 떼기 = 첫 최고점에서 던지기 (늦어도 5.5초)
+ * 1) 탭 → 게이지 왕복 시작  2) 다시 눌러서 최고점에서 떼기 = 던지기 (탭부터 늦어도 5.5초)
  * 3) 바가 나올 때까지 대기  4) 작은 바(누르면 오른쪽, 떼면 왼쪽)를 물고기 선 가운데로  5) 반복
  */
 class Brain {
     enum class St { IDLE, CHARGE, THROW, WAIT, FIGHT, COOL, PAUSE }
 
     var power = 100            // 목표 파워 %
-    var latencyMs = 80.0       // 낚기 예측용 지연(화면이 늦게 보이는 시간 + 터치 반영 시간)
+    var latencyMs = 80.0       // 화면이 늦게 보이는 시간 + 터치 반영 시간 (던질 때마다 자동 보정)
 
     var st = St.IDLE; private set
     private var stAt = 0L
@@ -32,22 +32,26 @@ class Brain {
     private var gaugeMiss = 0
 
     // ---- 던지기 학습값 (저장됨) ----
-    var holdMs = -1.0          // 누르는 시간(ms). -1 = 아직 모름 → 학습
     var peak = -1.0            // 게이지 최고점 값
     var period = -1.0          // 게이지 왕복 주기(ms)
+    var rise = -1.0            // 기준선(최고점의 55%)을 올라 지난 뒤 최고점까지(ms)
     var lastPower = -1.0; private set
     val recentPowers = ArrayDeque<Double>()  // 최근 5번 던진 파워
     var changed = false        // 학습값이 바뀜 (저장용)
-    var throwMs = -1L; private set           // 마지막 캐스팅: 누르기 시작 ~ 던짐(ms)
+    var throwMs = -1L; private set           // 마지막 캐스팅: 탭 ~ 던짐(ms)
+    var lastHoldMs = -1L; private set        // 마지막으로 누른 시간(ms)
 
-    val LEARN_MS = 2500L       // 학습할 때 누르는 시간
-    val MAX_MS = 5500L         // 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
+    val TAP_MS = 60L
+    val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
     // 게이지 관찰
     var gv: Double? = null; private set
     var gRate = 0.0; private set
     private var rPrev = -1.0; private var rPrevT = 0L
-    private var pressAt = 0L; private var pressMs = 0L; private var learning = false
+    private var tapAt = 0L
+    private var gPrev = -1.0; private var gPrevT = 0L; private var tUp = -1.0
+    private var aimPeak = 0.0; private var releaseAt = 0L
+    private var firstStillT = 0L; private var lastMoveT = 0L
     private var gaugeSeenAt = 0L
     private var gMax = -1.0
     private val sT = ArrayList<Long>(); private val sG = ArrayList<Double>()   // 이번 캐스팅 게이지 기록
@@ -76,7 +80,7 @@ class Brain {
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
     fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
-    fun forgetGauge() { peak = -1.0; period = -1.0; holdMs = -1.0; changed = true }
+    fun forgetGauge() { peak = -1.0; period = -1.0; rise = -1.0; changed = true }
 
     var log: MutableList<String>? = null   // 테스트용 기록
     private fun go(s: St, now: Long) {
@@ -85,12 +89,10 @@ class Brain {
         st = s; stAt = now; seen = 0
     }
 
-    /** 꾹 눌러서 던지기 시작: 학습 전이면 2.5초, 학습 후면 학습한 시간만큼 누르고 뗌 */
+    /** 탭해서 게이지 띄우기 */
     private fun startCast(now: Long, t: Touch) {
-        learning = holdMs <= 0 || peak <= 0 || period <= 0
-        pressMs = if (learning) LEARN_MS else holdMs.toLong().coerceIn(100, MAX_MS)
-        t.press(pressMs); pressAt = now
-        gaugeSeenAt = 0; gMax = -1.0; sT.clear(); sG.clear()
+        t.press(TAP_MS); tapAt = now
+        gaugeSeenAt = 0; gMax = -1.0; sT.clear(); sG.clear(); gPrev = -1.0; tUp = -1.0
         calDone = false; calStill = 0; calDir = 0; calPrev = -1.0; movingAfter = 0; missCounted = false
         go(St.CHARGE, now)
     }
@@ -128,7 +130,10 @@ class Brain {
                 if (g != null) {
                     if (wPrev >= 0 && abs(g - wPrev) > 0.02) wMove++
                     wPrev = g
-                    if (wMove >= 3) { retries++; startCast(now, t); return }
+                    if (wMove >= 3) {   // 게이지는 이미 떠 있으니 탭 없이 최고점만 다시 노림
+                        retries++; tapAt = now; gaugeSeenAt = now; gMax = -1.0; sT.clear(); sG.clear(); gPrev = -1.0; tUp = -1.0
+                        go(St.CHARGE, now); return
+                    }
                 }
                 seen = if (b != null) seen + 1 else 0
                 if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; fight(now, b!!, t) }
@@ -146,93 +151,118 @@ class Brain {
     }
 
     // ---------- 던지기 ----------
-    /** 누르고 있는 동안: 게이지 기록. 뗄 시각이 지나면 결과 확인 단계로 */
+    /**
+     * 탭 뒤 게이지를 보면서 다음 최고점 시각을 계산하고, "지금 눌러서 그때 떼기"를 제스처 하나로 보냄.
+     * 기준선(최고점의 55%)을 올라간 시각·내려간 시각 → 최고점 시각과 주기를 앎.
+     */
     private fun charge(now: Long, g: Double?, t: Touch) {
-        if (g != null) {
-            if (gaugeSeenAt == 0L) gaugeSeenAt = now
-            gaugeMiss = 0; gaugeProblem = false
-            if (g > gMax) gMax = g
-            sT.add(now); sG.add(g)
-        } else if (gaugeSeenAt == 0L && now - pressAt > 1500) {
-            // 1.5초 동안 게이지가 안 나옴 → 누름이 안 들어갔거나 게이지 범위가 틀림 (캐스팅마다 한 번만 셈)
-            if (!missCounted) { missCounted = true; gaugeMiss++ }
-            if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now); return }
-            if (now - pressAt > pressMs + 300) { retries++; go(St.COOL, now); stAt = now + 300 }
+        if (g == null) {
+            gPrev = -1.0
+            if (gaugeSeenAt == 0L && now - tapAt > 1500) {
+                // 1.5초 동안 게이지가 안 나옴 → 탭이 안 들어갔거나 게이지 범위가 틀림 (캐스팅마다 한 번만 셈)
+                if (!missCounted) { missCounted = true; gaugeMiss++ }
+                if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now); return }
+                retries++; go(St.COOL, now); stAt = now + 300
+            }
             return
         }
-        if (now > pressAt + pressMs + 120) {
-            if (learning) learn()
-            // 떼기 직전에 게이지가 움직이던 방향 (이미 멈춰 있어도 알 수 있게)
-            for (i in sG.size - 1 downTo 1) { val d = sG[i] - sG[i - 1]; if (abs(d) >= 0.006) { calDir = if (d > 0) 1 else -1; break } }
-            calPrev = sG.lastOrNull() ?: -1.0
-            go(St.THROW, now)
-        }
-    }
+        if (gaugeSeenAt == 0L) gaugeSeenAt = now
+        gaugeMiss = 0; gaugeProblem = false
+        if (g > gMax) gMax = g
+        if (peak < 0 && gMax > 0.2 && g < gMax - 0.08) { peak = gMax; changed = true }
+        if (peak > 0 && gMax > peak) { peak = gMax; changed = true }
+        sT.add(now); sG.add(g)
 
-    /**
-     * 학습: 누르고 있던 동안의 게이지 기록에서 첫 최고점을 찾음.
-     * 기준선(최고점의 55%)을 올라간 시각과 내려간 시각의 가운데 = 최고점, 둘의 간격으로 주기 계산.
-     * 게이지는 누르는 순간 0에서 시작하니, 누르는 시간 = 반 주기.
-     */
-    private fun learn() {
-        if (sG.size < 6) return
-        val mx = sG.maxOrNull() ?: return
-        if (mx < 0.1) return
-        peak = maxOf(peak, mx)
-        val lvl = mx * 0.55
-        var tUp = -1.0
-        for (i in 1 until sG.size) {
-            val a = sG[i - 1]; val c = sG[i]
-            val dt = (sT[i] - sT[i - 1]).toDouble()
-            if (a < lvl && c >= lvl) tUp = sT[i - 1] + dt * (lvl - a) / (c - a)
-            if (a >= lvl && c < lvl && tUp > 0) {
-                val tDown = sT[i - 1] + dt * (a - lvl) / (a - c)
-                val p = (tDown - tUp) / 0.45
-                if (p in 300.0..6000.0) {
-                    period = p; holdMs = p / 2; changed = true
-                    log?.add("LEARN period=${p.toInt()} hold=${holdMs.toInt()}")
+        if (peak > 0 && gPrev >= 0) {
+            val lvl = peak * 0.55
+            val dt = (now - gPrevT).toDouble()
+            if (gPrev < lvl && g >= lvl) {
+                tUp = gPrevT + dt * (lvl - gPrev) / (g - gPrev)
+                if (rise > 0 && period > 0) { schedule(now, tUp + rise, t); gPrev = g; gPrevT = now; return }
+            }
+            if (gPrev >= lvl && g < lvl && tUp > 0) {
+                val tDown = gPrevT + dt * (gPrev - lvl) / (gPrev - g)
+                val r = (tDown - tUp) / 2
+                val p = (tDown - tUp) / 0.45          // 삼각파: 기준선 위에 있는 시간 = 주기의 45%
+                if (r in 50.0..3000.0) {
+                    rise = if (rise < 0) r else rise * 0.7 + r * 0.3
+                    period = if (period < 0) p else period * 0.7 + p * 0.3
+                    changed = true
+                    // 방금 지난 최고점 + 주기 = 다음 최고점
+                    schedule(now, (tUp + tDown) / 2 + period, t); gPrev = g; gPrevT = now; return
                 }
-                return
+                tUp = -1.0
             }
         }
+        gPrev = g; gPrevT = now
+
+        // 늦어도 5.5초 안에 던지기 (게임 자동 던지기 10초 전에)
+        if (now - tapAt > MAX_MS - 800) { press(now, now + 300.0, t); go(St.THROW, now) }
     }
 
-    /** 뗀 뒤: 게이지가 멈추면 던지기 성공 → 멈춘 값으로 누르는 시간 보정 */
+    /** 최고점 시각(화면 기준)에 손이 떨어지게 지금 눌러서 그때 떼기 */
+    private fun schedule(now: Long, peakT: Double, t: Touch) {
+        var aim = peakT
+        while (aim - latencyMs - now < 100) aim += period          // 너무 짧으면 다음 최고점
+        if (aim - latencyMs - tapAt > MAX_MS) aim = tapAt + MAX_MS + latencyMs   // 5.5초 넘기지 않기
+        press(now, aim, t)
+        go(St.THROW, now)
+    }
+
+    private fun press(now: Long, aim: Double, t: Touch) {
+        val hold = (aim - latencyMs - now).toLong().coerceAtLeast(60)
+        t.press(hold)
+        lastHoldMs = hold; aimPeak = aim; releaseAt = now + hold
+        calDone = false; calStill = 0; calPrev = sG.lastOrNull() ?: -1.0; movingAfter = 0; firstStillT = 0; lastMoveT = 0
+        calDir = 0
+        for (i in sG.size - 1 downTo 1) { val d = sG[i] - sG[i - 1]; if (abs(d) >= 0.006) { calDir = if (d > 0) 1 else -1; break } }
+    }
+
+    /** 뗀 뒤: 게이지가 멈추면 던지기 성공 → 멈춘 값·시각으로 지연 보정 */
     private fun afterThrow(now: Long, g: Double?, t: Touch) {
         if (g != null) {
             lastGaugeT = now
             if (calPrev >= 0) {
                 val d = g - calPrev
-                if (abs(d) < 0.006) calStill++ else { calStill = 0; calDir = if (d > 0) 1 else -1; movingAfter++ }
+                if (abs(d) < 0.006) { if (calStill == 0) firstStillT = now; calStill++ }
+                else { calStill = 0; calDir = if (d > 0) 1 else -1; lastMoveT = now; if (now > releaseAt + latencyMs + 250) movingAfter++ }
             }
             calPrev = g
         }
-        if (!calDone && g != null && calStill >= 2) {
+        if (!calDone && g != null && calStill >= 2 && now > releaseAt) {
             calDone = true
-            throwMs = now - pressAt
+            throwMs = now - tapAt
             if (peak > 0) {
                 val frac = (g / peak).coerceAtMost(1.0)
                 if (frac >= 0.3) {
                     lastPower = frac
                     recentPowers.addLast(frac); while (recentPowers.size > 5) recentPowers.removeFirst()
-                    // 올라가는 중에 멈춤 = 너무 일찍 뗌 → 더 길게, 내려가는 중 = 늦게 뗌 → 더 짧게
-                    if (!learning && period > 0 && frac < power / 100.0 - 0.01 && calDir != 0) {
-                        val d = (power / 100.0 - frac) * period / 2
-                        holdMs = (holdMs + if (calDir > 0) d * 0.7 else -d * 0.7).coerceIn(100.0, MAX_MS.toDouble())
+                    val target = power / 100.0
+                    if (period > 0 && frac < target - 0.01) {
+                        // 멈춘 시각이 노린 최고점보다 뒤면 늦게 뗀 것 → 지연을 늘려 더 일찍, 앞이면 줄임
+                        val freezeT = if (lastMoveT > 0) (lastMoveT + firstStillT) / 2.0 else firstStillT.toDouble()
+                        val err = (target - frac) * period / 2
+                        val dtF = freezeT - aimPeak
+                        val late = if (abs(dtF) > 40) dtF > 0 else calDir < 0
+                        latencyMs = (latencyMs + (if (late) err else -err) * 0.6).coerceIn(0.0, 400.0)
                         changed = true
                     }
-                    badRun = if (!learning && frac < 0.85) badRun + 1 else 0
-                    if (badRun >= 3) { holdMs = -1.0; badRun = 0; changed = true }   // 계속 낮으면 다시 학습
-                    log?.add("THROW frac=${"%.2f".format(frac)} dir=$calDir hold=${holdMs.toInt()}")
+                    badRun = if (frac < 0.85) badRun + 1 else 0
+                    if (badRun >= 3) { latencyMs = 80.0; badRun = 0; changed = true }
+                    log?.add("THROW frac=${"%.2f".format(frac)} lat=${latencyMs.toInt()}")
                 }
             }
         }
         if (calDone && now - stAt > 600) { go(St.WAIT, now); return }
-        // 뗐는데도 게이지가 계속 움직임 → 던지기가 안 됨 → 다시 누르기
-        if (!calDone && movingAfter >= 8) { retries++; startCast(now, t); return }
+        // 뗄 시각이 지났는데 게이지가 계속 움직임 → 누름이 안 들어감 → 다시 최고점 노리기
+        if (!calDone && movingAfter >= 3) {
+            retries++; gPrev = -1.0; tUp = -1.0
+            if (now - tapAt < MAX_MS - 1500) { go(St.CHARGE, now); return }
+            press(now, now + 300.0, t); return
+        }
         // 멈춘 걸 못 봤지만 게이지가 사라짐 → 던진 것으로 봄
-        if (!calDone && g == null && now - lastGaugeT > 600) { go(St.WAIT, now); return }
-        if (now - stAt > 4000) go(St.WAIT, now)
+        if (!calDone && g == null && now > releaseAt + 300 && now - lastGaugeT > 600) { go(St.WAIT, now); return }
+        if (now - stAt > 6000) go(St.WAIT, now)
     }
 
     // ---------- 낚기 ----------

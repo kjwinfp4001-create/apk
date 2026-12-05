@@ -76,15 +76,17 @@ class FakeGame(seed: Int) : Touch {
         return if (p < 0.5) p * 2 else 2 - p * 2
     }
 
-    /** 누름: 대기 중이면 게이지 시작 */
+    private var tapDone = false; private var armed = false
+    /** 누름: 대기 중이면 게이지 시작(탭), 게이지 중이고 탭을 뗀 뒤면 던질 준비 */
     private fun onDown() {
         held = true
-        if (phase == P.READY) { phase = P.CHARGE; gStart = now; phaseAt = now; log.add("$now down→charge") }
+        if (phase == P.READY) { phase = P.CHARGE; gStart = now; phaseAt = now; tapDone = false; armed = false; log.add("$now tap→charge") }
+        else if (phase == P.CHARGE && tapDone) armed = true
     }
-    /** 뗌: 게이지 중이면 그 값으로 던지기 */
+    /** 뗌: 처음 탭을 뗀 건 그냥 넘어가고, 다시 누른 걸 떼면 그 순간 게이지 값으로 던지기 */
     private fun onUp() {
         held = false
-        if (phase == P.CHARGE) throwNow()
+        if (phase == P.CHARGE) { if (!tapDone) tapDone = true else if (armed) throwNow() }
     }
     private fun throwNow() {
         frozenG = gauge(now); powers.add(frozenG); castTimes.add(now - gStart)
