@@ -24,24 +24,28 @@ object Detector {
      * - 물고기 표시선: 막대보다 위아래로 더 긴 얇은 흰 선 + 양옆 검은 테두리
      */
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
-        // 열마다 가장 긴 세로 흰색 길이와 그 중심 y
+        // 열마다 가장 긴 세로 흰색 길이(물고기 선용)와 흰색+진행도색 길이(작은 바용)
         val run = IntArray(w); val best = IntArray(w); val mid = IntArray(w)
+        val prun = IntArray(w); val pbest = IntArray(w)
         for (y in 0 until h) {
             val o = y * w
             for (x in 0 until w) {
-                if (white(px[o + x])) {
+                val p = px[o + x]
+                val wh = white(p)
+                if (wh) {
                     run[x]++
                     if (run[x] > best[x]) { best[x] = run[x]; mid[x] = y - run[x] / 2 }
                 } else run[x] = 0
+                if (wh || colored(p)) { prun[x]++; if (prun[x] > pbest[x]) pbest[x] = prun[x] } else prun[x] = 0
             }
         }
         var maxR = 0
         for (x in 0 until w) if (best[x] > maxR) maxR = best[x]
         if (maxR < 6) return null
 
-        // 1) 물고기 표시선: 가장 긴 열들의 좁은 묶음 (양옆 어두운 테두리)
+        // 1) 물고기 선: 가장 긴 흰 열들의 좁은 묶음 (양옆 어두운 테두리)
         val maxFishW = maxOf(8, w / 25)
-        var fishX = -1; var fishL = 0; var fishR = 0; var fishH = 0
+        var fishX = -1; var fishL = 0; var fishR = 0
         var x = 0
         while (x < w) {
             if (best[x] < maxR - 2) { x++; continue }
@@ -52,30 +56,27 @@ object Detector {
             val cy = mid[(s + e) / 2]
             val lDark = (1..6).any { d -> s - d >= 0 && dark(px[cy * w + s - d]) }
             val rDark = (1..6).any { d -> e + d < w && dark(px[cy * w + e + d]) }
-            if (lDark && rDark) { fishX = (s + e) / 2; fishL = s; fishR = e; fishH = maxR; break }
+            if (lDark && rDark) { fishX = (s + e) / 2; fishL = s; fishR = e; break }
         }
         if (fishX < 0) return null
 
-        // 2) 흰 막대: 물고기보다 짧지만 충분히 긴 흰 열들의 가장 긴 구간
-        //    (물고기 선과 테두리 부분은 이어서 봄)
-        val lo = maxOf(4, fishH * 2 / 5)
-        val bridgeL = fishL - 8; val bridgeR = fishR + 8
+        // 2) 작은 바: 흰색 + 진행도 색(빨강~초록) 열들의 가장 긴 구간.
+        //    물고기 선 테두리·방향 화살표 같은 짧은 틈은 이어 붙임
+        val lo = maxOf(4, maxR * 2 / 5)
+        val gapMax = maxOf(20, maxR)
         var bl = -1; var br = -1
-        var s = -1
-        for (i in 0..w) {
-            val pill = i < w && (best[i] >= lo || (i in bridgeL..bridgeR && s >= 0))
-            if (pill) { if (s < 0) s = i }
-            else if (s >= 0) {
-                var e = i - 1
-                // 끝이 물고기 테두리라면 그 부분은 제외
-                if (e in bridgeL..bridgeR && best[e] < lo) e = minOf(e, fishL - 1)
+        var s = -1; var e = -1
+        for (i in 0 until w) {
+            if (pbest[i] < lo || i in (fishL - 6)..(fishR + 6)) continue  // 물고기 선은 제외
+            if (s < 0) s = i
+            else if (i - e - 1 > gapMax) {
                 if (e - s > br - bl) { bl = s; br = e }
-                s = -1
+                s = i
             }
+            e = i
         }
-        if (bl < 0) return null
-        // 물고기 선만 잡힌 경우(막대가 없음) 무시
-        if (br - bl <= (fishR - fishL) + 16) return null
+        if (s >= 0 && e - s > br - bl) { bl = s; br = e }
+        if (bl < 0 || br - bl < maxFishW + 16) return null
         return BarState(fishX, bl, br, mid[fishX])
     }
 

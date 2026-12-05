@@ -21,14 +21,14 @@ class FakeGame(seed: Int) : Touch {
     val gW = rnd.nextInt(26, 50)               // 게이지 범위
     val gH = rnd.nextInt(180, 320)
     private val gm = rnd.nextInt(0, 5)         // 게이지 범위 여백
-    private val period = rnd.nextDouble(1.0, 2.2) * 1000  // 게이지 왕복(ms)
+    private val period = rnd.nextDouble(1.0, 1.6) * 1000  // 게이지 왕복(ms)
     private val noise = rnd.nextInt(0, 8)
     val inputLag = rnd.nextLong(40, 110)       // 터치 반영 지연(ms)
-    val accF = rnd.nextDouble(1.5, 4.0)        // 흰 막대 가속도 (바 길이 배수/s²)
-    val vmaxF = rnd.nextDouble(0.6, 1.2)       // 흰 막대 최고 속도
+    val accF = rnd.nextDouble(1.5, 3.0)        // 흰 막대 가속도 (바 길이 배수/s²)
+    val vmaxF = rnd.nextDouble(0.6, 0.95)       // 흰 막대 최고 속도
 
     // ---- 게임 상태 ----
-    enum class P { READY, CHARGE, CAST, FIGHT, END }
+    enum class P { READY, CHARGE, FROZEN, CAST, FIGHT, END }
     var phase = P.READY; private set
     private var phaseAt = 0L
     private var gStart = 0L
@@ -38,10 +38,13 @@ class FakeGame(seed: Int) : Touch {
     private var fishX = 0.0; private var fishT = 0.0; private var fishSpd = 0.0; private var fishNext = 0L
     private var progress = 0.0
     private var held = false
+    private var frozenG = 0.0
+    private var fightAt = 0L
 
     var caught = 0; var lost = 0
     val powers = mutableListOf<Double>()
     var now = 0L; private set
+    private var pillVel = 0.0
 
     // 터치 입력은 지연 후 반영
     private val queue = ArrayDeque<Pair<Long, Int>>() // 0=tap 1=hold 2=release
@@ -58,8 +61,8 @@ class FakeGame(seed: Int) : Touch {
         when (phase) {
             P.READY -> { phase = P.CHARGE; gStart = now; phaseAt = now }
             P.CHARGE -> {
-                powers.add(gauge(now))
-                phase = P.CAST; phaseAt = now
+                frozenG = gauge(now); powers.add(frozenG)
+                phase = P.FROZEN; phaseAt = now
                 biteAt = now + rnd.nextLong(2000, 12000)
             }
             else -> {}
@@ -80,15 +83,16 @@ class FakeGame(seed: Int) : Touch {
 
     private fun physics(dt: Double) {
         when (phase) {
+            P.FROZEN -> if (now - phaseAt > 1000) phase = P.CAST   // 던진 뒤 게이지가 1초 멈춰 보임
             P.CAST -> if (now >= biteAt) {
-                phase = P.FIGHT; phaseAt = now
+                phase = P.FIGHT; phaseAt = now; fightAt = now
                 pw = L * rnd.nextDouble(0.14, 0.35)
                 pillX = (L - pw) / 2; pillV = 0.0
                 fishX = L * rnd.nextDouble(0.2, 0.8); fishT = fishX
-                fishSpd = L * rnd.nextDouble(0.15, 0.45); fishNext = now
-                progress = 0.3
+                fishSpd = L * rnd.nextDouble(0.25, 0.55); fishNext = now + 1000
+                progress = 0.15
             }
-            P.FIGHT -> {
+            P.FIGHT -> if (now - fightAt > 1000) {   // 바가 나온 뒤 1초는 멈춤
                 // 흰 막대: 누르면 오른쪽 가속, 떼면 왼쪽 가속
                 val acc = L * accF
                 pillV += (if (held) acc else -acc) * dt
@@ -105,6 +109,7 @@ class FakeGame(seed: Int) : Touch {
                 progress += if (inside) dt * 0.22 else -dt * 0.18
                 if (progress >= 1) { caught++; phase = P.END; phaseAt = now }
                 if (progress <= 0) { lost++; phase = P.END; phaseAt = now }
+                pillVel = pillV
             }
             P.END -> if (now - phaseAt > 1000) { phase = P.READY; held = false }
             else -> {}
@@ -117,23 +122,37 @@ class FakeGame(seed: Int) : Touch {
         return (n(r) shl 16) or (n(g) shl 8) or n(b)
     }
 
-    /** 바 범위 화면 */
+    private fun level(p: Double): IntArray = when ((p * 6).toInt().coerceIn(0, 5)) {
+        0 -> intArrayOf(220, 30, 20); 1 -> intArrayOf(200, 80, 0); 2 -> intArrayOf(160, 110, 0)
+        3 -> intArrayOf(120, 150, 0); 4 -> intArrayOf(70, 190, 0); else -> intArrayOf(30, 230, 20)
+    }
+
+    /** 바 범위 화면 (영상 기준: 짙은 회색 통, 흰 작은 바 안에 진행도 색, 방향 화살표, 물고기 선, 물고기 아이콘) */
     fun barFrame(): IntArray {
         val px = IntArray(barW * barH) { rgb(70, 67, 60) }
         fun set(x: Int, y: Int, c: Int) { if (x in 0 until barW && y in 0 until barH) px[y * barW + x] = c }
+        // 뒤에 캐릭터 실루엣/주황 낚싯대 일부
+        for (y in 0 until barH) for (x in barW / 3 until barW / 3 + 50) set(x, y, rgb(18, 18, 22))
         if (phase != P.FIGHT) return px
         val top = cy - trackH / 2; val bot = cy + trackH / 2
         val ol = 3
+        val pc = level(progress)
         for (y in top..bot) for (x in ml..ml + L) {
             val edge = y < top + ol || y > bot - ol || x < ml + ol || x > ml + L - ol
             val xi = x - ml
             val c = when {
                 edge -> rgb(0, 0, 0)
-                xi >= pillX && xi <= pillX + pw -> rgb(254, 254, 252)
-                xi < progress * L -> rgb(139, 116, 0)
-                else -> rgb(35, 34, 30)
+                xi >= pillX && xi <= pillX + pw ->
+                    if (xi <= pillX + maxOf(10.0, pw * progress)) rgb(pc[0], pc[1], pc[2]) else rgb(254, 254, 252)
+                else -> rgb(35, 35, 35)
             }
             set(x, y, c)
+        }
+        // 방향 화살표 (작은 바 안, 검정)
+        if (abs(pillVel) > L * 0.05) {
+            val ax = ml + (pillX + if (pillVel > 0) pw * 0.85 else pw * 0.12).toInt()
+            val dir = if (pillVel > 0) 1 else -1
+            for (k in 0..10) for (yy in -(10 - k) / 2..(10 - k) / 2) set(ax + dir * k, cy + yy, rgb(0, 0, 0))
         }
         // 물고기 선: 흰 심 + 검은 테두리, 바보다 위아래로 김
         val fx = ml + fishX.toInt()
@@ -142,22 +161,26 @@ class FakeGame(seed: Int) : Touch {
             val core = abs(dx) <= 3 && y >= fTop + 3 && y <= fBot - 3
             set(fx + dx, y, if (core) rgb(255, 255, 255) else rgb(0, 0, 0))
         }
+        // 물고기 아이콘(하늘색) 바 위
+        for (y in maxOf(0, top - 24) until top - 10) for (dx in -20..20) set(fx + dx, y, rgb(80, 220, 220))
         return px
     }
 
     /** 게이지 범위 화면 */
     fun gaugeFrame(): IntArray {
         val px = IntArray(gW * gH) { rgb(40, 39, 35) }
-        if (phase != P.CHARGE) return px
+        if (phase != P.CHARGE && phase != P.FROZEN) return px
+        val gval = if (phase == P.FROZEN) frozenG else gauge(now)
+        val gc = level(gval)
         val x0 = gm; val x1 = gW - 1 - gm; val y0 = gm; val y1 = gH - 1 - gm
         val ol = 3
         val inner = (y1 - ol) - (y0 + ol)
-        val fillTop = (y1 - ol) - (inner * gauge(now)).toInt()
+        val fillTop = (y1 - ol) - (inner * gval).toInt()
         for (y in y0..y1) for (x in x0..x1) {
             val edge = x < x0 + ol || x > x1 - ol || y < y0 + ol || y > y1 - ol
             px[y * gW + x] = when {
                 edge -> rgb(0, 0, 0)
-                y >= fillTop -> rgb(184, 72, 0)
+                y >= fillTop -> rgb(gc[0], gc[1], gc[2])
                 else -> rgb(43, 42, 37)
             }
         }
