@@ -104,8 +104,9 @@ class Brain {
         if (b == null) hn = 0
         if (g != null || b != null) lastAny = now
 
-        // 게이지도 바도 40초 동안 안 보이면 다시 시작
-        if (st != St.FIGHT && st != St.IDLE && st != St.PAUSE && st != St.CHARGE && now - lastAny > 40_000) {
+        // 입질이 1분 동안 안 오거나, 게이지도 바도 1분 동안 안 보이면 다시 던지기
+        if ((st == St.WAIT && now - stAt > 60_000) ||
+            (st != St.FIGHT && st != St.IDLE && st != St.PAUSE && st != St.CHARGE && now - lastAny > 60_000)) {
             if (holding) { t.release(); holding = false }
             retries++; lastAny = now
             startCast(now, t); return
@@ -299,7 +300,7 @@ class Brain {
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
         // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
-        errAvg = (errAvg + (b.fishX - b.pillC) * 0.025).coerceIn(-b.pillW / 2.0, b.pillW / 2.0)
+        errAvg = (errAvg + (b.fishX - b.pillC) * 0.02).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
