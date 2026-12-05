@@ -32,14 +32,17 @@ object Detector {
     /** 바를 이루는 색: 짙은 회색 통·검은 테두리·흰색·진행도 색 */
     private fun barish(p: Int) = mx(p) < 55 || white(p) || colored(p)
 
-    /** 한 줄에서 가장 긴 바 색 구간 (시작, 끝) */
+    /** 한 줄에서 가장 긴 바 색 구간 (시작, 끝). 경계의 흐릿한 몇 픽셀(4px 이하)은 이어 붙임 */
     private fun longestRun(px: IntArray, w: Int, y: Int): Pair<Int, Int> {
-        var bs = -1; var be = -2; var s = -1
+        var bs = -1; var be = -2; var s = -1; var last = -1; var gap = 0
         val o = y * w
         for (x in 0..w) {
             val ok = x < w && barish(px[o + x])
-            if (ok) { if (s < 0) s = x }
-            else if (s >= 0) { if (x - 1 - s > be - bs) { bs = s; be = x - 1 }; s = -1 }
+            if (ok) { if (s < 0) s = x; last = x; gap = 0 }
+            else if (s >= 0) {
+                gap++
+                if (gap > 4 || x == w) { if (last - s > be - bs) { bs = s; be = last }; s = -1; gap = 0 }
+            }
         }
         return bs to be
     }
@@ -156,9 +159,14 @@ object Detector {
      */
     fun gauge(px: IntArray, w: Int, h: Int): Double? {
         // 게이지 통 찾기: 세로로 길게 검은 테두리가 있는 열 → 그 사이만 잼 (옆 배경 무시)
-        var xl = 0; var xr = w - 1
-        val darkCols = (0 until w).filter { x -> var n = 0; for (y in 0 until h) if (mx(px[y * w + x]) < 45) n++; n >= h / 2 }
-        if (darkCols.size >= 2 && darkCols.last() - darkCols.first() in 3..(w * 9 / 10)) { xl = darkCols.first(); xr = darkCols.last() }
+        val isDark = BooleanArray(w) { x -> var n = 0; for (y in 0 until h) if (mx(px[y * w + x]) < 25) n++; n >= h / 2 }
+        // 왼쪽 테두리 묶음이 끝나는 곳 ~ 오른쪽 테두리 묶음이 시작하는 곳 = 통 안쪽
+        val first = isDark.indexOfFirst { it }; if (first < 0) return null
+        var xl = first; while (xl < w && isDark[xl]) xl++
+        val lastD = isDark.indexOfLast { it }
+        var xr = lastD; while (xr >= 0 && isDark[xr]) xr--
+        if (xl > xr || lastD <= xl) return null          // 통(양쪽 테두리)이 안 보임 → 게이지 없음
+        xr = minOf(xr, w - 1)
         var bestFill = 0
         val skip = maxOf(3, h / 12) // 아래 테두리
         for (x in xl..xr) {
