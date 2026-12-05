@@ -66,6 +66,7 @@ class Brain {
     var accL = -1.0; private set        // 뗄 때(왼쪽) 가속도
     private var vmax = 0.0
     private var cmd = false; private var cmdAt = 0L
+    var errAvg = 0.0; private set          // 물고기가 작은 바 가운데서 평균적으로 얼마나 벗어나 있나 (치우침 보정)
 
     private var barSeen = 0
     private var gaugeLostAt = 0L
@@ -105,7 +106,7 @@ class Brain {
         // 어느 단계든 바가 2번 연속 보이면 바로 낚기 (던지기 판단이 틀렸어도 놓치지 않게)
         if (st != St.FIGHT && st != St.WAIT && barChecked) {
             barSeen = if (b != null) barSeen + 1 else 0
-            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; fight(now, b!!, t); return }
+            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; fight(now, b!!, t); return }
         } else if (barChecked) barSeen = 0
 
         when (st) {
@@ -116,7 +117,7 @@ class Brain {
             St.THROW -> afterThrow(now, g)
             St.WAIT -> {
                 seen = if (b != null) seen + 1 else 0
-                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; fight(now, b!!, t) }
+                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; fight(now, b!!, t) }
             }
             St.FIGHT -> {
                 if (b != null) { lastSeen = now; fight(now, b, t) }
@@ -292,7 +293,9 @@ class Brain {
             pillP += pv * lat + 0.5 * acc * lat * lat; pillV += acc * lat
         }
         val fishP = b.fishX + fv * lat
-        val e = fishP - pillP
+        // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
+        errAvg = errAvg * 0.97 + (b.fishX - b.pillC) * 0.03
+        val e = fishP - pillP + errAvg * 0.8
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)

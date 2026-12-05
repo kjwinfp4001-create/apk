@@ -148,11 +148,12 @@ object Detector {
 
         // 2) 작은 바: 흰색 + 진행도 색 열들의 가장 긴 구간 (물고기 선·화살표 같은 짧은 틈은 이어 붙임)
         val lo = maxOf(3, maxR * 2 / 5)
-        val gapMax = maxOf(12, maxR)
+        val excl = maxOf(2, maxR / 5)                       // 물고기 선 테두리 폭 (해상도에 맞춤)
+        val gapMax = maxOf(12, maxR, (fishR - fishL) + excl * 2 + 6)
         var bl = -1; var br = -1
         var s = -1; var e = -1
         for (k in 0 until sw) {
-            if (pbest[k] < lo || k in (fishL - 6)..(fishR + 6)) continue
+            if (pbest[k] < lo || k in (fishL - excl)..(fishR + excl)) continue
             if (s < 0) s = k
             else if (k - e - 1 > gapMax) { if (e - s > br - bl) { bl = s; br = e }; s = k }
             e = k
