@@ -47,7 +47,7 @@ class FishService : Service() {
     private var groi = Rect()           // 파워 게이지 인식 범위 (선택)
     private var pressX = -1f; private var pressY = -1f
     private var castMs = 700L           // 게이지 범위 없을 때: 첫 탭 후 던지기까지 시간
-    private var power = 90              // 게이지 목표 %
+    private var power = 100             // 게이지 목표 %
     private val latencyMs = 80.0        // 탭 반영 지연 보정
 
     // 상태
@@ -62,7 +62,7 @@ class FishService : Service() {
     private var gPrev = -1.0; private var gPrevT = 0L; private var gRate = 0.0
     private var prevFish = -1; private var prevPill = -1; private var prevT = 0L
     private var fishVel = 0.0; private var pillVel = 0.0
-    private var fps = 0; private var fcnt = 0; private var fAt = 0L
+    private var fps = 0; private var fcnt = 0; private var fAt = 0L; private var uiAt = 0L
 
     private var panel: LinearLayout? = null
     private var status: TextView? = null
@@ -79,7 +79,7 @@ class FishService : Service() {
         pressX = prefs.getFloat("px", -1f); pressY = prefs.getFloat("py", -1f)
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         castMs = prefs.getLong("cast", 700L)
-        power = prefs.getInt("power", 90)
+        power = prefs.getInt("power2", 100)
         Detector.wt = prefs.getInt("wt", 215)
     }
 
@@ -87,7 +87,7 @@ class FishService : Service() {
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
         .putFloat("px", pressX).putFloat("py", pressY).putLong("cast", castMs)
-        .putInt("power", power).putInt("wt", Detector.wt).apply()
+        .putInt("power2", power).putInt("wt", Detector.wt).apply()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
@@ -203,7 +203,8 @@ class FishService : Service() {
                 val got = grab()
                 if (got) { fcnt++ }
                 val now = System.currentTimeMillis()
-                if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now; ui.post { updateStatus() } }
+                if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }
+                if (now - uiAt >= 100) { uiAt = now; ui.post { updateStatus() } }
                 if (running && got) tick(now)
             } catch (e: Exception) {
                 ui.post { status?.text = "오류: ${e.message?.take(40)}" }
@@ -226,15 +227,11 @@ class FishService : Service() {
             // 2) 게이지가 목표 %에 닿는 순간 한 번 더 탭 → 던지기
             St.CHARGE -> {
                 if (now - stAt < 250) return
-                val v = gv
-                val fire = if (groi.isEmpty) now - stAt >= castMs
-                else if (v == null) now - stAt > 4000         // 게이지 못 찾으면 4초 뒤 그냥 던짐
-                else {
-                    val pred = v + gRate * latencyMs        // 지연 보정한 예상값
-                    pred >= power / 100.0 && gRate >= 0 || v >= power / 100.0
+                val v = gv ?: return                         // 게이지 못 찾으면 계속 기다림
+                val pred = v + gRate * latencyMs             // 탭 지연 보정한 예상값
+                if (gRate > 0 && pred >= power / 100.0 || v >= power / 100.0) {
+                    t.press(pressX, pressY, 60); go(St.THROW, now)
                 }
-                if (fire) { t.press(pressX, pressY, 60); go(St.THROW, now) }
-                else if (now - stAt > 8000) { t.press(pressX, pressY, 60); go(St.THROW, now) }
             }
             St.THROW -> if (now - stAt > 800) go(St.WAIT, now)
             // 3) 랜덤 시간 뒤 흰 막대 나올 때까지 대기
@@ -272,8 +269,12 @@ class FishService : Service() {
         status?.text = buildString {
             append("상태 ${st}  ${fps}fps\n")
             append(if (b == null) "바: 못 찾음" else "물고기 ${b.fishX} / 막대 ${b.pillL}~${b.pillR}")
-            if (!groi.isEmpty) append("\n게이지 ${gv?.let { (it * 100).toInt() }?.toString() ?: "못 찾음"}% → 목표 ${power}%")
-            else append("\n던지기 대기 ${castMs}ms (게이지 범위 없음)")
+            if (groi.isEmpty) append("\n⚠ 게이지 범위 지정 필요")
+            else {
+                val g = gv
+                val dir = if (gRate > 0.0002) "▲" else if (gRate < -0.0002) "▼" else "■"
+                append("\n게이지 ${if (g == null) "못 찾음" else "${(g * 100).toInt()}% $dir"} → 목표 ${power}%")
+            }
             append("\n흰색기준 ${Detector.wt}")
             if (roi.isEmpty) append("\n⚠ 낚시 바 범위 지정 필요")
             if (pressX < 0) append("\n⚠ 누를 곳 지정 필요")
@@ -303,7 +304,7 @@ class FishService : Service() {
         lateinit var startBtn: Button
         startBtn = Button(this).apply {
             text = "시작"; setOnClickListener {
-                if (roi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
+                if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
                 running = !running
                 if (running) { go(St.IDLE, System.currentTimeMillis()) }
                 else { if (holding) TouchService.inst?.release(); holding = false; st = St.IDLE }
@@ -316,8 +317,6 @@ class FishService : Service() {
             "파워+" to { power = (power + 5).coerceAtMost(100); save(); updateStatus() })
         row("흰색-" to { Detector.wt = (Detector.wt - 5).coerceAtLeast(150); save(); updateStatus() },
             "흰색+" to { Detector.wt = (Detector.wt + 5).coerceAtMost(250); save(); updateStatus() })
-        row("던지기-" to { castMs = (castMs - 100).coerceAtLeast(100); save(); updateStatus() },
-            "던지기+" to { castMs = (castMs + 100).coerceAtMost(3000); save(); updateStatus() })
         row("접기" to { body.visibility = if (body.visibility == View.VISIBLE) View.GONE else View.VISIBLE },
             "종료" to { stopSelf() })
         // 접기 버튼이 body 안에 있으니, 헤더 탭으로도 펼치기
