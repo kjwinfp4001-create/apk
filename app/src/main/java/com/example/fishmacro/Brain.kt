@@ -73,6 +73,8 @@ class Brain {
     private var vmax = 0.0
     private var cmd = false; private var cmdAt = 0L
     var errAvg = 0.0; private set
+    private var hover = 0.0
+    var centerErr = 0.0; private set      // 가운데 오차(상태창 표시): 0=정가운데, 1=끝
 
     private var barSeen = 0
     private var lastAny = 0L
@@ -152,7 +154,6 @@ class Brain {
                     catches++
                     go(St.COOL, now); stAt = now + 1500
                 }
-                if (st == St.FIGHT && now - stAt > 180_000) { if (holding) t.release(); holding = false; go(St.COOL, now) }
             }
         }
     }
@@ -324,6 +325,7 @@ class Brain {
     private fun fight(now: Long, b: BarState, t: Touch) {
         if (hn == 8) { for (i in 0 until 7) { hT[i] = hT[i + 1]; hP[i] = hP[i + 1]; hF[i] = hF[i + 1] }; hn = 7 }
         hT[hn] = now.toDouble(); hP[hn] = b.pillC.toDouble(); hF[hn] = b.fishX.toDouble(); hn++
+        if (b.pillW > 0) centerErr = centerErr * 0.95 + abs(b.fishX - b.pillC) / (b.pillW / 2.0) * 0.05
         if (hn < 3) { if (holding) t.release(); holding = false; cmd = false; return }
 
         val base = hT[hn - 1]
@@ -362,7 +364,17 @@ class Brain {
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
         val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)
-        val want = e - stop > 0
+        var want = e - stop > 0
+
+        // 가운데 근처 + 거의 같은 속도: 짧게 눌렀다 뗐다를 섞어서 그 자리에 떠 있게 (크게 흔들리지 않게)
+        val half = b.pillW / 2.0
+        val vth = maxOf(vmax * 0.25, 0.02)
+        if (abs(e) < half * 0.35 && abs(rv) < vth) {
+            val base = aL / (aR + aL)                               // 제자리에 있으려면 이만큼 눌러야 함
+            val duty = (base + 0.6 * e / half - 0.5 * rv / vth).coerceIn(0.0, 1.0)
+            hover += duty
+            want = if (hover >= 1.0) { hover -= 1.0; true } else false
+        } else hover = 0.0
 
         if (want != cmd) cmdAt = now
         cmd = want

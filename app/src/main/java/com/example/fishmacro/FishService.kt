@@ -297,7 +297,7 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
+        diagText?.text = (if (brain.st == Brain.St.FIGHT) "가운데 오차 ${(brain.centerErr * 100).toInt()}% · " else "") + "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)
