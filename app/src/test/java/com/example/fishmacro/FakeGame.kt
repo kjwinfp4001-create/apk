@@ -25,6 +25,7 @@ class FakeGame(seed: Int) : Touch {
     private val noise = rnd.nextInt(0, 8)
     val inputLag = rnd.nextLong(40, 110)       // 터치 반영 지연(ms)
     val accF = rnd.nextDouble(1.8, 3.0)   // 영상 측정 ≈2        // 흰 막대 가속도 (바 길이 배수/s²)
+    val accLF = accF * rnd.nextDouble(1.0, 2.0)   // 뗄 때(왼쪽) 힘이 더 셀 수 있음
     val vmaxF = rnd.nextDouble(0.6, 0.95)       // 흰 막대 최고 속도
 
     // ---- 게임 상태 ----
@@ -43,6 +44,8 @@ class FakeGame(seed: Int) : Touch {
     private var fightAt = 0L
 
     var caught = 0; var lost = 0
+    var biasSum = 0.0; var biasN = 0
+    val bias get() = if (biasN == 0) 0.0 else biasSum / biasN
     val powers = mutableListOf<Double>()
     var now = 0L; private set
     private var pillVel = 0.0
@@ -107,7 +110,7 @@ class FakeGame(seed: Int) : Touch {
             P.FIGHT -> if (now - fightAt > 1000) {   // 바가 나온 뒤 1초는 멈춤
                 // 흰 막대: 누르면 오른쪽 가속, 떼면 왼쪽 가속
                 val acc = L * accF
-                pillV += (if (held) acc else -acc) * dt
+                pillV += (if (held) acc else -L * accLF) * dt
                 pillV = pillV.coerceIn(-L * vmaxF, L * vmaxF)
                 pillX += pillV * dt
                 if (pillX < 0) { pillX = 0.0; pillV = 0.0 }
@@ -117,6 +120,7 @@ class FakeGame(seed: Int) : Touch {
                 val d = fishT - fishX
                 fishX += d.coerceIn(-fishSpd * dt, fishSpd * dt)
                 // 진행도
+                biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
                 val inside = fishX >= pillX && fishX <= pillX + pw
                 progress += if (inside) dt * 0.22 else -dt * 0.18
                 if (progress >= 1) { caught++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }

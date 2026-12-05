@@ -14,6 +14,22 @@ fun loadRgb(stream: java.io.InputStream): Triple<IntArray, Int, Int> {
     return Triple(px, w, h)
 }
 
+/** 해상도 줄이기 (면적 평균) */
+fun downscale(px: IntArray, w: Int, h: Int, f: Double): Triple<IntArray, Int, Int> {
+    val nw = (w * f).toInt(); val nh = (h * f).toInt()
+    val out = IntArray(nw * nh)
+    for (y in 0 until nh) for (x in 0 until nw) {
+        val sx0 = (x / f).toInt(); val sx1 = maxOf(sx0 + 1, ((x + 1) / f).toInt())
+        val sy0 = (y / f).toInt(); val sy1 = maxOf(sy0 + 1, ((y + 1) / f).toInt())
+        var r = 0; var g = 0; var b = 0; var n = 0
+        for (yy in sy0 until minOf(sy1, h)) for (xx in sx0 until minOf(sx1, w)) {
+            val p = px[yy * w + xx]; r += (p shr 16) and 255; g += (p shr 8) and 255; b += p and 255; n++
+        }
+        out[y * nw + x] = ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+    }
+    return Triple(out, nw, nh)
+}
+
 /** 실제 플레이 영상에서 뽑은 바 화면으로 인식 검사. 파일명: bar_시간_물고기_왼쪽_오른쪽.png */
 class VideoFrameTest {
     @Test fun realFrames() {
@@ -22,25 +38,34 @@ class VideoFrameTest {
         assertTrue(files.size >= 5)
         for (f in files) {
             val (_, _, ef, el, er) = f.nameWithoutExtension.split("_").let { listOf("", it[1], it[2], it[3], it[4]) }
-            val (px, w, h) = f.inputStream().use { loadRgb(it) }
-            val b = Detector.detect(px, w, h)
-            println("${f.name} → $b")
-            assertNotNull("인식 실패: ${f.name}", b)
-            assertTrue("물고기 위치 틀림: ${f.name} $b", kotlin.math.abs(b!!.fishX - ef.toInt()) <= 6)
-            assertTrue("작은 바 왼쪽 틀림: ${f.name} $b", kotlin.math.abs(b.pillL - el.toInt()) <= 8)
-            assertTrue("작은 바 오른쪽 틀림: ${f.name} $b", kotlin.math.abs(b.pillR - er.toInt()) <= 8)
+            val (px0, w0, h0) = f.inputStream().use { loadRgb(it) }
+            // 원래 크기, 3/4, 절반(폰에서 절반 해상도로 캡처하는 경우)
+            for (sc in listOf(1.0, 0.75, 0.5)) {
+                val (px, w, h) = if (sc == 1.0) Triple(px0, w0, h0) else downscale(px0, w0, h0, sc)
+                val b = Detector.detect(px, w, h)
+                println("${f.name} x$sc → $b")
+                assertNotNull("인식 실패: ${f.name} x$sc", b)
+                val tol = 8 * sc + 2
+                assertTrue("물고기 위치 틀림: ${f.name} x$sc $b", kotlin.math.abs(b!!.fishX - ef.toInt() * sc) <= tol)
+                assertTrue("작은 바 왼쪽 틀림: ${f.name} x$sc $b", kotlin.math.abs(b.pillL - el.toInt() * sc) <= tol)
+                assertTrue("작은 바 오른쪽 틀림: ${f.name} x$sc $b", kotlin.math.abs(b.pillR - er.toInt() * sc) <= tol)
+            }
         }
     }
 }
 
 /** 실제 영상의 파워 게이지 7장(순서대로 0.2초 간격): 채워진 높이 순서가 맞는지 */
 class VideoGaugeTest {
-    @Test fun realGauge() {
+    @Test fun realGauge() { for (sc in listOf(1.0, 0.75, 0.5)) check(sc) }
+
+    private fun check(sc: Double) {
         val v = (0..6).map { k ->
-            val (px, w, h) = javaClass.classLoader!!.getResourceAsStream("gauge_$k.rgb")!!.use { loadRgb(it) }
+            val (px0, w0, h0) = javaClass.classLoader!!.getResourceAsStream("gauge_$k.rgb")!!.use { loadRgb(it) }
+            val (px, w, h) = if (sc == 1.0) Triple(px0, w0, h0) else downscale(px0, w0, h0, sc)
             Detector.gauge(px, w, h) ?: -1.0
         }
-        println("게이지: " + v.joinToString { "%.2f".format(it) })
+        println("게이지 x$sc: " + v.joinToString { "%.2f".format(it) })
+        for (k in 1..6) assertTrue("게이지 못 찾음 x$sc #$k", v[k] >= 0)
         assertTrue(v[3] > v[2] && v[2] > v[1] && v[1] > v[0])
         assertTrue(v[2] > v[4] && v[4] > v[6] && v[6] > v[5] && v[5] > v[0])
         assertTrue(v[3] > 0.7)

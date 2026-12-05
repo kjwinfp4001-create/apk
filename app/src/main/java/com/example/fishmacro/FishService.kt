@@ -195,7 +195,9 @@ class FishService : Service() {
             if (s.x != scrW || s.y != scrH) { bg.post { setupCapture() }; return } // 회전 대응 (finally에서 닫힘)
             val ts = nowMs()   // 탭 예약과 같은 시계 사용
             val idle = !running
-            if (!roi.isEmpty) {   // 바는 언제나 검사
+            frameNo++
+            val barChecked = idle || brain.needBar() || frameNo % 3 == 0L
+            if (!roi.isEmpty && barChecked) {   // 바: 기다릴 때·낚을 때는 매번, 그 외엔 3번에 1번
                 last = crop(img, toCap(roi), false)?.let { (r, a) ->
                     Detector.detect(a, r.width(), r.height())?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
@@ -206,9 +208,9 @@ class FishService : Service() {
             fcnt++
             val now = nowMs()
             if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }
-            if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus(); bubble?.invalidate() } }
+            if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus(); bubble?.invalidate(); boxes.forEach { it.invalidate() } } }
             if ((brain.changed || brain.catches != savedCatches) && now - savedAt > 2000) { brain.changed = false; savedCatches = brain.catches; savedAt = now; save() }
-            if (running && TouchService.inst != null) brain.step(ts, last, gv, touch)
+            if (running && TouchService.inst != null) brain.step(ts, last, gv, touch, barChecked)
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
@@ -248,6 +250,8 @@ class FishService : Service() {
     private var warnText: TextView? = null
     private var startBtn: TextView? = null
     private var bubble: View? = null
+    private var chipKey = "?"
+    private var frameNo = 0L
     private lateinit var panelLp: WindowManager.LayoutParams
 
     private fun stateInfo(): Pair<String, Int> = if (!running) "멈춤" to C_SUB else when (brain.st) {
@@ -257,6 +261,7 @@ class FishService : Service() {
         Brain.St.WAIT -> "입질 기다리는 중" to C_SKY
         Brain.St.FIGHT -> "낚는 중" to C_MINT
         Brain.St.COOL -> "잡음!" to C_MINT
+        Brain.St.PAUSE -> "게이지 확인 필요" to C_RED
     }
 
     private fun updateStatus() {
@@ -266,7 +271,9 @@ class FishService : Service() {
         fpsText?.text = "${fps}fps"
         powerText?.text = if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "-"
         powerText?.setTextColor(if (brain.lastPower in 0.0..0.949) C_AMBER else C_MINT)
-        chips?.let { box ->
+        val key = brain.recentPowers.joinToString(",")
+        if (key != chipKey) chips?.let { box ->
+            chipKey = key
             box.removeAllViews()
             brain.recentPowers.forEach { v ->
                 val pct = (v * 100).toInt()
@@ -286,6 +293,7 @@ class FishService : Service() {
             if (groi.isEmpty) add("게이지 범위를 지정하세요")
             if (pressX < 0) add("누를 곳을 지정하세요")
             if (TouchService.inst == null) add("접근성 서비스가 꺼져 있어요")
+            if (brain.gaugeProblem) add("게이지를 못 찾아서 멈췄어요. 게이지 범위를 다시 지정하세요")
         }
         warnText?.text = warn.joinToString("\n")
         warnText?.visibility = if (warn.isEmpty()) View.GONE else View.VISIBLE
@@ -450,21 +458,46 @@ class FishService : Service() {
         bubble?.invalidate()
     }
 
-    /** 인식 범위 테두리 (범위 바깥쪽에 그려서 인식에 안 섞이게). 노랑=바, 하늘=게이지 */
+    /**
+     * 인식 범위 테두리 + 확인 모드: 테두리 위에 앱이 지금 읽은 값, 바 아래에 작은 바·물고기 위치 표시.
+     * 전부 범위 바깥에 그려서 인식에 섞이지 않음. 노랑=바, 하늘=게이지
+     */
     private val boxes = mutableListOf<View>()
     private fun showBox() {
         boxes.forEach { wm.removeView(it) }; boxes.clear()
-        for ((area, col) in listOf(roi to Color.rgb(250, 204, 21), groi to Color.rgb(34, 211, 238))) {
+        for ((area, isGauge) in listOf(roi to false, groi to true)) {
             if (area.isEmpty) continue
-            val m = dpi(4)
-            val lp = WindowManager.LayoutParams(area.width() + m * 2, area.height() + m * 2, ovType(),
+            val col = if (isGauge) Color.rgb(34, 211, 238) else Color.rgb(250, 204, 21)
+            val m = dpi(4); val top = dpi(22); val bottom = dpi(10)
+            val lp = WindowManager.LayoutParams(maxOf(area.width() + m * 2, dpi(150)), area.height() + m * 2 + top + bottom, ovType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = area.left - m; y = area.top - m }
+                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = area.left - m; y = area.top - m - top }
             if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             val v = object : View(this) {
-                val pt = Paint().apply { color = col; style = Paint.Style.STROKE; strokeWidth = 3f }
-                override fun onDraw(c: Canvas) { c.drawRect(1.5f, 1.5f, width - 1.5f, height - 1.5f, pt) }
+                val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 3f }
+                val txtBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
+                val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; textSize = dp(11f); isFakeBoldText = true }
+                val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_MINT; strokeWidth = dp(3f); strokeCap = Paint.Cap.ROUND }
+                val fishP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                override fun onDraw(c: Canvas) {
+                    val bw = (area.width() + m * 2).toFloat()
+                    val y0 = top.toFloat(); val y1 = (top + area.height() + m * 2).toFloat()
+                    c.drawRect(1.5f, y0 + 1.5f, bw - 1.5f, y1 - 1.5f, pt)
+                    val msg = if (isGauge) "게이지 " + (gv?.let { "${(it * 100).toInt()}%" } ?: "못 찾음")
+                    else last?.let { "물고기 · 작은 바 인식됨" } ?: "바 없음"
+                    val tw = txt.measureText(msg)
+                    c.drawRoundRect(0f, 0f, tw + dp(12f), top - dp(3f), dp(6f), dp(6f), txtBg)
+                    c.drawText(msg, dp(6f), top - dp(8f), txt)
+                    // 바 아래: 인식한 작은 바(민트 줄)와 물고기 선(흰 점)
+                    val b = last
+                    if (!isGauge && b != null) {
+                        fun sx(capX: Int) = capX / SCALE - (area.left - m)
+                        val ly = y1 + dp(5f)
+                        c.drawLine(sx(b.pillL), ly, sx(b.pillR), ly, mark)
+                        c.drawCircle(sx(b.fishX), ly, dp(4f), fishP)
+                    }
+                }
             }
             wm.addView(v, lp); boxes.add(v)
         }
@@ -509,7 +542,8 @@ class FishService : Service() {
                     x1 = e.rawX; y1 = e.rawY
                     val r = Rect(minOf(x0, x1).toInt(), minOf(y0, y1).toInt(), maxOf(x0, x1).toInt(), maxOf(y0, y1).toInt())
                     wm.removeView(v)
-                    if (r.width() > 6 && r.height() > 8) { if (gauge) { groi = r; brain.forgetGauge() } else roi = r; save() }
+                    if (r.width() > 6 && r.height() > 8) { if (gauge) { groi = r; brain.forgetGauge() } else roi = r; save()
+                        if (running) brain.reset(nowMs()) }
                     panel?.visibility = View.VISIBLE
                     showBox(); updateStatus()
                 }

@@ -17,7 +17,7 @@ interface Touch {
  * 4) 작은 바(누르면 오른쪽, 떼면 왼쪽)를 물고기 선 가운데로  5) 바가 사라지면 반복
  */
 class Brain {
-    enum class St { IDLE, CHARGE, THROW, WAIT, FIGHT, COOL }
+    enum class St { IDLE, CHARGE, THROW, WAIT, FIGHT, COOL, PAUSE }
 
     var power = 100            // 목표 파워 %
     var latencyMs = 80.0       // 탭이 게임에 반영되기까지 + 화면이 늦게 보이는 시간 (자동 보정)
@@ -30,6 +30,9 @@ class Brain {
     var holding = false; private set
     var catches = 0; private set
     var retries = 0; private set
+    var gaugeProblem = false; private set   // 게이지를 계속 못 찾아 멈춤
+    private var gaugeMiss = 0
+    private var seenMoving = 0             // 이번 캐스팅에서 움직이는 게이지를 본 횟수
 
     // ---- 게이지 학습값 (저장됨) ----
     var peak = -1.0            // 최고점 값
@@ -59,30 +62,32 @@ class Brain {
     var bar: BarState? = null; private set
     private val hT = DoubleArray(8); private val hP = DoubleArray(8); private val hF = DoubleArray(8)
     private var hn = 0
-    var accel = -1.0; private set
+    var accR = -1.0; private set        // 누를 때(오른쪽) 가속도
+    var accL = -1.0; private set        // 뗄 때(왼쪽) 가속도
     private var vmax = 0.0
     private var cmd = false; private var cmdAt = 0L
 
     private var barSeen = 0
     private var gaugeLostAt = 0L
-    private var lastAny = 0L   // 게이지나 바가 마지막으로 보인 시각
+    private var lastAny = 0L
+    private var lastGaugeT = 0L   // 게이지나 바가 마지막으로 보인 시각
 
     fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
-    fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now }
+    fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
     fun forgetGauge() { peak = -1.0; rise = -1.0; period = -1.0; changed = true }
 
     private fun go(s: St, now: Long) { st = s; stAt = now; seen = 0 }
 
     private fun startCast(now: Long, t: Touch) {
         t.tap(); tapTime = now
-        gMax = -1.0; tUp = -1.0; gPrev = -1.0; gaugeSeenAt = 0
+        gMax = -1.0; tUp = -1.0; gPrev = -1.0; gaugeSeenAt = 0; seenMoving = 0; gaugeLostAt = 0
         go(St.CHARGE, now)
     }
 
     /** 프레임마다 호출 */
-    fun step(now: Long, b: BarState?, g: Double?, t: Touch) {
+    fun step(now: Long, b: BarState?, g: Double?, t: Touch, barChecked: Boolean = true) {
         bar = b; gv = g
         if (g != null && rPrev >= 0 && now > rPrevT) gRate = gRate * 0.5 + (g - rPrev) / (now - rPrevT) * 0.5
         if (g == null) gRate = 0.0
@@ -91,20 +96,22 @@ class Brain {
         if (g != null || b != null) lastAny = now
 
         // 게이지도 바도 40초 동안 안 보이면 다시 시작
-        if (st != St.FIGHT && st != St.IDLE && now - lastAny > 40_000) {
+        if (st != St.FIGHT && st != St.IDLE && st != St.PAUSE && now - lastAny > 40_000) {
             if (holding) { t.release(); holding = false }
             retries++; lastAny = now
             startCast(now, t); return
         }
 
         // 어느 단계든 바가 2번 연속 보이면 바로 낚기 (던지기 판단이 틀렸어도 놓치지 않게)
-        if (st != St.FIGHT && st != St.WAIT) {
+        if (st != St.FIGHT && st != St.WAIT && barChecked) {
             barSeen = if (b != null) barSeen + 1 else 0
             if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; fight(now, b!!, t); return }
-        } else barSeen = 0
+        } else if (barChecked) barSeen = 0
 
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) startCast(now, t)
+            // 게이지를 3번 연속 못 찾음 → 더 탭하지 않고 기다림 (게이지가 보이면 다시 시작)
+            St.PAUSE -> if (g != null) { gaugeProblem = false; gaugeMiss = 0; go(St.CHARGE, now); tapTime = now; gaugeSeenAt = now }
             St.CHARGE -> charge(now, g, t)
             St.THROW -> afterThrow(now, g)
             St.WAIT -> {
@@ -131,9 +138,13 @@ class Brain {
     private fun charge(now: Long, g: Double?, t: Touch) {
         if (g == null) {
             // 탭했는데 1.5초 동안 게이지가 안 나오면 탭이 무시된 것 → 다시 탭
-            if (gaugeSeenAt == 0L && now - tapTime > 1500) { retries++; startCast(now, t) }
+            if (gaugeSeenAt == 0L && now - tapTime > 1500) {
+                gaugeMiss++
+                if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now); return }
+                retries++; startCast(now, t)
+            }
             // 게이지가 보이다가 2초 넘게 사라졌으면 이미 던진 것 → 입질 대기
-            else if (gaugeSeenAt != 0L) {
+            else if (gaugeSeenAt != 0L && seenMoving >= 3) {
                 if (gaugeLostAt == 0L) gaugeLostAt = now
                 else if (now - gaugeLostAt > 2000) { gaugeLostAt = 0; go(St.WAIT, now) }
             }
@@ -142,6 +153,8 @@ class Brain {
         }
         gaugeLostAt = 0
         if (gaugeSeenAt == 0L) gaugeSeenAt = now
+        gaugeMiss = 0; gaugeProblem = false
+        if (gPrev >= 0 && abs(g - gPrev) > 0.01) seenMoving++
         if (g > gMax) gMax = g
         if (peak < 0 && gMax > 0.2 && g < gMax - 0.08) { peak = gMax; changed = true }
         if (peak > 0 && gMax > peak) { peak = gMax; changed = true }
@@ -207,7 +220,13 @@ class Brain {
             go(St.CHARGE, now); tapTime = now
             return
         }
-        if (now - stAt > 1300 && (calDone || g == null)) go(St.WAIT, now)
+        // 던졌다는 증거: 멈춘 게이지를 봤거나, 움직이던 게이지가 사라짐
+        if (g != null) lastGaugeT = now
+        if (now - stAt > 1300) {
+            if (calDone) go(St.WAIT, now)
+            else if (g == null && seenMoving >= 3 && now - lastGaugeT > 300) go(St.WAIT, now)
+            else if (g == null && seenMoving < 3) { gaugeMiss++; if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now) } else { retries++; go(St.IDLE, now) } }
+        }
     }
 
     // ---------- 낚기 ----------
@@ -250,25 +269,34 @@ class Brain {
         val pv = slope(tt, hP, from, hn)
         val fv = slope(tt, hF, from, hn)
 
+        // 같은 입력이 충분히 이어졌을 때 그 방향의 가속도 학습 (오른쪽·왼쪽 따로)
         if (hn >= 6 && now - cmdAt > latencyMs + 140) {
             val a = abs(accelFit(tt, hP, hn))
-            if (a > 1e-5) accel = if (accel < 0) a else accel * 0.8 + a * 0.2
+            if (a > 1e-5) {
+                if (cmd) accR = if (accR < 0) a else accR * 0.8 + a * 0.2
+                else accL = if (accL < 0) a else accL * 0.8 + a * 0.2
+            }
         }
-        val a = maxOf(if (accel > 0) accel else 0.002, 0.0003)
-        val s = if (cmd) 1 else -1
+        val known = if (accR > 0) accR else if (accL > 0) accL else 0.002
+        val aR = maxOf(if (accR > 0) accR else known, 0.0003)
+        val aL = maxOf(if (accL > 0) accL else known, 0.0003)
         val lat = latencyMs
         vmax = maxOf(vmax * 0.999, abs(pv))
+        // 지연시간 동안 지금 입력대로 움직였을 때 위치·속도
         var pillP = b.pillC.toDouble(); var pillV = pv
+        val acc = if (cmd) aR else -aL
         if (vmax > 0.05) {
             val vm = vmax * 1.05; val stepT = lat / 8
-            repeat(8) { pillV = (pillV + a * s * stepT).coerceIn(-vm, vm); pillP += pillV * stepT }
+            repeat(8) { pillV = (pillV + acc * stepT).coerceIn(-vm, vm); pillP += pillV * stepT }
         } else {
-            pillP += pv * lat + 0.5 * a * s * lat * lat; pillV += a * s * lat
+            pillP += pv * lat + 0.5 * acc * lat * lat; pillV += acc * lat
         }
         val fishP = b.fishX + fv * lat
         val e = fishP - pillP
         val rv = pillV - fv
-        val want = e - rv * abs(rv) / (2 * a) > 0
+        // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
+        val stop = if (rv > 0) rv * rv / (2 * aL) else -rv * rv / (2 * aR)
+        val want = e - stop > 0
 
         if (want != cmd) cmdAt = now
         cmd = want

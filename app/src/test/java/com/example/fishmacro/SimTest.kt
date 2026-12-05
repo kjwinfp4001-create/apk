@@ -22,13 +22,14 @@ class SimTest {
         val avgPow = if (later.isEmpty()) 0.0 else later.average()
         val minPow = later.minOrNull() ?: 0.0
         val castAvg = game.castTimes.drop(3).let { if (it.isEmpty()) 0.0 else it.average() }
-        val msg = "seed=$seed ${1000 / frame}fps 잡음=${game.caught} 놓침=${game.lost} 던짐=${game.powers.size} " +
+        val msg = "seed=$seed ${1000 / frame}fps 치우침=${"%+.2f".format(game.bias)} 잡음=${game.caught} 놓침=${game.lost} 던짐=${game.powers.size} " +
             "평균파워=${"%.2f".format(avgPow)} 최저파워=${"%.2f".format(minPow)} " +
             "바인식실패=${badFrames}/${fightFrames} 시간=${game.now / 1000}s 지연=${game.inputLag}ms " +
-            "가속=${"%.1f".format(game.accF)} 최고속=${"%.1f".format(game.vmaxF)} " +
+            "가속R=${"%.1f".format(game.accF)} L=${"%.1f".format(game.accLF)} 최고속=${"%.1f".format(game.vmaxF)} " +
             "던지기까지=${castAvg.toInt()}ms(주기 ${game.periodMs.toInt()}) 무시된탭=${game.ignored} 재시도=${brain.retries} " +
             "보정지연=${brain.latencyMs.toInt()}ms 파워=${game.powers.joinToString(",") { "%.2f".format(it) }}"
         println(msg)
+        if (frame < 100) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.12)
         if (frame >= 100) {
             // 6fps: 작은 바 조종은 한계가 있으니, 멈추지 않고 계속 던지는지·파워만 확인
             assertTrue("던지기가 멈춤: $msg", game.powers.size >= 8)
