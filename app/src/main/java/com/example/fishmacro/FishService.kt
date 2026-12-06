@@ -238,31 +238,31 @@ class FishService : Service() {
     // ---------- 오버레이 UI ----------
     private fun ovType() = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
-    // ---- 디자인 A (다크 글래스) ----
-    private val C_BG = Color.argb(235, 11, 18, 32)
-    private val C_CARD = Color.rgb(17, 26, 44)
-    private val C_LINE = Color.rgb(34, 48, 74)
-    private val C_TEXT = Color.rgb(230, 237, 247)
-    private val C_SUB = Color.rgb(139, 155, 180)
-    private val C_MINT = Color.rgb(94, 234, 212)
-    private val C_AMBER = Color.rgb(251, 191, 36)
-    private val C_SKY = Color.rgb(125, 211, 252)
-    private val C_RED = Color.rgb(248, 113, 113)
+    // ---- 디자인 (흰색 · 검정 · 노랑, 각진 줄 구분) ----
+    private val C_BG = Color.WHITE
+    private val C_INK = Color.rgb(17, 17, 17)
+    private val C_SUB = Color.rgb(85, 85, 85)
+    private val C_YEL = Color.rgb(255, 212, 0)
+    private val C_WARN = Color.rgb(178, 34, 34)
+    private val MONO = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
     private fun dp(v: Float) = (v * resources.displayMetrics.density)
     private fun dpi(v: Int) = dp(v.toFloat()).toInt()
-    private fun round(color: Int, r: Float, stroke: Int = 0, sw: Int = 1) = android.graphics.drawable.GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(r); if (stroke != 0) setStroke(dpi(sw), stroke)
+    private fun round(color: Int, r: Float, stroke: Int = 0, sw: Int = 1, dash: Boolean = false) = android.graphics.drawable.GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(r)
+        if (stroke != 0) { if (dash) setStroke(dpi(sw), stroke, dp(5f), dp(3f)) else setStroke(dpi(sw), stroke) }
     }
-    private fun label(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; textSize = size; setTextColor(color); if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+    private fun label(t: String, size: Float, color: Int, bold: Boolean = false, mono: Boolean = false) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color)
+        if (mono) typeface = MONO else if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
         includeFontPadding = false
     }
+    private fun hLine(th: Int = 1) = View(this).apply { setBackgroundColor(C_INK); layoutParams = LinearLayout.LayoutParams(-1, dpi(th)) }
+    private fun vLine() = View(this).apply { setBackgroundColor(C_INK); layoutParams = LinearLayout.LayoutParams(dpi(1), -1) }
 
     private var stateText: TextView? = null
     private var fpsText: TextView? = null
-    private var dot: View? = null
     private var powerText: TextView? = null
-    private var chips: LinearLayout? = null
+    private var recentText: TextView? = null
     private var catchText: TextView? = null
     private var gaugeText: TextView? = null
     private var retryText: TextView? = null
@@ -270,41 +270,24 @@ class FishService : Service() {
     private var diagText: TextView? = null
     private var startBtn: TextView? = null
     private var bubble: View? = null
-    private var chipKey = "?"
     private var frameNo = 0L
     private lateinit var panelLp: WindowManager.LayoutParams
 
-    private fun stateInfo(): Pair<String, Int> = if (!running) "멈춤" to C_SUB else when (brain.st) {
-        Brain.St.IDLE -> "준비" to C_SUB
-        Brain.St.CHARGE -> "던지는 중" to C_AMBER
-        Brain.St.THROW -> "던짐" to C_AMBER
-        Brain.St.WAIT -> "입질 기다리는 중" to C_SKY
-        Brain.St.FIGHT -> "낚는 중" to C_MINT
-        Brain.St.COOL -> "잡음!" to C_MINT
-        Brain.St.PAUSE -> "게이지 확인 필요" to C_RED
+    private fun stateName(): String = if (!running) "멈춤" else when (brain.st) {
+        Brain.St.IDLE -> "준비"
+        Brain.St.CHARGE -> "던지는 중"
+        Brain.St.THROW -> "던짐"
+        Brain.St.WAIT -> "입질 기다리는 중"
+        Brain.St.FIGHT -> "낚는 중"
+        Brain.St.COOL -> "잡음"
+        Brain.St.PAUSE -> "게이지 확인 필요"
     }
 
     private fun updateStatus() {
-        val (t, c) = stateInfo()
-        stateText?.text = t
-        (dot?.background as? android.graphics.drawable.GradientDrawable)?.setColor(c)
+        stateText?.text = stateName()
         fpsText?.text = "${fps}fps"
-        powerText?.text = if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "-"
-        powerText?.setTextColor(if (brain.lastPower in 0.0..0.949) C_AMBER else C_MINT)
-        val key = brain.recentPowers.joinToString(",")
-        if (key != chipKey) chips?.let { box ->
-            chipKey = key
-            box.removeAllViews()
-            brain.recentPowers.forEach { v ->
-                val pct = (v * 100).toInt()
-                val good = pct >= 95
-                box.addView(label("$pct", 11f, if (good) C_MINT else C_AMBER, true).apply {
-                    background = round(if (good) Color.rgb(18, 49, 47) else Color.rgb(58, 42, 18), 6f)
-                    setPadding(dpi(5), dpi(2), dpi(5), dpi(2))
-                    layoutParams = LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dpi(3) }
-                })
-            }
-        }
+        powerText?.text = if (brain.lastPower >= 0) " ${(brain.lastPower * 100).toInt()}% " else " - "
+        recentText?.text = brain.recentPowers.joinToString(" ") { "${(it * 100).toInt()}" }
         catchText?.text = "${brain.catches}"
         gaugeText?.text = gv?.let { "${(it * 100).toInt()}%" } ?: "-"
         retryText?.text = "${brain.retries}"
@@ -318,29 +301,32 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = "터치 ${TouchService.inst?.lastResult ?: "꺼짐"} · 자체 리셋 ${resets}번\n" + (if (brain.st == Brain.St.FIGHT) "가운데 오차 ${(brain.centerErr * 100).toInt()}% · " else "") + (if (brain.recentPowers.size >= 5) "평균 ${(brain.recentPowers.average() * 100).toInt()}% (최고 ${(brain.bestAvg * 100).toInt()}%) · " else "") + "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
+        diagText?.text = "touch ${TouchService.inst?.lastResult ?: "off"} · reset ${resets}\n" +
+            (if (brain.st == Brain.St.FIGHT) "center ${(brain.centerErr * 100).toInt()}% · " else "") +
+            (if (brain.recentPowers.size >= 5) "avg ${(brain.recentPowers.average() * 100).toInt()} / best ${(brain.bestAvg * 100).toInt()} · " else "") +
+            "T ${if (brain.period > 0) brain.period.toInt().toString() else "-"} · lat ${brain.latencyMs.toInt()} · throw ${if (brain.throwMs >= 0) "%.1fs".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
-            text = if (running) "■  정지" else "▶  시작"
-            background = round(if (running) C_RED else C_MINT, 12f)
-            setTextColor(if (running) Color.rgb(27, 11, 11) else Color.rgb(11, 18, 32))
+            text = if (running) "정지" else "시작"
+            background = if (running) round(C_INK, 2f, C_INK, 2) else round(C_YEL, 2f, C_INK, 2)
+            setTextColor(if (running) Color.WHITE else C_INK)
         }
     }
 
-    private fun statBox(name: String): Pair<LinearLayout, TextView> {
-        val v = label("-", 15f, C_TEXT, true)
+    private fun cell(name: String, first: Boolean): Pair<LinearLayout, TextView> {
+        val v = label("-", 12f, C_INK, mono = true)
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; background = round(C_CARD, 10f)
-            setPadding(dpi(8), dpi(6), dpi(8), dpi(6))
-            addView(label(name, 10f, C_SUB)); addView(v.apply { setPadding(0, dpi(3), 0, 0) })
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dpi(3); rightMargin = dpi(3) }
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpi(8), dpi(7), dpi(6), dpi(7))
+            addView(label("$name ", 12f, C_INK)); addView(v)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         }
         return box to v
     }
 
-    private fun iconBtn(t: String, desc: String, f: () -> Unit) = label(t, 15f, C_SUB, true).apply {
+    private fun sqBtn(t: String, desc: String, f: () -> Unit) = label(t, 14f, C_INK, true).apply {
         gravity = Gravity.CENTER; contentDescription = desc
-        background = round(Color.rgb(23, 35, 58), 8f)
-        layoutParams = LinearLayout.LayoutParams(dpi(30), dpi(30)).apply { leftMargin = dpi(4) }
+        background = round(Color.WHITE, 2f, C_INK, 1)
+        layoutParams = LinearLayout.LayoutParams(dpi(28), dpi(28)).apply { leftMargin = dpi(6) }
         setOnClickListener { f() }
     }
 
@@ -353,51 +339,52 @@ class FishService : Service() {
 
         val p = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = round(C_BG, 20f, C_LINE)
-            setPadding(dpi(14), dpi(12), dpi(14), dpi(14))
+            background = round(C_BG, 4f, C_INK, 2)
+            setPadding(dpi(2), dpi(2), dpi(2), dpi(2))
         }
-        fun gapV(h: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(1, dpi(h)) }
 
-        // 머리줄: 상태 점·상태·fps / 접기·종료 (여기를 끌어서 이동)
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        dot = View(this).apply { background = round(C_SUB, 4f); layoutParams = LinearLayout.LayoutParams(dpi(8), dpi(8)).apply { rightMargin = dpi(8) } }
-        stateText = label("멈춤", 13f, C_TEXT, true)
-        fpsText = label("", 11f, C_SUB).apply { setPadding(dpi(8), 0, 0, 0) }
-        header.addView(dot); header.addView(stateText); header.addView(fpsText)
+        // 머리줄: 상태 / fps · 접기 · 종료 (여기를 끌어서 이동)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dpi(10), dpi(8), dpi(8), dpi(8))
+        }
+        stateText = label("멈춤", 13f, C_INK, true)
+        fpsText = label("", 11f, C_SUB, mono = true)
+        header.addView(stateText)
         header.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
-        header.addView(iconBtn("–", "접기") { collapse(true) })
-        header.addView(iconBtn("×", "종료") { stopSelf() })
-        p.addView(header)
+        header.addView(fpsText)
+        header.addView(sqBtn("–", "접기") { collapse(true) })
+        header.addView(sqBtn("×", "종료") { stopSelf() })
+        p.addView(header); p.addView(hLine(2))
 
-        warnText = label("", 11f, C_AMBER).apply { setPadding(0, dpi(8), 0, 0); setLineSpacing(0f, 1.3f) }
+        warnText = label("", 11f, C_WARN, true).apply { setPadding(dpi(10), dpi(6), dpi(10), dpi(6)); setLineSpacing(0f, 1.3f) }
         p.addView(warnText)
-        p.addView(gapV(10))
 
-        // 던진 파워 + 최근 5번
-        val pw = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
-        val left = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
-        left.addView(label("던진 파워", 11f, C_SUB))
-        powerText = label("-", 32f, C_MINT, true).apply { setPadding(0, dpi(4), 0, 0) }
-        left.addView(powerText)
-        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.END }
-        right.addView(label("최근 5번", 11f, C_SUB).apply { setPadding(0, 0, 0, dpi(4)) })
-        chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        right.addView(chips)
-        pw.addView(left); pw.addView(right)
-        p.addView(pw)
-        p.addView(gapV(10))
+        // 던진 파워 (노랑 띠) + 최근 5번 숫자
+        val pw = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(10), dpi(10), dpi(10), dpi(8)) }
+        pw.addView(label("던진 파워", 11f, C_SUB))
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(0, dpi(4), 0, 0) }
+        powerText = label(" - ", 30f, C_INK, mono = true).apply { setBackgroundColor(C_YEL) }
+        row.addView(powerText)
+        row.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        recentText = label("", 12f, C_SUB, mono = true)
+        row.addView(recentText)
+        pw.addView(row)
+        p.addView(pw); p.addView(hLine())
 
-        // 잡은 수 / 게이지 / 재시도
-        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(-dpi(3), 0, -dpi(3), 0) }
-        statBox("잡은 수").let { (b, v) -> stats.addView(b); catchText = v }
-        statBox("게이지").let { (b, v) -> stats.addView(b); gaugeText = v }
-        statBox("재시도").let { (b, v) -> stats.addView(b); retryText = v }
-        p.addView(stats)
-        diagText = label("", 10f, C_SUB).apply { setPadding(dpi(2), dpi(6), 0, 0) }
+        // 잡은 수 │ 게이지 │ 재시도 (한 줄 표)
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        cell("잡은 수", true).let { (b, v) -> stats.addView(b); catchText = v }
+        stats.addView(vLine())
+        cell("게이지", false).let { (b, v) -> stats.addView(b); gaugeText = v }
+        stats.addView(vLine())
+        cell("재시도", false).let { (b, v) -> stats.addView(b); retryText = v }
+        p.addView(stats); p.addView(hLine())
+        diagText = label("", 10f, C_SUB, mono = true).apply { setPadding(dpi(10), dpi(6), dpi(10), dpi(6)); setLineSpacing(0f, 1.25f) }
         p.addView(diagText)
-        p.addView(gapV(10))
 
-        startBtn = label("▶  시작", 15f, Color.rgb(11, 18, 32), true).apply {
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(8), 0, dpi(8), dpi(8)) }
+        startBtn = label("시작", 15f, C_INK, true).apply {
             gravity = Gravity.CENTER
             layoutParams = LinearLayout.LayoutParams(-1, dpi(44))
             setOnClickListener {
@@ -406,22 +393,21 @@ class FishService : Service() {
                 selfReset(true)   // 정지·시작할 때 터치 쪽까지 초기화
                 if (!running) brain.reset(0)
                 updateStatus()
+                if (running) collapse(true)   // 시작하면 패널을 작게 접기 (바·게이지를 가리지 않게)
             }
         }
-        p.addView(startBtn)
-        p.addView(gapV(8))
-
-        // 범위 버튼 (게임 화면 테두리 색과 같게)
-        val ranges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        fun rangeBtn(t: String, col: Int, f: () -> Unit) = label(t, 12f, col, true).apply {
-            gravity = Gravity.CENTER; background = round(Color.TRANSPARENT, 10f, col)
+        body.addView(startBtn)
+        val ranges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dpi(6), 0, 0) }
+        fun rangeBtn(t: String, bg: Int, sw: Int, dash: Boolean, f: () -> Unit) = label(t, 12f, C_INK, true).apply {
+            gravity = Gravity.CENTER; background = round(bg, 2f, C_INK, sw, dash)
             layoutParams = LinearLayout.LayoutParams(0, dpi(44), 1f).apply { leftMargin = dpi(3); rightMargin = dpi(3) }
             setOnClickListener { f() }
         }
-        ranges.addView(rangeBtn("바 범위", Color.rgb(250, 204, 21)) { pickRegion(false) })
-        ranges.addView(rangeBtn("게이지", Color.rgb(34, 211, 238)) { pickRegion(true) })
-        ranges.addView(rangeBtn("누를 곳", Color.rgb(160, 174, 196)) { pickPoint() })
-        p.addView(ranges.apply { setPadding(-dpi(3), 0, -dpi(3), 0) })
+        ranges.addView(rangeBtn("바 범위", C_YEL, 2, false) { pickRegion(false) })
+        ranges.addView(rangeBtn("게이지", Color.WHITE, 2, true) { pickRegion(true) })
+        ranges.addView(rangeBtn("누를 곳", Color.WHITE, 1, false) { pickPoint() })
+        body.addView(ranges.apply { setPadding(-dpi(3), dpi(6), -dpi(3), 0) })
+        p.addView(body)
 
         // 머리줄을 끌어서 이동
         var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
@@ -437,29 +423,23 @@ class FishService : Service() {
         updateStatus()
     }
 
-    /** 접었을 때: 민트 테두리 동그라미 버튼 (탭하면 펼침, 끌면 이동) */
+    /** 접었을 때: 작은 각진 검정 네모에 노랑으로 던진 파워 (탭하면 펼침, 끌면 이동) */
     @SuppressLint("ClickableViewAccessibility")
     private fun showBubble() {
-        val size = dpi(52)
-        val lp = WindowManager.LayoutParams(size, size, ovType(),
+        val lp = WindowManager.LayoutParams(dpi(64), dpi(36), ovType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
         ).apply { gravity = Gravity.TOP or Gravity.START; x = dpi(16); y = dpi(16) }
         val v = object : View(this) {
-            val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
-            val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_MINT; style = Paint.Style.STROKE; strokeWidth = dp(2f) }
-            val fish = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_MINT; style = Paint.Style.STROKE; strokeWidth = dp(2f); strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
-            val stateDot = Paint(Paint.ANTI_ALIAS_FLAG)
+            val bg = Paint().apply { color = C_INK }
+            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_YEL; textSize = dp(15f); typeface = MONO; textAlign = Paint.Align.CENTER }
+            val dot = Paint(Paint.ANTI_ALIAS_FLAG)
             override fun onDraw(c: Canvas) {
-                val w = width.toFloat(); val r = w / 2
-                c.drawCircle(r, r, r - dp(1f), bg); c.drawCircle(r, r, r - dp(2f), ring)
-                val path = android.graphics.Path().apply {
-                    moveTo(w * 0.22f, w * 0.5f); quadTo(w * 0.45f, w * 0.28f, w * 0.66f, w * 0.5f)
-                    quadTo(w * 0.45f, w * 0.72f, w * 0.22f, w * 0.5f)
-                    moveTo(w * 0.66f, w * 0.5f); lineTo(w * 0.8f, w * 0.38f); lineTo(w * 0.8f, w * 0.62f); close()
-                }
-                c.drawPath(path, fish)
-                stateDot.color = stateInfo().second
-                c.drawCircle(w * 0.78f, w * 0.22f, dp(5f), stateDot)
+                c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
+                val s = if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "--"
+                c.drawText(s, width / 2f, height / 2f - (txt.descent() + txt.ascent()) / 2, txt)
+                // 오른쪽 위 작은 점: 켜져 있으면 노랑, 멈춰 있으면 회색
+                dot.color = if (running) C_YEL else Color.GRAY
+                c.drawRect(width - dp(7f), dp(3f), width - dp(3f), dp(7f), dot)
             }
         }
         v.contentDescription = "패널 펼치기"
@@ -491,7 +471,7 @@ class FishService : Service() {
         boxes.forEach { wm.removeView(it) }; boxes.clear()
         for ((area, isGauge) in listOf(roi to false, groi to true)) {
             if (area.isEmpty) continue
-            val col = if (isGauge) Color.rgb(34, 211, 238) else Color.rgb(250, 204, 21)
+            val col = if (isGauge) Color.WHITE else Color.rgb(250, 204, 21)
             val m = dpi(4); val top = dpi(22); val bottom = dpi(10)
             val lp = WindowManager.LayoutParams(maxOf(area.width() + m * 2, dpi(150)), area.height() + m * 2 + top + bottom, ovType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
@@ -499,11 +479,11 @@ class FishService : Service() {
                 PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = area.left - m; y = area.top - m - top }
             if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             val v = object : View(this) {
-                val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 3f }
-                val txtBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
-                val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; textSize = dp(11f); isFakeBoldText = true }
-                val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_MINT; strokeWidth = dp(3f); strokeCap = Paint.Cap.ROUND }
-                val fishP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                val pt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = 3f; if (isGauge) pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(6f), dp(4f)), 0f) }
+                val txtBg = Paint().apply { color = Color.WHITE }
+                val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_INK; textSize = dp(11f); isFakeBoldText = true }
+                val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_YEL; strokeWidth = dp(3f); strokeCap = Paint.Cap.ROUND }
+                val fishP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_INK }
                 override fun onDraw(c: Canvas) {
                     val bw = (area.width() + m * 2).toFloat()
                     val y0 = top.toFloat(); val y1 = (top + area.height() + m * 2).toFloat()
@@ -511,7 +491,7 @@ class FishService : Service() {
                     val msg = if (isGauge) "게이지 " + (gv?.let { "${(it * 100).toInt()}%" } ?: "못 찾음")
                     else last?.let { "물고기 · 작은 바 인식됨" } ?: "바 없음"
                     val tw = txt.measureText(msg)
-                    c.drawRoundRect(0f, 0f, tw + dp(12f), top - dp(3f), dp(6f), dp(6f), txtBg)
+                    c.drawRect(0f, 0f, tw + dp(12f), top - dp(3f), txtBg)
                     c.drawText(msg, dp(6f), top - dp(8f), txt)
                     // 바 아래: 인식한 작은 바(민트 줄)와 물고기 선(흰 점)
                     val b = last
@@ -544,16 +524,16 @@ class FishService : Service() {
         boxes.forEach { it.visibility = View.GONE }
         var x0 = 0f; var y0 = 0f; var x1 = 0f; var y1 = 0f
         val v = object : View(this) {
-            val col = if (gauge) Color.rgb(34, 211, 238) else Color.rgb(250, 204, 21)
+            val col = if (gauge) Color.WHITE else Color.rgb(250, 204, 21)
             val fillP = Paint().apply { color = Color.argb(70, 0, 0, 0) }
             val boxP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = dp(2.5f); pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(8f), dp(5f)), 0f) }
-            val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
-            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_TEXT; textSize = dp(15f); isFakeBoldText = true }
+            val pill = Paint().apply { color = Color.WHITE }
+            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_INK; textSize = dp(15f); isFakeBoldText = true }
             val msg = if (gauge) "파워 게이지 통만 드래그로 감싸세요 (숫자 빼고)" else "바 전체를 드래그로 넉넉히 감싸세요"
             override fun onDraw(c: Canvas) {
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillP)
                 val tw = txt.measureText(msg)
-                c.drawRoundRect(dp(16f), dp(16f), dp(16f) + tw + dp(28f), dp(56f), dp(14f), dp(14f), pill)
+                c.drawRect(dp(16f), dp(16f), dp(16f) + tw + dp(28f), dp(56f), pill)
                 c.drawText(msg, dp(30f), dp(41f), txt)
                 c.drawRect(minOf(x0, x1), minOf(y0, y1), maxOf(x0, x1), maxOf(y0, y1), boxP)
             }
@@ -583,13 +563,13 @@ class FishService : Service() {
         if (running) return
         panel?.visibility = View.GONE
         val v = object : View(this) {
-            val pill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_BG }
-            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_TEXT; textSize = dp(15f); isFakeBoldText = true }
+            val pill = Paint().apply { color = Color.WHITE }
+            val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_INK; textSize = dp(15f); isFakeBoldText = true }
             val msg = "누를 곳을 탭하세요 (버튼 없는 빈 곳)"
             override fun onDraw(c: Canvas) {
                 c.drawColor(Color.argb(70, 0, 0, 0))
                 val tw = txt.measureText(msg)
-                c.drawRoundRect(dp(16f), dp(16f), dp(16f) + tw + dp(28f), dp(56f), dp(14f), dp(14f), pill)
+                c.drawRect(dp(16f), dp(16f), dp(16f) + tw + dp(28f), dp(56f), pill)
                 c.drawText(msg, dp(30f), dp(41f), txt)
             }
         }
