@@ -409,12 +409,14 @@ class Brain {
         val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
 
         // 물고기(점)가 작은 바(민트 줄) 밖에 0.1초 넘게 있으면:
-        //  오른쪽 밖 → 한 번 누르고 계속 꾹 누르고 있기, 왼쪽 밖 → 계속 떼고 있기. 점이 민트 줄 가운데에 오면 평소 조종으로.
+        //  오른쪽 밖 → 한 번 누르고 계속 꾹 누르고 있기, 왼쪽 밖 → 계속 떼고 있기. 가운데까지 절반쯤 오면 평소 조종으로.
         val outside = b.fishX > b.pillR || b.fishX < b.pillL
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
         if (rescue == 0 && outside && now - outsideSince >= 100) rescue = if (b.fishX > b.pillR) 1 else -1
         if (rescue != 0) {
-            val reached = if (rescue > 0) b.fishX <= b.pillC else b.fishX >= b.pillC
+            // 가운데까지의 절반쯤 오면(작은 바 끝과 가운데 사이) 미리 끝내고 평소 조종이 멈추게 함 (지나치지 않게)
+            val q = b.pillW / 4.0
+            val reached = if (rescue > 0) b.fishX <= b.pillC + q else b.fishX >= b.pillC - q
             if (reached) rescue = 0
             else {
                 val push = rescue > 0
