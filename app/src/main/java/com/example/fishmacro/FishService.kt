@@ -200,8 +200,15 @@ class FishService : Service() {
             val barChecked = idle || brain.needBar() || frameNo % 3 == 0L
             if (!roi.isEmpty && barChecked) {   // 바: 기다릴 때·낚을 때는 매번, 그 외엔 3번에 1번
                 last = crop(img, toCap(roi), false)?.let { (r, a) ->
-                    Detector.detect(a, r.width(), r.height())?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
+                    val d = Detector.detect(a, r.width(), r.height())
+                    // 찾은 큰 바의 화면 위치 (노란 테두리용)
+                    val bd = Detector.lastBand
+                    barRect = if (d != null && bd != null) Rect(((r.left + bd.left) / SCALE).toInt(), ((r.top + bd.top) / SCALE).toInt(),
+                        ((r.left + bd.right) / SCALE).toInt(), ((r.top + bd.bot) / SCALE).toInt()) else null
+                    d?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
+                if (last == null) barRect = null
+                updateOutline()
             } else last = null
             if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L))) {   // 입질 대기 중에도 가끔 게이지 확인
                 gv = crop(img, toCap(groi), true)?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
@@ -225,6 +232,42 @@ class FishService : Service() {
      * 터치가 막혀서 탭해도 게이지가 안 뜰 때 자동으로, 그리고 정지/시작 때 실행.
      */
     @Volatile private var resets = 0
+
+    // ---------- 바 인식 테두리: 찾은 큰 바 바로 바깥에 얇은 노란 테두리 ----------
+    @Volatile private var barRect: Rect? = null
+    private var outline: View? = null
+    private var shownRect: Rect? = null
+    private fun showOutlineOn() = prefs.getBoolean("barOutline", true)
+
+    /** 바 위치가 바뀌었을 때만 화면 갱신 (매 프레임 옮기면 느려짐) */
+    private fun updateOutline() {
+        val r = if (showOutlineOn()) barRect else null
+        val old = shownRect
+        val same = (r == null && old == null) || (r != null && old != null &&
+            Math.abs(r.left - old.left) < 3 && Math.abs(r.top - old.top) < 3 && Math.abs(r.right - old.right) < 3 && Math.abs(r.bottom - old.bottom) < 3)
+        if (same) return
+        shownRect = r?.let { Rect(it) }
+        ui.post {
+            val rr = shownRect
+            if (rr == null) { outline?.visibility = View.GONE; return@post }
+            // 바의 검은 테두리에서 4dp 바깥, 2dp 두께 (테두리를 덮지 않아서 인식에 영향 없음)
+            val gap = dpi(4); val th = dpi(2)
+            val w = rr.width() + (gap + th) * 2; val h = rr.height() + (gap + th) * 2
+            val lp = WindowManager.LayoutParams(w, h, ovType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = rr.left - gap - th; y = rr.top - gap - th }
+            if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            val v = outline
+            if (v == null) {
+                val nv = object : View(this) {
+                    val pt = Paint().apply { color = Color.rgb(255, 212, 0); style = Paint.Style.STROKE; strokeWidth = dp(2f) }
+                    override fun onDraw(c: Canvas) { val o = dp(1f); c.drawRect(o, o, width - o, height - o, pt) }
+                }
+                wm.addView(nv, lp); outline = nv
+            } else { v.visibility = View.VISIBLE; wm.updateViewLayout(v, lp) }
+        }
+    }
     private fun selfReset(fromButton: Boolean) {
         TouchService.inst?.resetAll()
         if (!fromButton) resets++
@@ -586,7 +629,7 @@ class FishService : Service() {
     override fun onDestroy() {
         running = false
         if (brain.holding) TouchService.inst?.release()
-        panel?.let { wm.removeView(it) }; bubble?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
+        panel?.let { wm.removeView(it) }; bubble?.let { wm.removeView(it) }; outline?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
         vd?.release(); reader?.close(); proj?.stop(); proj = null
         bg.looper.quitSafely()
         super.onDestroy()
