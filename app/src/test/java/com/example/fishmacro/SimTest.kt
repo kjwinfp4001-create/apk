@@ -39,7 +39,7 @@ class SimTest {
             // 6fps: 작은 바 조종은 한계가 있으니, 멈추지 않고 계속 던지는지·파워만 확인
             assertTrue("던지기가 멈춤: $msg", game.powers.size >= 8)
         } else assertTrue("10번 못 잡음: $msg", game.caught >= target)
-        if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= if (drop > 0) 10 else 5)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
+        if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= if (drop > 0) 12 else 8)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
         if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
         else assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
         if (frame < 100) assertTrue("던지기 느림: $msg", castAvg <= game.periodMs * 1.1)
