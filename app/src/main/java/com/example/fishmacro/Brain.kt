@@ -33,6 +33,7 @@ class Brain {
     var catches = 0; private set
     var retries = 0; private set
     var gaugeProblem = false; private set   // 게이지를 계속 못 찾아 멈춤
+    @Volatile var wantReset = false          // 터치가 막힌 것 같음 → 앱이 자체 리셋해 주길 원함
     private var gaugeMiss = 0
 
     // ---- 던지기 학습값 (저장됨) ----
@@ -143,7 +144,7 @@ class Brain {
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) startCast(now, t)
             // 게이지를 못 찾아 멈춤: 게이지가 보이면 다시 시작, 안 보여도 5초마다 한 번씩 다시 시도 (영원히 멈추지 않게)
-            St.PAUSE -> if (g != null || now - stAt > 5000) { gaugeMiss = 2; go(St.COOL, now); stAt = now + 300 }
+            St.PAUSE -> if (g != null || now - stAt > 5000) { gaugeMiss = 2; wantReset = g == null; go(St.COOL, now); stAt = now + 1000 }
             St.CHARGE -> charge(now, g, t)
             St.THROW -> afterThrow(now, g, t)
             St.WAIT -> {
@@ -181,7 +182,7 @@ class Brain {
             if (gaugeSeenAt == 0L && now - tapAt > 1500) {
                 // 1.5초 동안 게이지가 안 나옴 → 탭이 안 들어갔거나 게이지 범위가 틀림 (캐스팅마다 한 번만 셈)
                 if (!missCounted) { missCounted = true; gaugeMiss++ }
-                if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now); return }
+                if (gaugeMiss >= 3) { gaugeProblem = true; wantReset = true; go(St.PAUSE, now); return }
                 retries++; go(St.COOL, now); stAt = now + 300
             }
             return

@@ -211,10 +211,28 @@ class FishService : Service() {
             if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }
             if (now - uiAt >= 500) { uiAt = now; ui.post { updateStatus(); bubble?.invalidate(); boxes.forEach { it.invalidate() } } }
             if ((brain.changed || brain.catches != savedCatches) && now - savedAt > 2000) { brain.changed = false; savedCatches = brain.catches; savedAt = now; save() }
-            if (running && TouchService.inst != null) brain.step(ts, last, gv, touch, barChecked)
+            if (running && TouchService.inst != null) {
+                brain.step(ts, last, gv, touch, barChecked)
+                if (brain.wantReset) { brain.wantReset = false; selfReset(false) }
+            }
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
+    }
+
+    /**
+     * 자체 리셋 (앱을 끄지 않고): 터치 쪽 초기화, 판단 로직 처음으로(학습값·범위는 유지), 캡처 받는 부분 새로 연결.
+     * 터치가 막혀서 탭해도 게이지가 안 뜰 때 자동으로, 그리고 정지/시작 때 실행.
+     */
+    @Volatile private var resets = 0
+    private fun selfReset(fromButton: Boolean) {
+        TouchService.inst?.resetAll()
+        if (!fromButton) resets++
+        val keepRunning = running
+        brain.reset(nowMs())
+        last = null; gv = null
+        bg.post { try { setupCapture() } catch (e: Exception) {} }
+        if (keepRunning) running = true
     }
 
     // ---------- 오버레이 UI ----------
@@ -300,7 +318,7 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = (if (brain.st == Brain.St.FIGHT) "가운데 오차 ${(brain.centerErr * 100).toInt()}% · " else "") + (if (brain.recentPowers.size >= 5) "평균 ${(brain.recentPowers.average() * 100).toInt()}% (최고 ${(brain.bestAvg * 100).toInt()}%) · " else "") + "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
+        diagText?.text = "터치 ${TouchService.inst?.lastResult ?: "꺼짐"} · 자체 리셋 ${resets}번\n" + (if (brain.st == Brain.St.FIGHT) "가운데 오차 ${(brain.centerErr * 100).toInt()}% · " else "") + (if (brain.recentPowers.size >= 5) "평균 ${(brain.recentPowers.average() * 100).toInt()}% (최고 ${(brain.bestAvg * 100).toInt()}%) · " else "") + "주기 ${if (brain.period > 0) "${brain.period.toInt()}ms" else "학습 중"} · 지연 ${brain.latencyMs.toInt()}ms · 누름 ${if (brain.lastHoldMs >= 0) "${brain.lastHoldMs}ms" else "-"} · 던지기 ${if (brain.throwMs >= 0) "%.1f초".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
             text = if (running) "■  정지" else "▶  시작"
             background = round(if (running) C_RED else C_MINT, 12f)
@@ -385,8 +403,8 @@ class FishService : Service() {
             setOnClickListener {
                 if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
                 running = !running
-                if (running) brain.reset(nowMs())
-                else { if (brain.holding) TouchService.inst?.release(); brain.reset(0) }
+                selfReset(true)   // 정지·시작할 때 터치 쪽까지 초기화
+                if (!running) brain.reset(0)
                 updateStatus()
             }
         }
