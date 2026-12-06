@@ -17,23 +17,21 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
-/** 앱 첫 화면 (디자인 A · 다크 글래스) */
+/** 앱 첫 화면 (흰색 · 검정 · 노랑, 줄로 구분하는 메모 느낌) */
 class MainActivity : Activity() {
     private val REQ_CAP = 7
-    private val BG = Color.rgb(11, 18, 32)
-    private val CARD = Color.rgb(17, 26, 44)
-    private val LINE = Color.rgb(30, 42, 64)
-    private val TEXT = Color.rgb(230, 237, 247)
-    private val SUB = Color.rgb(139, 155, 180)
-    private val MINT = Color.rgb(94, 234, 212)
+    private val BG = Color.WHITE
+    private val INK = Color.rgb(17, 17, 17)
+    private val SUB = Color.rgb(85, 85, 85)
+    private val YEL = Color.rgb(255, 212, 0)
+    private val MONO = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun round(c: Int, r: Int, stroke: Int = 0) = GradientDrawable().apply {
-        setColor(c); cornerRadius = dp(r).toFloat(); if (stroke != 0) setStroke(dp(1), stroke)
+    private fun label(t: String, size: Float, color: Int, bold: Boolean = false, mono: Boolean = false) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color)
+        if (mono) typeface = MONO else if (bold) typeface = Typeface.DEFAULT_BOLD
     }
-    private fun label(t: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
-        text = t; textSize = size; setTextColor(color); if (bold) typeface = Typeface.DEFAULT_BOLD
-    }
+    private fun line(th: Int = 1) = View(this).apply { setBackgroundColor(INK); layoutParams = LinearLayout.LayoutParams(-1, dp(th)) }
 
     private lateinit var steps: LinearLayout
     private lateinit var stats: LinearLayout
@@ -41,43 +39,38 @@ class MainActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         window.statusBarColor = BG; window.navigationBarColor = BG
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), 1)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setBackgroundColor(BG)
             setPadding(dp(24), dp(40), dp(24), dp(28))
         }
-        // 머리: 아이콘 + 제목
-        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        head.addView(label("≋", 24f, MINT, true).apply {
-            gravity = Gravity.CENTER; background = round(Color.rgb(18, 49, 47), 14)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(12) }
-        })
-        head.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(label("낚시 매크로", 22f, TEXT, true))
-            addView(label("King Legacy 자동 낚시", 13f, SUB))
-        })
-        root.addView(head)
-        root.addView(label("아래 3단계를 한 번만 하면 돼요. 끝나면 게임으로 넘어가서 패널에서 범위를 지정하세요.", 14f, Color.rgb(169, 182, 202)).apply {
-            setPadding(0, dp(18), 0, dp(14)); setLineSpacing(0f, 1.4f)
-        })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM; setPadding(0, 0, 0, dp(10)) }
+        head.addView(label("낚시 매크로", 24f, INK, true))
+        head.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(0, 1, 1f) })
+        head.addView(label("KING LEGACY", 12f, SUB, mono = true))
+        root.addView(head); root.addView(line(2))
+
+        root.addView(label("준비 3단계", 12f, SUB, true).apply { setPadding(0, dp(22), 0, dp(6)) })
         steps = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(steps)
+        root.addView(label("범위는 게임 화면 패널에서 지정", 12f, SUB).apply { setPadding(0, dp(14), 0, 0) })
+
         root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) })
-        stats = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; background = round(CARD, 18)
-            setPadding(dp(8), dp(14), dp(8), dp(14))
-        }
+        root.addView(label("지난 기록", 12f, SUB, true).apply { setPadding(0, dp(16), 0, dp(6)) })
+        root.addView(line())
+        stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         root.addView(stats)
-        root.addView(label("▶  화면 캡처 시작", 18f, BG, true).apply {
-            gravity = Gravity.CENTER; background = round(MINT, 18)
-            layoutParams = LinearLayout.LayoutParams(-1, dp(60)).apply { topMargin = dp(12) }
+        root.addView(line())
+        root.addView(label("화면 캡처 시작", 17f, INK, true).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply { setColor(YEL); cornerRadius = dp(4).toFloat(); setStroke(dp(2), INK) }
+            layoutParams = LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(16) }
             setOnClickListener { startCapture() }
         })
-        setContentView(ScrollView(this).apply {
-            isFillViewport = true; setBackgroundColor(BG); addView(root)
-        })
+        setContentView(ScrollView(this).apply { isFillViewport = true; setBackgroundColor(BG); addView(root) })
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -86,47 +79,49 @@ class MainActivity : Activity() {
         val overlay = Settings.canDrawOverlays(this)
         val a11y = TouchService.inst != null
         steps.removeAllViews()
-        steps.addView(stepCard(1, "다른 앱 위에 표시", if (overlay) "허용됨" else "눌러서 허용하기", overlay) {
+        steps.addView(step(1, "다른 앱 위에 표시", null, overlay) {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
-        steps.addView(stepCard(2, "접근성 서비스", if (a11y) "켜짐 · 자동 터치에 사용" else "눌러서 켜기 (제한된 설정 허용 필요)", a11y) {
+        steps.addView(step(2, "접근성 서비스", if (a11y) null else "제한된 설정 허용 필요", a11y) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
-        steps.addView(stepCard(3, "화면 캡처", "\"전체 화면\"을 골라 주세요", false, current = overlay && a11y) { startCapture() })
+        steps.addView(step(3, "화면 캡처", "\"전체 화면\" 선택", false) { startCapture() })
 
         val p = getSharedPreferences("cfg", MODE_PRIVATE)
         stats.removeAllViews()
-        fun stat(v: String, n: String, c: Int) = stats.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            addView(label(v, 20f, c, true).apply { gravity = Gravity.CENTER })
-            addView(label(n, 11f, SUB).apply { gravity = Gravity.CENTER })
-        })
+        fun stat(name: String, v: String, mark: Boolean, first: Boolean) {
+            if (!first) stats.addView(View(this).apply { setBackgroundColor(INK); layoutParams = LinearLayout.LayoutParams(dp(1), -1) })
+            stats.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(if (first) 0 else dp(12), dp(10), 0, dp(10))
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(label(name, 11f, SUB))
+                addView(label(if (mark) " $v " else v, 20f, INK, mono = true).apply { if (mark) setBackgroundColor(YEL) })
+            })
+        }
         val avg = p.getFloat("avgPow5", -1f)
-        stat(if (avg >= 0) "${(avg * 100).toInt()}%" else "-", "최근 평균 파워", MINT)
-        stat("${p.getInt("catches", 0)}", "잡은 수", TEXT)
-        stat(if (p.getFloat("gper5", -1f) > 0) "${p.getFloat("lat5", 80f).toInt()}ms" else "-", "학습된 지연", TEXT)
+        stat("평균 파워", if (avg >= 0) "${(avg * 100).toInt()}%" else "-", avg >= 0, true)
+        stat("잡은 수", "${p.getInt("catches", 0)}", false, false)
+        stat("지연", if (p.getFloat("gper5", -1f) > 0) "${p.getFloat("lat5", 80f).toInt()}ms" else "-", false, false)
     }
 
-    private fun stepCard(n: Int, title: String, sub: String, done: Boolean, current: Boolean = false, f: () -> Unit) =
-        LinearLayout(this).apply {
+    private fun step(n: Int, title: String, sub: String?, done: Boolean, f: () -> Unit) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(LinearLayout(this@MainActivity).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            background = round(CARD, 18, if (current) MINT else LINE)
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
-            addView(label(if (done) "✓" else "$n", 16f, if (done) BG else MINT, true).apply {
-                gravity = Gravity.CENTER
-                background = if (done) GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(MINT) }
-                else GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.TRANSPARENT); setStroke(dp(2), MINT) }
-                layoutParams = LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(14) }
-            })
+            setPadding(0, dp(14), 0, dp(14))
+            addView(label("$n.", 14f, INK, mono = true).apply { layoutParams = LinearLayout.LayoutParams(dp(26), -2) })
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(label(title, 15f, TEXT, true))
-                addView(label(sub, 12f, SUB).apply { setPadding(0, dp(2), 0, 0) })
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(label(title, 15f, INK, true))
+                if (sub != null) addView(label(sub, 12f, SUB))
             })
-            setOnClickListener { f() }
-        }
+            addView(label(if (done) "완료" else "남음", 12f, if (done) SUB else INK, !done))
+        })
+        addView(line())
+        setOnClickListener { f() }
+    }
 
     private fun startCapture() {
         if (!Settings.canDrawOverlays(this)) { toast("1단계: 다른 앱 위에 표시를 먼저 허용하세요"); return }
