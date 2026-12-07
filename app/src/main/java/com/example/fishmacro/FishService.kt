@@ -271,7 +271,7 @@ class FishService : Service() {
         Brain.St.WAIT -> "입질 기다리는 중"
         Brain.St.FIGHT -> "낚는 중"
         Brain.St.COOL -> "잡음"
-        Brain.St.PAUSE -> "게이지 확인 필요"
+        Brain.St.PAUSE -> "던지기 힘 확인 필요"
     }
 
     private fun updateStatus() {
@@ -283,11 +283,11 @@ class FishService : Service() {
         gaugeText?.text = gv?.let { "${(it * 100).toInt()}%" } ?: "-"
         retryText?.text = "${brain.retries}"
         val warn = buildList {
-            if (roi.isEmpty) add("바 범위를 지정하세요")
-            if (groi.isEmpty) add("게이지 범위를 지정하세요")
+            if (roi.isEmpty) add("물고기 칸 범위를 지정하세요")
+            if (groi.isEmpty) add("던지기 힘 범위를 지정하세요")
             if (pressX < 0) add("누를 곳을 지정하세요")
             if (TouchService.inst == null) add("접근성 서비스가 꺼져 있어요")
-            if (brain.gaugeProblem) add("게이지를 못 찾아서 멈췄어요. 게이지 범위를 다시 지정하세요")
+            if (brain.gaugeProblem) add("던지기 힘을 못 찾아서 멈췄어요. 던지기 힘 범위를 다시 지정하세요")
         }
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
@@ -366,7 +366,7 @@ class FishService : Service() {
         val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         cell("잡은 수", true).let { (b, v) -> stats.addView(b); catchText = v }
         stats.addView(vLine())
-        cell("게이지", false).let { (b, v) -> stats.addView(b); gaugeText = v }
+        cell("던지기 힘", false).let { (b, v) -> stats.addView(b); gaugeText = v }
         stats.addView(vLine())
         cell("재시도", false).let { (b, v) -> stats.addView(b); retryText = v }
         p.addView(stats); p.addView(hLine())
@@ -404,8 +404,8 @@ class FishService : Service() {
             layoutParams = LinearLayout.LayoutParams(0, dpi(44), 1f).apply { leftMargin = dpi(3); rightMargin = dpi(3) }
             setOnClickListener { f() }
         }
-        ranges.addView(rangeBtn("바 범위", C_YEL, 2, false) { pickRegion(false) })
-        ranges.addView(rangeBtn("게이지", Color.WHITE, 2, true) { pickRegion(true) })
+        ranges.addView(rangeBtn("물고기 칸", C_YEL, 2, false) { pickRegion(false) })
+        ranges.addView(rangeBtn("던지기 힘", Color.WHITE, 2, true) { pickRegion(true) })
         ranges.addView(rangeBtn("누를 곳", Color.WHITE, 1, false) { pickPoint() })
         body.addView(ranges.apply { setPadding(-dpi(3), dpi(6), -dpi(3), 0) })
         p.addView(body)
@@ -489,8 +489,8 @@ class FishService : Service() {
                     val bw = (area.width() + m * 2).toFloat()
                     val y0 = top.toFloat(); val y1 = (top + area.height() + m * 2).toFloat()
                     c.drawRect(1.5f, y0 + 1.5f, bw - 1.5f, y1 - 1.5f, pt)
-                    val msg = if (isGauge) "게이지 " + (gv?.let { "${(it * 100).toInt()}%" } ?: "못 찾음")
-                    else last?.let { "물고기 · 작은 바 인식됨" } ?: "바 없음"
+                    val msg = if (isGauge) "던지기 힘 " + (gv?.let { "${(it * 100).toInt()}%" } ?: "못 찾음")
+                    else last?.let { "물고기 칸 인식됨" } ?: "물고기 칸 없음"
                     val tw = txt.measureText(msg)
                     c.drawRect(0f, 0f, tw + dp(12f), top - dp(3f), txtBg)
                     c.drawText(msg, dp(6f), top - dp(8f), txt)
@@ -530,7 +530,7 @@ class FishService : Service() {
             val boxP = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = col; style = Paint.Style.STROKE; strokeWidth = dp(2.5f); pathEffect = android.graphics.DashPathEffect(floatArrayOf(dp(8f), dp(5f)), 0f) }
             val pill = Paint().apply { color = Color.WHITE }
             val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_INK; textSize = dp(15f); isFakeBoldText = true }
-            val msg = if (gauge) "파워 게이지 통만 드래그로 감싸세요 (숫자 빼고)" else "바 전체를 드래그로 넉넉히 감싸세요"
+            val msg = if (gauge) "던지기 힘 막대만 드래그로 감싸세요 (숫자 빼고)" else "물고기 칸 전체를 드래그로 넉넉히 감싸세요"
             override fun onDraw(c: Canvas) {
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fillP)
                 val tw = txt.measureText(msg)
