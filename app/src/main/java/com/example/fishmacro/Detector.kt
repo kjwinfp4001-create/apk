@@ -15,13 +15,13 @@ object Detector {
     @Volatile var wt = 215
 
     // 픽셀 분류 비트 (한 번만 판정해서 재사용 → 빠름)
-    private const val W = 1        // 흰색
-    private const val C = 2        // 진행도·게이지 색 (빨강~초록)
-    private const val D55 = 4      // 짙은 회색·검정 (큰 바 통)
-    private const val D70 = 8      // 어두움 (물고기 선 테두리)
-    private const val D90 = 16     // 조금 어두움 (게이지 테두리, 절반 해상도에서 흐려져도 잡히게)
+    const val W = 1        // 흰색
+    const val C = 2        // 진행도·게이지 색 (빨강~초록)
+    const val D55 = 4      // 짙은 회색·검정 (큰 바 통)
+    const val D70 = 8      // 어두움 (물고기 선 테두리)
+    const val D90 = 16     // 조금 어두움 (게이지 테두리, 절반 해상도에서 흐려져도 잡히게)
 
-    private fun cls(p: Int): Int {
+    fun cls(p: Int): Int {
         val R = r(p); val G = g(p); val B = b(p)
         val M = maxOf(R, G, B); val N = minOf(R, G, B)
         var c = 0
@@ -45,6 +45,10 @@ object Detector {
     // ---------- 큰 바(통) 찾기: 배경 영향 없애기 ----------
     data class Band(val top: Int, val bot: Int, val left: Int, val right: Int)
     private var band: Band? = null
+    /** 마지막으로 인식에 성공한 큰 바 위치 (자동 맞추기용) */
+    var lastBand: Band? = null; private set
+    /** 큰 바 기억 지우기 (자동 맞추기에서 다른 곳을 볼 때) */
+    fun forgetBand() { band = null; bandW = 0; bandH = 0 }
     private var bandW = 0; private var bandH = 0
 
     private fun barish(c: Int) = c and (W or C or D55) != 0
@@ -166,11 +170,13 @@ object Detector {
     /** 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시) */
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
         val a = classify(px, w * h, false)
-        val bd = findBand(a, w, h) ?: return null
+        val bd = findBand(a, w, h) ?: run { lastBand = null; return null }
         val m = (bd.bot - bd.top) / 2 + 2
         val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
-        if (bd.right - bd.left < 20 || y1 - y0 < 6) return null
-        return core(a, w, bd.left, bd.right, y0, y1)
+        if (bd.right - bd.left < 20 || y1 - y0 < 6) { lastBand = null; return null }
+        val r = core(a, w, bd.left, bd.right, y0, y1)
+        lastBand = if (r != null) bd else null
+        return r
     }
 
     private fun core(a: ByteArray, w: Int, x0: Int, x1: Int, y0: Int, y1: Int): BarState? {

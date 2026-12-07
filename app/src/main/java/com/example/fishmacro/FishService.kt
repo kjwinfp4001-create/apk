@@ -195,6 +195,7 @@ class FishService : Service() {
             val s = screenSize()
             if (s.x != scrW || s.y != scrH) { bg.post { setupCapture() }; return } // 회전 대응 (finally에서 닫힘)
             val ts = nowMs()   // 탭 예약과 같은 시계 사용
+            if (autoMode != 0) autoStep(img, ts)
             val idle = !running
             frameNo++
             val barChecked = idle || brain.needBar() || frameNo % 3 == 0L
@@ -218,6 +219,78 @@ class FishService : Service() {
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
+    }
+
+    // ---------- 범위 자동 맞추기 ----------
+    @Volatile private var autoMode = 0          // 0 없음, 1 물고기 칸, 2 던지기 힘
+    @Volatile private var autoMsg: String? = null
+    private var autoUntil = 0L; private var autoN = 0
+    private var gFinder: AutoFind.GaugeFinder? = null
+
+    private fun startAuto(mode: Int) {
+        if (proj == null) return
+        boxes.forEach { it.visibility = View.GONE }   // 범위 상자가 화면에 찍혀 헷갈리지 않게
+        collapse(true)
+        autoMsg = "찾는중"; bubble?.invalidate()
+        bg.post { gFinder = null; autoN = 0; autoUntil = nowMs() + 15000; autoMode = mode }
+    }
+
+    /** 화면 전체(캡처 해상도)를 새 배열로 읽음. 내 패널(접힌 작은 상자) 자리는 회색으로 가림 */
+    private fun fullFrame(img: android.media.Image): IntArray {
+        val w = img.width; val h = img.height
+        val pl = img.planes[0]; val buf = pl.buffer; val rs = pl.rowStride; val ps = pl.pixelStride
+        val out = IntArray(w * h)
+        if (row.size < w * ps) row = ByteArray(w * ps)
+        var k = 0
+        for (y in 0 until h) {
+            buf.position(y * rs); buf.get(row, 0, w * ps)
+            var o = 0
+            for (x in 0 until w) { out[k++] = ((row[o].toInt() and 255) shl 16) or ((row[o + 1].toInt() and 255) shl 8) or (row[o + 2].toInt() and 255); o += ps }
+        }
+        bubble?.let { b ->
+            val loc = IntArray(2); b.getLocationOnScreen(loc)
+            val x0 = maxOf(0, (loc[0] * SCALE).toInt() - 2); val y0 = maxOf(0, (loc[1] * SCALE).toInt() - 2)
+            val x1 = minOf(w - 1, ((loc[0] + b.width) * SCALE).toInt() + 2); val y1 = minOf(h - 1, ((loc[1] + b.height) * SCALE).toInt() + 2)
+            for (y in y0..y1) for (x in x0..x1) out[y * w + x] = 0x808080
+        }
+        return out
+    }
+
+    private fun autoStep(img: android.media.Image, now: Long) {
+        val mode = autoMode
+        if (now > autoUntil) { finishAuto(mode, null); return }
+        autoN++
+        val w = img.width; val h = img.height
+        val found: AutoFind.Box? = if (mode == 1) {
+            if (autoN % 4 != 1) return            // 무거우니 4장에 1번
+            AutoFind.findBar(fullFrame(img), w, h)
+        } else {
+            val gf = gFinder ?: AutoFind.GaugeFinder(w, h).also { gFinder = it }
+            if (gf.w != w || gf.h != h) { gFinder = null; return }
+            gf.feed(fullFrame(img))
+            if (autoN >= 20 && autoN % 10 == 0) gf.result() else null
+        }
+        if (found != null) finishAuto(mode, found)
+    }
+
+    private fun finishAuto(mode: Int, b: AutoFind.Box?) {
+        autoMode = 0; gFinder = null
+        val r = b?.let { Rect((it.left / SCALE).toInt(), (it.top / SCALE).toInt(), ((it.right + 1) / SCALE).toInt(), ((it.bottom + 1) / SCALE).toInt()) }
+        ui.post {
+            val name = if (mode == 1) "물고기 칸" else "던지기 힘"
+            if (r != null) {
+                if (mode == 1) roi = r else { groi = r; brain.forgetGauge() }
+                save(); if (running) bg.post { brain.reset(nowMs()) }
+                autoMsg = "완료"
+                note = "$name 범위를 자동으로 맞췄어요"
+            } else {
+                autoMsg = "못찾음"
+                note = "$name 을 15초 안에 못 찾았어요. ${if (mode == 1) "물고기 칸이 보일 때" else "던지기 힘 막대가 오르내릴 때"} 다시 길게 누르세요"
+            }
+            showBox(); bubble?.invalidate(); updateStatus()
+            ui.postDelayed({ autoMsg = null; bubble?.invalidate(); if (!running) collapse(false) }, 2000)
+            ui.postDelayed({ note = ""; updateStatus() }, 10000)
+        }
     }
 
     /** 정지·시작: 누르고 있던 걸 확실히 떼고 판단 로직만 처음으로 (앱을 막 켠 것처럼, 학습값·범위는 유지) */
@@ -404,10 +477,11 @@ class FishService : Service() {
             layoutParams = LinearLayout.LayoutParams(0, dpi(44), 1f).apply { leftMargin = dpi(3); rightMargin = dpi(3) }
             setOnClickListener { f() }
         }
-        ranges.addView(rangeBtn("물고기 칸", C_YEL, 2, false) { pickRegion(false) })
-        ranges.addView(rangeBtn("던지기 힘", Color.WHITE, 2, true) { pickRegion(true) })
+        ranges.addView(rangeBtn("물고기 칸", C_YEL, 2, false) { pickRegion(false) }.apply { setOnLongClickListener { startAuto(1); true } })
+        ranges.addView(rangeBtn("던지기 힘", Color.WHITE, 2, true) { pickRegion(true) }.apply { setOnLongClickListener { startAuto(2); true } })
         ranges.addView(rangeBtn("누를 곳", Color.WHITE, 1, false) { pickPoint() })
         body.addView(ranges.apply { setPadding(-dpi(3), dpi(6), -dpi(3), 0) })
+        body.addView(label("물고기 칸·던지기 힘: 길게 누르면 자동", 9f, C_SUB).apply { setPadding(0, dpi(3), 0, 0); gravity = Gravity.CENTER })
         p.addView(body)
 
         // 머리줄을 끌어서 이동
@@ -436,7 +510,9 @@ class FishService : Service() {
             val dot = Paint(Paint.ANTI_ALIAS_FLAG)
             override fun onDraw(c: Canvas) {
                 c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bg)
-                val s = if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "--"
+                val am = autoMsg
+                val s = am ?: if (brain.lastPower >= 0) "${(brain.lastPower * 100).toInt()}%" else "--"
+                txt.textSize = dp(if (am != null) 11f else 15f)
                 c.drawText(s, width / 2f, height / 2f - (txt.descent() + txt.ascent()) / 2, txt)
                 // 오른쪽 위 작은 점: 켜져 있으면 노랑, 멈춰 있으면 회색
                 dot.color = if (running) C_YEL else Color.GRAY
