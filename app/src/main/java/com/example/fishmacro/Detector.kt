@@ -170,13 +170,49 @@ object Detector {
     /** 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시) */
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
         val a = classify(px, w * h, false)
-        val bd = findBand(a, w, h) ?: run { lastBand = null; return null }
-        val m = (bd.bot - bd.top) / 2 + 2
-        val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
-        if (bd.right - bd.left < 20 || y1 - y0 < 6) { lastBand = null; return null }
-        val r = core(a, w, bd.left, bd.right, y0, y1)
-        lastBand = if (r != null) bd else null
-        return r
+        val bd = findBand(a, w, h)
+        if (bd != null) {
+            val m = (bd.bot - bd.top) / 2 + 2
+            val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
+            if (bd.right - bd.left >= 20 && y1 - y0 >= 6) {
+                val r = core(a, w, bd.left, bd.right, y0, y1)
+                if (r != null) { lastBand = bd; return r }
+            }
+        }
+        lastBand = null
+        // 밤 등으로 검은 테두리를 못 찾으면: 밝게 보이는 작은 칸(흰색·진행도 색 가로 띠)으로 찾기
+        val pr = findPillRows(a, w, h) ?: return null
+        val ph = pr[1] - pr[0] + 1
+        return core(a, w, 0, w - 1, maxOf(0, pr[0] - ph - 2), minOf(h - 1, pr[1] + ph + 2))
+    }
+
+    /** 작은 칸 띠 찾기: 흰색·진행도 색이 가로로 길게 이어진 줄이 위아래로 몇 줄 이어진 곳 → [위, 아래] */
+    private fun findPillRows(a: ByteArray, w: Int, h: Int): IntArray? {
+        val minLen = maxOf(8, w / 25); val gapMax = maxOf(3, w / 100)
+        val tol = maxOf(4, w / 50)
+        val rl = IntArray(h); val rr = IntArray(h); val ok = BooleanArray(h)
+        for (y in 0 until h) {
+            var bs = -1; var be = -2; var st = -1; var last = -1; var gap = 0; val o = y * w
+            for (x in 0..w) {
+                val on = x < w && a[o + x].toInt() and (W or C) != 0
+                if (on) { if (st < 0) st = x; last = x; gap = 0 }
+                else if (st >= 0) { gap++; if (gap > gapMax || x == w) { if (last - st > be - bs) { bs = st; be = last }; st = -1; gap = 0 } }
+            }
+            rl[y] = bs; rr[y] = be; ok[y] = be - bs >= minLen
+        }
+        var bestT = -1; var bestB = -1; var bestScore = 0
+        var y = 0
+        while (y < h) {
+            if (!ok[y]) { y++; continue }
+            val t = y; var l = rl[y]; var r = rr[y]; var sum = 0
+            while (y < h && ok[y] && kotlin.math.abs(rl[y] - rl[t]) <= tol && kotlin.math.abs(rr[y] - rr[t]) <= tol) {
+                l = minOf(l, rl[y]); r = maxOf(r, rr[y]); sum += rr[y] - rl[y]; y++
+            }
+            val n = y - t
+            if (n >= 3 && n <= h / 2 && sum > bestScore) { bestScore = sum; bestT = t; bestB = y - 1 }
+            if (y == t) y++
+        }
+        return if (bestT < 0) null else intArrayOf(bestT, bestB)
     }
 
     private fun core(a: ByteArray, w: Int, x0: Int, x1: Int, y0: Int, y1: Int): BarState? {

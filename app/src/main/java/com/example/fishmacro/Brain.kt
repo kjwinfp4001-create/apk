@@ -417,15 +417,17 @@ class Brain {
         // 뗀 상태인데 왼쪽으로 안 가고 왼쪽으로 가속도 안 함 (왼쪽 벽 아님) → 뗌이 안 들어감
         val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
 
-        // 물고기(점)가 작은 바(민트 줄) 밖에 0.1초 넘게 있으면:
-        //  오른쪽 밖 → 한 번 누르고 계속 꾹 누르고 있기, 왼쪽 밖 → 계속 떼고 있기. 가운데까지 절반쯤 오면 평소 조종으로.
+        // 물고기(점)가 작은 바 밖으로 나가거나, 안에 있어도 가운데(1/2 지점)에서 폭의 1/4보다 멀어지면 바로:
+        //  오른쪽 → 계속 꾹 누르기, 왼쪽 → 계속 떼기. 1/2 지점에 가까워지면(폭의 1/10) 평소 조종으로.
+        //  지나치지 않게, 화면 지연과 멈추는 거리만큼 미리 끝냄 (rel = 예측한 물고기 - 예측한 가운데 - 멈추는 거리)
         val outside = b.fishX > b.pillR || b.fishX < b.pillL
+        val far = abs(b.fishX - b.pillC) > b.pillW / 4.0
+        val rel = fishP - pillP - stop
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
-        if (rescue == 0 && outside && now - outsideSince >= 100) rescue = if (b.fishX > b.pillR) 1 else -1
+        if (rescue == 0 && (outside || far)) rescue = if (b.fishX > b.pillC) 1 else -1
         if (rescue != 0) {
-            // 가운데까지의 절반쯤 오면(작은 바 끝과 가운데 사이) 미리 끝내고 평소 조종이 멈추게 함 (지나치지 않게)
-            val q = b.pillW / 4.0
-            val reached = if (rescue > 0) b.fishX <= b.pillC + q else b.fishX >= b.pillC - q
+            val q = b.pillW / 10.0
+            val reached = if (rescue > 0) rel <= q else rel >= -q
             if (reached) rescue = 0
             else {
                 val push = rescue > 0
