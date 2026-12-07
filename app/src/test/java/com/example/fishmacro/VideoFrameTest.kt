@@ -99,27 +99,6 @@ class ScreenshotTest {
             assertTrue("작은 바 오른쪽 틀림 x$sc $b", kotlin.math.abs(b.pillR - 212 * sc) <= tol)
         }
     }
-    /** 앱이 그리는 노란 테두리(바 바깥 4px, 2px 두께)가 화면에 찍혀도 인식이 그대로인지 */
-    @Test fun yellowOutlineDoesNotBreak() {
-        for (name in listOf("shot_edge.rgb", "bar_368_268_176_328.rgb", "bar_440_159_233_387.rgb")) {
-            val res = javaClass.classLoader!!.getResource(name) ?: continue
-            val (px0, w, h) = res.openStream().use { loadRgb(it) }
-            val b0 = Detector.detect(px0, w, h)
-            val bd = Detector.lastBand
-            assertNotNull("기준 인식 실패 $name", b0); assertNotNull(bd)
-            val px = px0.copyOf()
-            val yel = (255 shl 16) or (212 shl 8)
-            val l = bd!!.left - 6; val r = bd.right + 6; val t = bd.top - 6; val btm = bd.bot + 6
-            for (th in 0..1) {
-                for (x in l..r) { if (x in 0 until w) { if (t + th in 0 until h) px[(t + th) * w + x] = yel; if (btm - th in 0 until h) px[(btm - th) * w + x] = yel } }
-                for (y in t..btm) { if (y in 0 until h) { if (l + th in 0 until w) px[y * w + l + th] = yel; if (r - th in 0 until w) px[y * w + r - th] = yel } }
-            }
-            val b1 = Detector.detect(px, w, h)
-            println("노란 테두리 $name: 전 $b0 → 후 $b1")
-            assertNotNull("노란 테두리 때문에 인식 실패 $name", b1)
-            assertTrue(kotlin.math.abs(b1!!.fishX - b0!!.fishX) <= 3 && kotlin.math.abs(b1.pillL - b0.pillL) <= 4 && kotlin.math.abs(b1.pillR - b0.pillR) <= 4)
-        }
-    }
     @Test fun noBar() {
         val (px0, w0, h0) = load("shot_nobar.rgb")
         for (sc in listOf(1.0, 0.5)) {

@@ -35,7 +35,6 @@ class MainActivity : Activity() {
 
     private lateinit var steps: LinearLayout
     private lateinit var stats: LinearLayout
-    private lateinit var outlineRow: LinearLayout
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -58,21 +57,6 @@ class MainActivity : Activity() {
         steps = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(steps)
         root.addView(label("범위는 게임 화면 패널에서 지정", 12f, SUB).apply { setPadding(0, dp(14), 0, 0) })
-
-        // 설정: 바 인식 테두리 표시 켜기/끄기
-        root.addView(label("설정", 12f, SUB, true).apply { setPadding(0, dp(22), 0, dp(6)) })
-        root.addView(line())
-        outlineRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(14), 0, dp(14))
-            setOnClickListener {
-                val p = getSharedPreferences("cfg", MODE_PRIVATE)
-                p.edit().putBoolean("barOutline", !p.getBoolean("barOutline", true)).apply()
-                refresh()
-            }
-        }
-        root.addView(outlineRow)
-        root.addView(line())
 
         root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) })
         root.addView(label("지난 기록", 12f, SUB, true).apply { setPadding(0, dp(16), 0, dp(6)) })
@@ -104,17 +88,6 @@ class MainActivity : Activity() {
         steps.addView(step(3, "화면 캡처", "\"전체 화면\" 선택", false) { startCapture() })
 
         val p = getSharedPreferences("cfg", MODE_PRIVATE)
-        val on = p.getBoolean("barOutline", true)
-        outlineRow.removeAllViews()
-        outlineRow.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-            addView(label("바 인식 테두리 표시", 15f, INK, true))
-            addView(label("바를 찾으면 바 바깥에 노란 테두리", 12f, SUB))
-        })
-        outlineRow.addView(label(if (on) " 켜짐 " else " 꺼짐 ", 13f, INK, mono = true).apply {
-            if (on) setBackgroundColor(YEL) else background = GradientDrawable().apply { setColor(BG); setStroke(dp(1), INK) }
-            setPadding(dp(6), dp(4), dp(6), dp(4))
-        })
         stats.removeAllViews()
         fun stat(name: String, v: String, mark: Boolean, first: Boolean) {
             if (!first) stats.addView(View(this).apply { setBackgroundColor(INK); layoutParams = LinearLayout.LayoutParams(dp(1), -1) })

@@ -33,7 +33,6 @@ class Brain {
     var catches = 0; private set
     var retries = 0; private set
     var gaugeProblem = false; private set   // 게이지를 계속 못 찾아 멈춤
-    @Volatile var wantReset = false          // 터치가 막힌 것 같음 → 앱이 자체 리셋해 주길 원함
     private var gaugeMiss = 0
 
     // ---- 던지기 학습값 (저장됨) ----
@@ -98,7 +97,16 @@ class Brain {
     fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW || st == St.PAUSE
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
-    fun reset(now: Long) { st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false }
+    /** 처음 상태로 (정지·시작 때): 학습값·범위는 유지 */
+    fun reset(now: Long) {
+        st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false
+        cmd = false; rescue = 0; outsideSince = 0; hn = 0; barSeen = 0; wrongRun = 0; lastFrameT = 0
+    }
+    /** 학습 초기화: 지연·게이지 주기·좋았던 값 전부 처음으로 */
+    fun forgetAll() {
+        forgetGauge(); latencyMs = 80.0; goodLat = -1.0; goodPeriod = -1.0; goodRise = -1.0
+        recentPowers.clear(); badRun = 0; reverted = false; devRun = 0
+    }
     fun forgetGauge() { peak = -1.0; period = -1.0; rise = -1.0; periodN = 0; bestAvg = -1.0; changed = true }
 
     var log: MutableList<String>? = null   // 테스트용 기록
@@ -144,7 +152,7 @@ class Brain {
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) startCast(now, t)
             // 게이지를 못 찾아 멈춤: 게이지가 보이면 다시 시작, 안 보여도 5초마다 한 번씩 다시 시도 (영원히 멈추지 않게)
-            St.PAUSE -> if (g != null || now - stAt > 5000) { gaugeMiss = 2; wantReset = g == null; go(St.COOL, now); stAt = now + 1000 }
+            St.PAUSE -> if (g != null || now - stAt > 5000) { gaugeMiss = 2; go(St.COOL, now); stAt = now + 300 }
             St.CHARGE -> charge(now, g, t)
             St.THROW -> afterThrow(now, g, t)
             St.WAIT -> {
@@ -182,7 +190,7 @@ class Brain {
             if (gaugeSeenAt == 0L && now - tapAt > 1500) {
                 // 1.5초 동안 게이지가 안 나옴 → 탭이 안 들어갔거나 게이지 범위가 틀림 (캐스팅마다 한 번만 셈)
                 if (!missCounted) { missCounted = true; gaugeMiss++ }
-                if (gaugeMiss >= 3) { gaugeProblem = true; wantReset = true; go(St.PAUSE, now); return }
+                if (gaugeMiss >= 3) { gaugeProblem = true; go(St.PAUSE, now); return }
                 retries++; go(St.COOL, now); stAt = now + 300
             }
             return
@@ -390,7 +398,7 @@ class Brain {
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
         // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
-        errAvg = (errAvg + (b.fishX - b.pillC) * 0.02).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
+        errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤

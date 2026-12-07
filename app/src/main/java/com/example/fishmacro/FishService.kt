@@ -201,14 +201,8 @@ class FishService : Service() {
             if (!roi.isEmpty && barChecked) {   // 바: 기다릴 때·낚을 때는 매번, 그 외엔 3번에 1번
                 last = crop(img, toCap(roi), false)?.let { (r, a) ->
                     val d = Detector.detect(a, r.width(), r.height())
-                    // 찾은 큰 바의 화면 위치 (노란 테두리용)
-                    val bd = Detector.lastBand
-                    barRect = if (d != null && bd != null) Rect(((r.left + bd.left) / SCALE).toInt(), ((r.top + bd.top) / SCALE).toInt(),
-                        ((r.left + bd.right) / SCALE).toInt(), ((r.top + bd.bot) / SCALE).toInt()) else null
                     d?.let { it.copy(fishX = it.fishX + r.left, pillL = it.pillL + r.left, pillR = it.pillR + r.left, cy = it.cy + r.top) }
                 }
-                if (last == null) barRect = null
-                updateOutline()
             } else last = null
             if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L))) {   // 입질 대기 중에도 가끔 게이지 확인
                 gv = crop(img, toCap(groi), true)?.let { (r, a) -> Detector.gauge(a, r.width(), r.height()) }
@@ -220,62 +214,16 @@ class FishService : Service() {
             if ((brain.changed || brain.catches != savedCatches) && now - savedAt > 2000) { brain.changed = false; savedCatches = brain.catches; savedAt = now; save() }
             if (running && TouchService.inst != null) {
                 brain.step(ts, last, gv, touch, barChecked)
-                if (brain.wantReset) { brain.wantReset = false; selfReset(false) }
             }
         } catch (e: Exception) {
             ui.post { warnText?.text = "오류: ${e.message?.take(40)}"; warnText?.visibility = View.VISIBLE }
         } finally { img.close() }
     }
 
-    /**
-     * 자체 리셋 (앱을 끄지 않고): 터치 쪽 초기화, 판단 로직 처음으로(학습값·범위는 유지), 캡처 받는 부분 새로 연결.
-     * 터치가 막혀서 탭해도 게이지가 안 뜰 때 자동으로, 그리고 정지/시작 때 실행.
-     */
-    @Volatile private var resets = 0
-
-    // ---------- 바 인식 테두리: 찾은 큰 바 바로 바깥에 얇은 노란 테두리 ----------
-    @Volatile private var barRect: Rect? = null
-    private var outline: View? = null
-    private var shownRect: Rect? = null
-    private fun showOutlineOn() = prefs.getBoolean("barOutline", true)
-
-    /** 바 위치가 바뀌었을 때만 화면 갱신 (매 프레임 옮기면 느려짐) */
-    private fun updateOutline() {
-        val r = if (showOutlineOn()) barRect else null
-        val old = shownRect
-        val same = (r == null && old == null) || (r != null && old != null &&
-            Math.abs(r.left - old.left) < 3 && Math.abs(r.top - old.top) < 3 && Math.abs(r.right - old.right) < 3 && Math.abs(r.bottom - old.bottom) < 3)
-        if (same) return
-        shownRect = r?.let { Rect(it) }
-        ui.post {
-            val rr = shownRect
-            if (rr == null) { outline?.visibility = View.GONE; return@post }
-            // 바의 검은 테두리에서 4dp 바깥, 2dp 두께 (테두리를 덮지 않아서 인식에 영향 없음)
-            val gap = dpi(4); val th = dpi(2)
-            val w = rr.width() + (gap + th) * 2; val h = rr.height() + (gap + th) * 2
-            val lp = WindowManager.LayoutParams(w, h, ovType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = rr.left - gap - th; y = rr.top - gap - th }
-            if (Build.VERSION.SDK_INT >= 28) lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            val v = outline
-            if (v == null) {
-                val nv = object : View(this) {
-                    val pt = Paint().apply { color = Color.rgb(255, 212, 0); style = Paint.Style.STROKE; strokeWidth = dp(2f) }
-                    override fun onDraw(c: Canvas) { val o = dp(1f); c.drawRect(o, o, width - o, height - o, pt) }
-                }
-                wm.addView(nv, lp); outline = nv
-            } else { v.visibility = View.VISIBLE; wm.updateViewLayout(v, lp) }
-        }
-    }
-    private fun selfReset(fromButton: Boolean) {
-        TouchService.inst?.resetAll()
-        if (!fromButton) resets++
-        val keepRunning = running
-        brain.reset(nowMs())
-        last = null; gv = null
-        bg.post { try { setupCapture() } catch (e: Exception) {} }
-        if (keepRunning) running = true
+    /** 정지·시작: 누르고 있던 걸 확실히 떼고 판단 로직만 처음으로 (앱을 막 켠 것처럼, 학습값·범위는 유지) */
+    private fun restartLogic() {
+        TouchService.inst?.release()   // 누르고 있던 게 있으면 뗌 (없으면 아무것도 안 함)
+        bg.post { brain.reset(nowMs()); last = null; gv = null }
     }
 
     // ---------- 오버레이 UI ----------
@@ -344,8 +292,7 @@ class FishService : Service() {
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
         warnText?.text = lines.joinToString("\n")
         warnText?.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
-        diagText?.text = "touch ${TouchService.inst?.lastResult ?: "off"} · reset ${resets}\n" +
-            (if (brain.st == Brain.St.FIGHT) "center ${(brain.centerErr * 100).toInt()}% · " else "") +
+        diagText?.text = (if (brain.st == Brain.St.FIGHT) "center ${(brain.centerErr * 100).toInt()}% · " else "") +
             (if (brain.recentPowers.size >= 5) "avg ${(brain.recentPowers.average() * 100).toInt()} / best ${(brain.bestAvg * 100).toInt()} · " else "") +
             "T ${if (brain.period > 0) brain.period.toInt().toString() else "-"} · lat ${brain.latencyMs.toInt()} · throw ${if (brain.throwMs >= 0) "%.1fs".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
@@ -423,8 +370,20 @@ class FishService : Service() {
         stats.addView(vLine())
         cell("재시도", false).let { (b, v) -> stats.addView(b); retryText = v }
         p.addView(stats); p.addView(hLine())
-        diagText = label("", 10f, C_SUB, mono = true).apply { setPadding(dpi(10), dpi(6), dpi(10), dpi(6)); setLineSpacing(0f, 1.25f) }
-        p.addView(diagText)
+        diagText = label("", 10f, C_SUB, mono = true).apply {
+            setPadding(dpi(10), dpi(6), dpi(4), dpi(6)); setLineSpacing(0f, 1.25f)
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+        }
+        // 학습 초기화: 작게 (게이지 주기·지연이 틀어졌을 때)
+        val forget = label("학습\n초기화", 9f, C_INK, true).apply {
+            gravity = Gravity.CENTER; setPadding(dpi(5), dpi(2), dpi(5), dpi(2))
+            background = round(C_BG, 2f, C_INK, 1)
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dpi(8), 0); gravity = Gravity.CENTER_VERTICAL }
+            setOnClickListener { bg.post { brain.forgetAll(); save() }; ui.postDelayed({ updateStatus() }, 100) }
+        }
+        val diagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        diagRow.addView(diagText); diagRow.addView(forget)
+        p.addView(diagRow)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(8), 0, dpi(8), dpi(8)) }
         startBtn = label("시작", 15f, C_INK, true).apply {
@@ -433,8 +392,7 @@ class FishService : Service() {
             setOnClickListener {
                 if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@setOnClickListener }
                 running = !running
-                selfReset(true)   // 정지·시작할 때 터치 쪽까지 초기화
-                if (!running) brain.reset(0)
+                restartLogic()
                 updateStatus()
                 if (running) collapse(true)   // 시작하면 패널을 작게 접기 (바·게이지를 가리지 않게)
             }
@@ -629,7 +587,7 @@ class FishService : Service() {
     override fun onDestroy() {
         running = false
         if (brain.holding) TouchService.inst?.release()
-        panel?.let { wm.removeView(it) }; bubble?.let { wm.removeView(it) }; outline?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
+        panel?.let { wm.removeView(it) }; bubble?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
         vd?.release(); reader?.close(); proj?.stop(); proj = null
         bg.looper.quitSafely()
         super.onDestroy()

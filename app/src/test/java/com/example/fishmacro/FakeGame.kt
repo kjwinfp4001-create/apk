@@ -68,7 +68,7 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
         add(now + inputLag, 1); add(now + inputLag + ms, 2)
     }
     // 실제 앱처럼: 이미 누르고 있다고 생각하면 다시 누르지 않음
-    private var appHold = false
+    var appHold = false; private set
     override fun hold() { if (!appHold) { appHold = true; add(now + inputLag, 1) } }
     override fun release() { appHold = false; add(now + inputLag, 2) }
     override fun reHold() { appHold = true; add(now + inputLag, 1) }

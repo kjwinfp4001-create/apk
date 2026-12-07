@@ -32,33 +32,10 @@ class TouchService : AccessibilityService() {
         dispatchGesture(GestureDescription.Builder().addStroke(s).build(), null, null)
     }
 
-    /** 마지막 탭(눌렀다 떼기)을 시스템이 어떻게 처리했나: 상태창 표시용 */
-    @Volatile var lastResult = "-"; private set
-
-    /** ms 동안 누르고 떼기 (제스처 하나). 결과(완료/취소/거부)를 기록 */
+    /** ms 동안 누르고 떼기 (제스처 하나) */
     fun pressFor(x: Float, y: Float, ms: Long) = main.post {
         stroke = null; main.removeCallbacks(keepAlive)
-        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(point(x, y), 0, ms.coerceIn(1, 59_000))).build()
-        val ok = dispatchGesture(g, object : GestureResultCallback() {
-            override fun onCompleted(d: GestureDescription?) { lastResult = "정상" }
-            override fun onCancelled(d: GestureDescription?) { lastResult = "취소됨" }
-        }, main)
-        if (!ok) lastResult = "거부됨"
-    }
-
-    /**
-     * 자체 리셋: 터치 쪽을 앱을 막 켰을 때처럼 되돌림.
-     * 예약된 이어 붙이기·대기 중인 터치를 전부 지우고, 걸려 있는 누름이 있으면 확실히 끝냄.
-     */
-    fun resetAll() {
-        main.removeCallbacksAndMessages(null)
-        main.post {
-            val s = stroke
-            stroke = null
-            if (s != null) try { send(s.continueStroke(point(hx, hy), 0, 1, false)) } catch (e: Exception) {}
-            try { serviceInfo = serviceInfo } catch (e: Exception) {}   // 접근성 설정 다시 적용
-            lastResult = "리셋함"
-        }
+        send(GestureDescription.StrokeDescription(point(x, y), 0, ms.coerceIn(1, 59_000)))
     }
 
     /** 누르고 있기 (이미 누르고 있으면 그대로) */
