@@ -472,12 +472,7 @@ class Brain {
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
         // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
-        // 작은 칸이 벽에 붙어 더 못 갈 때·가운데로 데려오는 중에는 쌓지 않음 (쌓이면 반대로 갈 때 늦게 누름)
-        if (b.pillL < minPillL) minPillL = b.pillL
-        if (b.pillR > maxPillR) maxPillR = b.pillR
-        val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
-        if (!atLeft && !atRight && rescue == 0)
-            errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
+        errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
@@ -487,6 +482,9 @@ class Brain {
         // 화면으로 누름 확인용: 작은 바 가속, 왼쪽·오른쪽 끝 (벽에 붙어 멈춘 건 정상)
         val pAcc = if (prevPvT > 0 && now > prevPvT) (pv - prevPv) / (now - prevPvT) else 0.0
         prevPv = pv; prevPvT = now
+        if (b.pillL < minPillL) minPillL = b.pillL
+        if (b.pillR > maxPillR) maxPillR = b.pillR
+        val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
         val settled = now - cmdAt > latencyMs + 150
         // 누르는 중인데 오른쪽으로 안 가고 오른쪽으로 가속도 안 함 (오른쪽 벽 아님) → 누름이 끊김
         val holdBroken = cmd && pv <= 0.005 && pAcc < aR * 0.3 && !atRight
@@ -500,7 +498,7 @@ class Brain {
         val far = abs(b.fishX - b.pillC) > b.pillW / 4.0
         val rel = fishP - pillP - stop
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
-        if (rescue == 0 && (outside || far)) { rescue = if (b.fishX > b.pillC) 1 else -1; errAvg = 0.0 }
+        if (rescue == 0 && (outside || far)) rescue = if (b.fishX > b.pillC) 1 else -1
         if (rescue != 0) {
             val q = b.pillW / 10.0
             val reached = if (rescue > 0) rel <= q else rel >= -q

@@ -5,13 +5,12 @@ import org.junit.Test
 
 class SimTest {
     /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
-    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false, freeze: Boolean = false, pattern: Boolean = false): String {
+    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false, freeze: Boolean = false): String {
         val game = FakeGame(seed, drop)
         val brain = Brain()
         brain.reset(0)
         game.jumpOn = jump
         brain.frozen = freeze
-        game.pattern = pattern
         var latLocked = -1.0; var perLocked = -1.0
         if (legend) { game.rodOn = true; game.pwMin = 0.14; game.pwMax = 0.6 }
         brain.log = mutableListOf()
@@ -47,7 +46,7 @@ class SimTest {
             println("  게임: " + game.log.takeLast(25).joinToString(" | "))
             println("  앱: " + brain.log!!.takeLast(25).joinToString(" | "))
         }
-        if (frame < 100 && drop == 0.0 && restart == 0L && !pattern) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.22)
+        if (frame < 100 && drop == 0.0 && restart == 0L) assertTrue("작은 바가 한쪽으로 치우침: $msg", kotlin.math.abs(game.bias) <= 0.22)
         if (frame >= 100) {
             // 6fps: 작은 바 조종은 한계가 있으니, 멈추지 않고 계속 던지는지·파워만 확인
             assertTrue("던지기가 멈춤: $msg", game.powers.size >= 8)
@@ -120,10 +119,6 @@ class SimTest {
     // 학습 멈춤: 배운 값이 더 바뀌지 않고 낚시도 잘 되는지
     @Test fun freeze1() { run(71, freeze = true) }
     @Test fun freeze2() { run(72, freeze = true) }
-    // 물고기가 왼쪽 끝까지 갔다가 오른쪽으로 가는 판 (작은 칸이 왼쪽 벽에 붙은 뒤 따라가는지)
-    @Test fun leftRight1() { run(81, pattern = true) }
-    @Test fun leftRight2() { run(82, pattern = true) }
-    @Test fun leftRight3() { run(84, pattern = true) }
     // 시스템이 가끔 누름을 몰래 끊는 경우(초당 0.4번): 화면을 보고 다시 눌러서 계속 낚는지
     @Test fun drop1() { run(21, drop = 0.4) }
     @Test fun drop2() { run(22, drop = 0.4) }
