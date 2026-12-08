@@ -138,6 +138,25 @@ class MainActivity : Activity() {
             addView(btn("+", 1))
         })
         settings.addView(line())
+        // 가운데 맞추기: [약] [중] [강]
+        val cm = p.getInt("centerMode", 2)
+        settings.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(label("가운데 맞추기", 15f, INK, true))
+                addView(label("물고기를 작은 칸 1/2 지점에 두는 세기", 12f, SUB))
+            })
+            for ((i, t) in listOf("약", "중", "강").withIndex()) addView(label(t, 15f, INK, true).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(40)).apply { setMargins(dp(4), 0, 0, 0) }
+                background = GradientDrawable().apply { setColor(if (i == cm) YEL else BG); cornerRadius = dp(3).toFloat(); setStroke(dp(if (i == cm) 2 else 1), INK) }
+                setOnClickListener { p.edit().putInt("centerMode", i).apply(); refresh() }
+            })
+        })
+        settings.addView(line())
         toggle("lowLag", "렉 줄이기", "화면 분석을 초당 20번만 (폰이 뜨거울 때 켜기, 반응이 조금 느려질 수 있음)")
         stats.removeAllViews()
         fun stat(name: String, v: String, mark: Boolean, first: Boolean) {

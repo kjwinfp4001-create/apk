@@ -44,6 +44,8 @@ class Brain {
     /** 학습 멈춤: 켜면 이미 배운 던지기 값(지연·주기·최고점)을 더 바꾸지 않음 (처음 배우는 건 함) */
     var frozen = false
     private val lock get() = frozen && peak > 0 && period > 0
+    /** 가운데 맞추기 세기 (앱 설정, 앱 기본 강): 0 약(예전 build-66), 1 중, 2 강. 시뮬 테스트 기본은 약 */
+    var centerMode = 0
     var trackW = 0                           // 재 둔 큰 칸 폭 (밤엔 테두리가 안 보여서, 작은 칸이 끝을 가리면 짧게 보여서)
     private val trackSamples = ArrayDeque<Int>()
     /** 범위를 바꾸면 큰 칸 폭을 다시 잼 */
@@ -477,7 +479,8 @@ class Brain {
         if (b.pillL < minPillL) minPillL = b.pillL
         if (b.pillR > maxPillR) maxPillR = b.pillR
         val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
-        errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
+        // 쏠림 보정: "약"에서만 (중·강은 목표를 정확히 1/2 지점에)
+        errAvg = if (centerMode == 0) (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0) else 0.0
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
@@ -497,13 +500,17 @@ class Brain {
         //  오른쪽 → 계속 꾹 누르기, 왼쪽 → 계속 떼기. 1/2 지점에 가까워지면(폭의 1/20) 평소 조종으로.
         //  지나치지 않게, 화면 지연과 멈추는 거리만큼 미리 끝냄 (rel = 예측한 물고기 - 예측한 가운데 - 멈추는 거리)
         val outside = b.fishX > b.pillR || b.fishX < b.pillL
-        val far = abs(b.fishX - b.pillC) > b.pillW / 6.0
-        val rel = fishP - pillP - stop
+        val far = abs(b.fishX - b.pillC) > b.pillW / (when (centerMode) { 0 -> 4.0; 1 -> 6.0; else -> 10.0 })
+        // 데려오기 끝: 예측한 멈추는 거리를 약은 전부, 중·강은 절반만 빼서 더 가운데 가까이까지
+        val rel = fishP - pillP - stop * (if (centerMode == 0) 1.0 else 0.5)
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
         if (rescue == 0 && (outside || far)) rescue = if (b.fishX > b.pillC) 1 else -1
         if (rescue != 0) {
-            val q = b.pillW / 20.0
-            val reached = if (rescue > 0) rel <= q else rel >= -q
+            val q = b.pillW / (if (centerMode == 0) 10.0 else 20.0)
+            val act = b.fishX - b.pillC
+            // 강: 실제로 가운데(±q)에 올 때까지, 다만 반대쪽으로 지나칠 것 같으면(예측) 멈춤
+            val reached = if (centerMode == 2) { if (rescue > 0) act <= q || rel <= -q else act >= -q || rel >= q }
+                          else { if (rescue > 0) rel <= q else rel >= -q }
             if (reached) rescue = 0
             else {
                 val push = rescue > 0
