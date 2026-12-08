@@ -5,10 +5,11 @@ import org.junit.Test
 
 class SimTest {
     /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
-    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0): String {
+    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false): String {
         val game = FakeGame(seed, drop)
         val brain = Brain()
         brain.reset(0)
+        game.jumpOn = jump
         brain.log = mutableListOf()
         val limit = 20 * 60 * 1000L     // 최대 20분(시뮬레이션 시간)
         var nextStop = restart; var stopUntil = 0L; var restarts = 0
@@ -48,6 +49,7 @@ class SimTest {
         } else assertTrue("10번 못 잡음: $msg", game.caught >= target)
         if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= if (drop > 0) 24 else 12)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
         // 정지·시작 테스트: 게이지 도중에 멈추면 그 한 번은 약하게 던져지는 게 정상 → "계속 잘 되는지"만 봄
+        if (jump) assertTrue("점프를 안 함: 점프 ${game.jumps}번, 던짐 ${game.powers.size}번", game.jumps >= game.powers.size)
         if (restart > 0) { } else if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
         else assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
         if (frame < 100) assertTrue("던지기 느림: $msg", castAvg <= game.periodMs * 1.1)
@@ -91,6 +93,10 @@ class SimTest {
     @Test fun restart3() { run(43, restart = 40_000) }
     @Test fun restart4() { run(44, restart = 40_000) }
     @Test fun restart5() { run(45, restart = 40_000) }
+    // 점프 후 던지기를 켜도 똑같이 잘 되는지 (6초 안에 던지기 포함)
+    @Test fun jump1() { run(51, jump = true) }
+    @Test fun jump2() { run(52, jump = true) }
+    @Test fun jump3() { run(53, jump = true) }
     // 시스템이 가끔 누름을 몰래 끊는 경우(초당 0.4번): 화면을 보고 다시 눌러서 계속 낚는지
     @Test fun drop1() { run(21, drop = 0.4) }
     @Test fun drop2() { run(22, drop = 0.4) }

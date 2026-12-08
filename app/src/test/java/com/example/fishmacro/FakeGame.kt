@@ -72,6 +72,9 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
     override fun hold() { if (!appHold) { appHold = true; add(now + inputLag, 1) } }
     override fun release() { appHold = false; add(now + inputLag, 2) }
     override fun reHold() { appHold = true; add(now + inputLag, 1) }
+    /** 점프: 게임 쪽 누를 곳과 다른 버튼이라 낚시에는 영향 없음 (횟수만 셈) */
+    var jumpOn = false; var jumps = 0
+    override fun jump(ms: Long): Boolean { if (!jumpOn) return false; jumps++; return true }
     override fun forceRelease() { appHold = false; add(now + inputLag, 2) }
     var drops = 0   // 시스템이 누름을 몰래 끊은 횟수
     var autoThrows = 0

@@ -12,6 +12,8 @@ interface Touch {
     fun reHold() = hold()
     /** 뗌이 안 들어간 것 같을 때 확실히 떼기 */
     fun forceRelease() = release()
+    /** 점프 버튼을 ms 동안 누르기. 점프를 안 쓰면(꺼짐·위치 없음) false */
+    fun jump(ms: Long): Boolean = false
 }
 
 /**
@@ -20,7 +22,7 @@ interface Touch {
  * 3) 바가 나올 때까지 대기  4) 작은 바(누르면 오른쪽, 떼면 왼쪽)를 물고기 선 가운데로  5) 반복
  */
 class Brain {
-    enum class St { IDLE, CHARGE, THROW, WAIT, FIGHT, COOL, PAUSE }
+    enum class St { IDLE, JUMP, CHARGE, THROW, WAIT, FIGHT, COOL, PAUSE }
 
     var power = 100            // 목표 파워 %
     var latencyMs = 80.0       // 화면이 늦게 보이는 시간 + 터치 반영 시간 (던질 때마다 자동 보정)
@@ -52,6 +54,8 @@ class Brain {
     var lastHoldMs = -1L; private set        // 마지막으로 누른 시간(ms)
 
     val TAP_MS = 60L
+    val JUMP_MS = 200L         // 점프 버튼 누르는 시간
+    val JUMP_GAP = 50L         // 점프 뗀 뒤 차징 탭까지 (제스처가 겹치지 않게)
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
     // 게이지 관찰
@@ -117,7 +121,13 @@ class Brain {
     }
 
     /** 탭해서 게이지 띄우기 */
+    /** 던지기 시작: 점프를 쓰면 먼저 점프 버튼 0.2초 → 떼고 조금 뒤에 차징 탭 */
     private fun startCast(now: Long, t: Touch) {
+        if (t.jump(JUMP_MS)) { go(St.JUMP, now); return }
+        chargeTap(now, t)
+    }
+
+    private fun chargeTap(now: Long, t: Touch) {
         t.press(TAP_MS); tapAt = now
         gaugeSeenAt = 0; gMax = -1.0; sT.clear(); sG.clear(); gPrev = -1.0; tUp = -1.0
         calDone = false; calStill = 0; calDir = 0; calPrev = -1.0; movingAfter = 0; missCounted = false
@@ -151,6 +161,7 @@ class Brain {
 
         when (st) {
             St.IDLE, St.COOL -> if (now >= stAt) startCast(now, t)
+            St.JUMP -> if (now - stAt >= JUMP_MS + JUMP_GAP) chargeTap(now, t)
             // 게이지를 못 찾아 멈춤: 게이지가 보이면 다시 시작, 안 보여도 5초마다 한 번씩 다시 시도 (영원히 멈추지 않게)
             St.PAUSE -> if (g != null || now - stAt > 5000) { gaugeMiss = 2; go(St.COOL, now); stAt = now + 300 }
             St.CHARGE -> charge(now, g, t)

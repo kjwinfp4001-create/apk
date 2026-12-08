@@ -60,7 +60,13 @@ class FishService : Service() {
         override fun release() { TouchService.inst?.release() }
         override fun reHold() { TouchService.inst?.reHold(pressX, pressY) }
         override fun forceRelease() { TouchService.inst?.forceRelease(pressX, pressY) }
+        override fun jump(ms: Long): Boolean {
+            if (!prefs.getBoolean("jumpOn", false) || jumpX < 0) return false
+            TouchService.inst?.pressFor(jumpX, jumpY, ms); return true
+        }
     }
+    private var jumpX = -1f; private var jumpY = -1f
+    private var jumpBtn: View? = null
 
     private var panel: LinearLayout? = null
 
@@ -74,6 +80,7 @@ class FishService : Service() {
         bg = Handler(HandlerThread("cap").apply { start() }.looper)
         roi = Rect(prefs.getInt("l", 0), prefs.getInt("t", 0), prefs.getInt("r", 0), prefs.getInt("b", 0))
         pressX = prefs.getFloat("px", -1f); pressY = prefs.getFloat("py", -1f)
+        jumpX = prefs.getFloat("jx", -1f); jumpY = prefs.getFloat("jy", -1f)
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         brain.power = 100
         baseCatches = prefs.getInt("catches", 0)
@@ -91,7 +98,7 @@ class FishService : Service() {
     private fun save() = prefs.edit()
         .putInt("l", roi.left).putInt("t", roi.top).putInt("r", roi.right).putInt("b", roi.bottom)
         .putInt("gl", groi.left).putInt("gt", groi.top).putInt("gr", groi.right).putInt("gb", groi.bottom)
-        .putFloat("px", pressX).putFloat("py", pressY)
+        .putFloat("px", pressX).putFloat("py", pressY).putFloat("jx", jumpX).putFloat("jy", jumpY)
         .putInt("power2", brain.power).putFloat("lat5", brain.latencyMs.toFloat())
         .putFloat("avgPow5", if (brain.recentPowers.isEmpty()) prefs.getFloat("avgPow5", -1f) else brain.recentPowers.average().toFloat())
         .putInt("catches", baseCatches + brain.catches)
@@ -339,6 +346,7 @@ class FishService : Service() {
 
     private fun stateName(): String = if (!running) "멈춤" else when (brain.st) {
         Brain.St.IDLE -> "준비"
+        Brain.St.JUMP -> "점프"
         Brain.St.CHARGE -> "던지는 중"
         Brain.St.THROW -> "던짐"
         Brain.St.WAIT -> "입질 기다리는 중"
@@ -348,6 +356,8 @@ class FishService : Service() {
     }
 
     private fun updateStatus() {
+        val jOn = prefs.getBoolean("jumpOn", false)
+        jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
         stateText?.text = stateName()
         fpsText?.text = "${fps}fps"
         powerText?.text = if (brain.lastPower >= 0) " ${(brain.lastPower * 100).toInt()}% " else " - "
@@ -359,6 +369,7 @@ class FishService : Service() {
             if (roi.isEmpty) add("물고기 칸 범위를 지정하세요")
             if (groi.isEmpty) add("던지기 힘 범위를 지정하세요")
             if (pressX < 0) add("누를 곳을 지정하세요")
+            if (jOn && jumpX < 0) add("점프 위치를 안 정해서 점프 없이 낚시해요")
             if (TouchService.inst == null) add("접근성 서비스가 꺼져 있어요")
             if (brain.gaugeProblem) add("던지기 힘을 못 찾아서 멈췄어요. 던지기 힘 범위를 다시 지정하세요")
         }
@@ -479,7 +490,9 @@ class FishService : Service() {
         }
         ranges.addView(rangeBtn("물고기 칸", C_YEL, 2, false) { pickRegion(false) }.apply { setOnLongClickListener { startAuto(1); true } })
         ranges.addView(rangeBtn("던지기 힘", Color.WHITE, 2, true) { pickRegion(true) }.apply { setOnLongClickListener { startAuto(2); true } })
-        ranges.addView(rangeBtn("누를 곳", Color.WHITE, 1, false) { pickPoint() })
+        ranges.addView(rangeBtn("누를 곳", Color.WHITE, 1, false) { pickPoint(false) })
+        // 점프 후 던지기를 켰을 때만 보임 (앱 첫 화면 설정)
+        jumpBtn = rangeBtn("점프", Color.WHITE, 1, false) { pickPoint(true) }.also { ranges.addView(it) }
         body.addView(ranges.apply { setPadding(-dpi(3), dpi(6), -dpi(3), 0) })
         body.addView(label("물고기 칸·던지기 힘: 길게 누르면 자동", 9f, C_SUB).apply { setPadding(0, dpi(3), 0, 0); gravity = Gravity.CENTER })
         p.addView(body)
@@ -636,13 +649,13 @@ class FishService : Service() {
 
     /** 낚싯대 던질 때/당길 때 누를 곳 (버튼 없는 빈 곳) */
     @SuppressLint("ClickableViewAccessibility")
-    private fun pickPoint() {
+    private fun pickPoint(jump: Boolean) {
         if (running) return
         panel?.visibility = View.GONE
         val v = object : View(this) {
             val pill = Paint().apply { color = Color.WHITE }
             val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = C_INK; textSize = dp(15f); isFakeBoldText = true }
-            val msg = "누를 곳을 탭하세요 (버튼 없는 빈 곳)"
+            val msg = if (jump) "게임의 점프 버튼을 탭하세요" else "누를 곳을 탭하세요 (버튼 없는 빈 곳)"
             override fun onDraw(c: Canvas) {
                 c.drawColor(Color.argb(70, 0, 0, 0))
                 val tw = txt.measureText(msg)
@@ -652,7 +665,8 @@ class FishService : Service() {
         }
         v.setOnTouchListener { _, e ->
             if (e.action == MotionEvent.ACTION_UP) {
-                pressX = e.rawX; pressY = e.rawY; save()
+                if (jump) { jumpX = e.rawX; jumpY = e.rawY } else { pressX = e.rawX; pressY = e.rawY }
+                save()
                 wm.removeView(v); panel?.visibility = View.VISIBLE; updateStatus()
             }
             true

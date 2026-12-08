@@ -35,6 +35,7 @@ class MainActivity : Activity() {
 
     private lateinit var steps: LinearLayout
     private lateinit var stats: LinearLayout
+    private lateinit var settings: LinearLayout
 
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
@@ -57,6 +58,11 @@ class MainActivity : Activity() {
         steps = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(steps)
         root.addView(label("범위는 게임 화면 패널에서 지정", 12f, SUB).apply { setPadding(0, dp(14), 0, 0) })
+
+        root.addView(label("설정", 12f, SUB, true).apply { setPadding(0, dp(22), 0, dp(6)) })
+        root.addView(line())
+        settings = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(settings)
 
         root.addView(View(this).apply { layoutParams = LinearLayout.LayoutParams(1, 0, 1f) })
         root.addView(label("지난 기록", 12f, SUB, true).apply { setPadding(0, dp(16), 0, dp(6)) })
@@ -88,6 +94,27 @@ class MainActivity : Activity() {
         steps.addView(step(3, "화면 캡처", "\"전체 화면\" 선택", false) { startCapture() })
 
         val p = getSharedPreferences("cfg", MODE_PRIVATE)
+        settings.removeAllViews()
+        fun toggle(key: String, title: String, sub: String) {
+            val on = p.getBoolean(key, false)
+            settings.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(12), 0, dp(12))
+                addView(LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                    addView(label(title, 15f, INK, true))
+                    addView(label(sub, 12f, SUB))
+                })
+                addView(label(if (on) " 켜짐 " else " 꺼짐 ", 13f, INK, true).apply {
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    background = GradientDrawable().apply { setColor(if (on) YEL else BG); cornerRadius = dp(3).toFloat(); setStroke(dp(if (on) 2 else 1), INK) }
+                })
+                setOnClickListener { p.edit().putBoolean(key, !on).apply(); refresh() }
+            })
+            settings.addView(line())
+        }
+        toggle("jumpOn", "점프 후 던지기", "차징 전에 점프 버튼을 0.2초 누름 (패널에서 점프 위치 지정)")
         stats.removeAllViews()
         fun stat(name: String, v: String, mark: Boolean, first: Boolean) {
             if (!first) stats.addView(View(this).apply { setBackgroundColor(INK); layoutParams = LinearLayout.LayoutParams(dp(1), -1) })
