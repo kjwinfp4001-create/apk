@@ -373,6 +373,7 @@ class FishService : Service() {
         lowLag = prefs.getBoolean("lowLag", false)
         brain.legendMax = prefs.getInt("legendPct", 40) / 100.0
         brain.centerMode = prefs.getInt("centerMode", 2)
+        brain.hardRescue = true   // 모바일: 밖으로 나가면 1/2 지점까지 무조건 누르기·떼기
         val jOn = prefs.getBoolean("jumpOn", false)
         jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
         val lOn = prefs.getBoolean("legendOnly", false)

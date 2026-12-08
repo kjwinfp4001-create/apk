@@ -84,6 +84,9 @@ class Brain {
     /** 단순 조종: 물고기가 작은 칸 가운데보다 simpleDead 넘게 오른쪽이면 누르고, 왼쪽이면 뗌 (참고 프로그램 방식) */
     var simpleFight = false
     var simpleDead = 3.0
+    /** 모바일 전용: 밖으로 나가면 1/2 지점까지 무조건 누르기·떼기 (앱에서 켬, 기본 꺼짐 = PC·테스트 그대로) */
+    var hardRescue = false
+    private var hardOn = false
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
     // 게이지 관찰
@@ -132,7 +135,7 @@ class Brain {
     /** 처음 상태로 (정지·시작 때): 학습값·범위는 유지 */
     fun reset(now: Long) {
         st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false
-        cmd = false; rescue = 0; outsideSince = 0; hn = 0; barSeen = 0; wrongRun = 0; lastFrameT = 0
+        cmd = false; rescue = 0; outsideSince = 0; hn = 0; barSeen = 0; wrongRun = 0; lastFrameT = 0; hardOn = false
     }
     /** 학습 초기화: 지연·게이지 주기·좋았던 값 전부 처음으로 */
     fun forgetAll() {
@@ -167,7 +170,7 @@ class Brain {
     }
 
     private fun enterFight(now: Long, b: BarState, t: Touch) {
-        go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0
+        go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; hardOn = false
         ratios.clear(); judged = false; lastRatio = -1.0; lastJudge = ""
         if (judge(now, b, t)) return
         fight(now, b, t)
@@ -522,6 +525,19 @@ class Brain {
         // 데려오기 끝: 예측한 멈추는 거리를 약은 전부, 중·강은 절반만 빼서 더 가운데 가까이까지
         val rel = fishP - pillP - stop * (if (centerMode == 0) 1.0 else 0.5)
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
+        // 모바일 전용(hardRescue): 물고기가 작은 칸 밖으로 나가면 다른 조종을 모두 멈추고
+        //  오른쪽 → 1/2 지점에 올 때까지 계속 꾹 누르기, 왼쪽 → 1/2 지점에 올 때까지 계속 떼기 (예측으로 미리 멈추지 않음)
+        if (hardRescue && outside && !hardOn) { hardOn = true; rescue = if (b.fishX > b.pillC) 1 else -1; wrongRun = 0 }
+        if (hardOn) {
+            val act = b.fishX - b.pillC
+            if (if (rescue > 0) act <= 0 else act >= 0) { hardOn = false; rescue = 0 }
+            else {
+                val push = rescue > 0
+                if (push) { if (!holding || !cmd) { cmdAt = now }; cmd = true; t.hold(); holding = true }
+                else { if (holding) t.release(); holding = false; if (cmd) cmdAt = now; cmd = false }
+                return
+            }
+        }
         if (rescue == 0 && (outside || far)) rescue = if (b.fishX > b.pillC) 1 else -1
         if (rescue != 0) {
             val q = b.pillW / (if (centerMode == 0) 10.0 else 20.0)
