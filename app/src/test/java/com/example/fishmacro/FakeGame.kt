@@ -160,7 +160,7 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
                 if (now - fightAt > 2500) { biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++; centerSum += kotlin.math.abs(fishX - (pillX + pw / 2)) / (pw / 2) }  // 시작 직후(멈춤+따라잡기)는 빼고   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
                 val inside = fishX >= pillX && fishX <= pillX + pw
                 progress += if (inside) dt * 0.22 else -dt * 0.18
-                if (progress >= 1) { caught++; if (rodOn && pw / L > 0.44) wrongCatches++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
+                if (progress >= 1) { caught++; if (rodOn && pw / L > 0.47) wrongCatches++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
                 if (progress <= 0) { lost++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
                 pillVel = pillV
             }
