@@ -73,7 +73,7 @@ class Brain {
     val JUMP_MS = 200L         // 점프 버튼 누르는 시간
     val JUMP_GAP = 50L
     val JUDGE_MS = 500L        // 등급 판단에 쓰는 시간 (낚기 시작 후)
-    val LEGEND_MAX = 0.40      // 작은 칸 / 큰 칸 비율이 이 이하면 에픽 이상 (사진: 35%, 게임에서 조금 크게 재짐)
+    var legendMax = 0.40       // 물고기 구분: 작은 칸 / 큰 칸 비율이 이 이하면 낚음 (앱 설정, 에픽 40% · 전설 38%)
     val ROD_WAIT_MS = 1270L    // 낚싯대 2번 탭(약 0.27초) + 다시 든 뒤 1초 기다렸다가 처음부터         // 점프 뗀 뒤 차징 탭까지 (제스처가 겹치지 않게)
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
@@ -162,7 +162,7 @@ class Brain {
 
     /**
      * 전설 이상만 낚기: 낚기 시작 후 0.5초 동안 비율을 모아 중앙값으로 판단.
-     * 비율이 LEGEND_MAX보다 크면(작은 칸이 큼 = 낮은 등급) 낚싯대 칸 2번 탭으로 건너뛰고 다시 던짐.
+     * 비율이 legendMax보다 크면(작은 칸이 큼 = 낮은 등급) 낚싯대 칸 2번 탭으로 건너뛰고 다시 던짐.
      * 건너뛰었으면 true
      */
     private fun judge(now: Long, b: BarState, t: Touch): Boolean {
@@ -181,7 +181,7 @@ class Brain {
         }
         judged = true
         lastRatio = ratios.sorted()[ratios.size / 2]
-        if (lastRatio <= LEGEND_MAX) { lastJudge = "낚음"; return false }
+        if (lastRatio <= legendMax) { lastJudge = "낚음"; return false }
         if (!t.rodEnabled()) { lastJudge = "낚음"; return false }   // 기능 꺼짐·위치 없음 → 그냥 낚음
         if (holding) { t.release(); holding = false }
         t.rodToggle()

@@ -115,7 +115,29 @@ class MainActivity : Activity() {
             settings.addView(line())
         }
         toggle("jumpOn", "점프 후 던지기", "차징 전에 점프 버튼을 0.2초 누름 (패널에서 점프 위치 지정)")
-        toggle("legendOnly", "에픽 이상만 낚기", "작은 칸이 크면(낮은 등급) 낚싯대 칸 2번 탭으로 건너뜀 (패널에서 낚싯대 칸 지정)")
+        toggle("legendOnly", "물고기 구분", "작은 칸이 기준보다 크면(낮은 등급) 낚싯대 칸 2번 탭으로 건너뜀 (패널에서 낚싯대 칸 지정)")
+        // 물고기 구분 기준: [−] 40% [+]
+        val pct = p.getInt("legendPct", 40)
+        settings.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(10))
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+                addView(label("작은 칸 크기 기준", 15f, INK, true))
+                addView(label("에픽 40% · 전설 38%", 12f, SUB))
+            })
+            fun btn(t: String, d: Int) = label(t, 18f, INK, true).apply {
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(44), dp(40))
+                background = GradientDrawable().apply { setColor(BG); cornerRadius = dp(3).toFloat(); setStroke(dp(1), INK) }
+                setOnClickListener { p.edit().putInt("legendPct", (pct + d).coerceIn(30, 50)).apply(); refresh() }
+            }
+            addView(btn("−", -1))
+            addView(label("$pct%", 17f, INK, mono = true).apply { gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(dp(64), -2) })
+            addView(btn("+", 1))
+        })
+        settings.addView(line())
         toggle("lowLag", "렉 줄이기", "화면 분석을 초당 20번만 (폰이 뜨거울 때 켜기, 반응이 조금 느려질 수 있음)")
         stats.removeAllViews()
         fun stat(name: String, v: String, mark: Boolean, first: Boolean) {

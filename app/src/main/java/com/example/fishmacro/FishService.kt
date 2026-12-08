@@ -371,6 +371,7 @@ class FishService : Service() {
 
     private fun updateStatus() {
         lowLag = prefs.getBoolean("lowLag", false)
+        brain.legendMax = prefs.getInt("legendPct", 40) / 100.0
         val jOn = prefs.getBoolean("jumpOn", false)
         jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
         val lOn = prefs.getBoolean("legendOnly", false)
