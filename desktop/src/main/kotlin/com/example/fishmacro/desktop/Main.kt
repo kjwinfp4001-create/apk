@@ -5,6 +5,9 @@ import com.example.fishmacro.BarState
 import com.example.fishmacro.Brain
 import com.example.fishmacro.Detector
 import com.example.fishmacro.Touch
+import com.github.kwhat.jnativehook.GlobalScreen
+import com.github.kwhat.jnativehook.keyboard.NativeKeyEvent
+import com.github.kwhat.jnativehook.keyboard.NativeKeyListener
 import java.awt.*
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -326,7 +329,7 @@ class Overlay(private val home: Home) {
         rodBtn = rangeBtn("낚싯대", D.BG, 1, false, { pickPoint(true) })
         ranges.add(Box.createHorizontalStrut(6)); ranges.add(rodBtn)
         body.add(ranges)
-        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("물고기 칸·던지기 힘: 길게 누르면 자동", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
+        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 단축키 물고기 칸 M / 던지기 힘 D", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
         p.add(body)
 
         drag(header, panel)
@@ -387,6 +390,7 @@ class Overlay(private val home: Home) {
         running = false; alive = false
         touch.forceRelease()
         save()
+        try { GlobalScreen.removeNativeKeyListener(keys); GlobalScreen.unregisterNativeHook() } catch (_: Throwable) {}
         panel.dispose(); bubble.dispose(); boxes.forEach { it.dispose() }
         input.shutdown()
         home.overlay = null
@@ -678,8 +682,27 @@ class Overlay(private val home: Home) {
         w.isVisible = true
     }
 
+    // ---- 전역 단축키: M = 물고기 칸 자동, D = 던지기 힘 자동 (멈춰 있을 때만) ----
+    private val keys = object : NativeKeyListener {
+        override fun nativeKeyPressed(e: NativeKeyEvent) {
+            if (running || autoMode != 0) return
+            when (e.keyCode) {
+                NativeKeyEvent.VC_M -> SwingUtilities.invokeLater { startAuto(1) }
+                NativeKeyEvent.VC_D -> SwingUtilities.invokeLater { startAuto(2) }
+            }
+        }
+    }
+    private fun hookKeys() {
+        try {
+            java.util.logging.Logger.getLogger(GlobalScreen::class.java.packageName).apply { level = java.util.logging.Level.OFF; useParentHandlers = false }
+            GlobalScreen.registerNativeHook()
+            GlobalScreen.addNativeKeyListener(keys)
+        } catch (e: Throwable) { note = "단축키(D·M)를 못 켰어요: ${e.message?.take(30)}" }
+    }
+
     // 모든 값이 준비된 뒤에 시작 (선언 순서 때문에 맨 끝에 둠)
     init {
+        hookKeys()
         load()
         buildPanel(); buildBubble()
         showBoxes()

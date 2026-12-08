@@ -13,6 +13,11 @@ sourceSets {
     }
 }
 
+dependencies {
+    // 게임 창이 앞에 있어도 D·M 키를 감지 (전역 단축키)
+    implementation("com.github.kwhat:jnativehook:2.2.2")
+}
+
 tasks.jar {
     archiveFileName.set("FishMacro.jar")
     manifest { attributes["Main-Class"] = "com.example.fishmacro.desktop.MainKt" }
