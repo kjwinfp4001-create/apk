@@ -50,7 +50,8 @@ object Roblox {
         }, null)
         val h = found
         if (h != null) {
-            if (u.IsIconic(h)) u.ShowWindow(h, WinUser.SW_RESTORE)
+            val wp = WinUser.WINDOWPLACEMENT(); u.GetWindowPlacement(h, wp)
+            if (wp.showCmd == WinUser.SW_SHOWMINIMIZED) u.ShowWindow(h, WinUser.SW_RESTORE)   // 최소화돼 있을 때만 되살리기
             u.SetForegroundWindow(h)
         } else false
     } catch (e: Throwable) { Log.e("로블록스 창 앞으로 실패: ${e.message}"); false }
