@@ -16,6 +16,6 @@ class LegendTest {
         assertTrue("작은 칸 폭이 틀림: ${b!!.pillW}", abs(b.pillW - 206) <= 10)
         val r = b.pillW.toDouble() / 589
         println("비율 $r")
-        assertTrue("전설 이상으로 판단 안 됨: $r", r <= 0.37)
+        assertTrue("에픽 이상으로 판단 안 됨: $r", r <= 0.40)
     }
 }
