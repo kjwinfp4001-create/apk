@@ -515,7 +515,7 @@ class FishService : Service() {
         ranges.addView(rangeBtn("누를 곳", Color.WHITE, 1, false) { pickPoint(0) })
         // 점프 후 던지기를 켰을 때만 보임 (앱 첫 화면 설정)
         jumpBtn = rangeBtn("점프", Color.WHITE, 1, false) { pickPoint(1) }.also { ranges.addView(it) }
-        // 전설 이상만 낚기를 켰을 때만 보임
+        // 에픽 이상만 낚기 (에픽·전설은 작은 칸 크기가 같음)를 켰을 때만 보임
         rodBtn = rangeBtn("낚싯대", Color.WHITE, 1, false) { pickPoint(2) }.also { ranges.addView(it) }
         body.addView(ranges.apply { setPadding(-dpi(3), dpi(6), -dpi(3), 0) })
         body.addView(label("물고기 칸·던지기 힘: 길게 누르면 자동", 9f, C_SUB).apply { setPadding(0, dpi(3), 0, 0); gravity = Gravity.CENTER })

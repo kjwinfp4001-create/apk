@@ -37,7 +37,7 @@ class Brain {
     private var lastSeen = 0L
     var holding = false; private set
     var catches = 0; private set
-    // 전설 이상만 낚기: 작은 칸 폭 / 큰 칸 폭 비율로 등급 추정 (작은 칸이 작을수록 높은 등급)
+    // 에픽 이상만 낚기 (에픽·전설은 작은 칸 크기가 같음): 작은 칸 폭 / 큰 칸 폭 비율로 등급 추정 (작은 칸이 작을수록 높은 등급)
     var skipped = 0; private set
     var lastRatio = -1.0; private set       // 이번 물고기의 비율 (패널 표시)
     var lastJudge = ""; private set          // "낚음" / "건너뜀" / "모름"
