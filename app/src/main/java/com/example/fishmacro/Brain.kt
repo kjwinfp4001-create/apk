@@ -41,6 +41,9 @@ class Brain {
     var skipped = 0; private set
     var lastRatio = -1.0; private set       // 이번 물고기의 비율 (패널 표시)
     var lastJudge = ""; private set          // "낚음" / "건너뜀" / "모름"
+    /** 학습 멈춤: 켜면 이미 배운 던지기 값(지연·주기·최고점)을 더 바꾸지 않음 (처음 배우는 건 함) */
+    var frozen = false
+    private val lock get() = frozen && peak > 0 && period > 0 && periodN >= 3
     var trackW = 0                           // 재 둔 큰 칸 폭 (밤엔 테두리가 안 보여서, 작은 칸이 끝을 가리면 짧게 보여서)
     private val trackSamples = ArrayDeque<Int>()
     /** 범위를 바꾸면 큰 칸 폭을 다시 잼 */
@@ -268,7 +271,7 @@ class Brain {
         gaugeMiss = 0; gaugeProblem = false
         if (g > gMax) gMax = g
         if (peak < 0 && gMax > 0.2 && g < gMax - 0.08) { peak = gMax; changed = true }
-        if (peak > 0 && gMax > peak) { peak = gMax; changed = true }
+        if (peak > 0 && gMax > peak && !lock) { peak = gMax; changed = true }
         sT.add(now); sG.add(g)
 
         if (peak > 0 && gPrev >= 0) {
@@ -290,6 +293,8 @@ class Brain {
                         rise = if (rise < 0) r else rise * 0.7 + r * 0.3
                         period = if (period < 0) p else period * 0.7 + p * 0.3
                         periodN++; changed = true
+                    } else if (lock) {
+                        // 학습 멈춤: 주기 고정
                     } else if (abs(p - period) / period > 0.03) {
                         // 학습 뒤에는 고정: 3번 연속 같은 쪽으로 3% 넘게 다를 때만 바꿈
                         val sgn = if (p > period) 1 else -1
@@ -348,7 +353,7 @@ class Brain {
                     recentPowers.addLast(frac); while (recentPowers.size > 5) recentPowers.removeFirst()
                     if (recentPowers.size >= 5) bestAvg = maxOf(bestAvg, recentPowers.average())
                     val target = power / 100.0
-                    if (period > 0 && frac < target - 0.01) {
+                    if (!lock && period > 0 && frac < target - 0.01) {
                         // 멈춘 시각이 노린 최고점보다 뒤면 늦게 뗀 것 → 지연을 늘려 더 일찍, 앞이면 줄임
                         val freezeT = if (lastMoveT > 0) (lastMoveT + firstStillT) / 2.0 else firstStillT.toDouble()
                         val err = (target - frac) * period / 2
@@ -364,12 +369,12 @@ class Brain {
                         latencyMs = (latencyMs + step).coerceIn(0.0, 400.0)
                         changed = true
                     }
-                    if (frac >= 0.95) {   // 좋았을 때 값 기억
+                    if (!lock && frac >= 0.95) {   // 좋았을 때 값 기억
                         goodLat = latencyMs; goodPeriod = period; goodRise = rise; reverted = false; changed = true
                     }
-                    badRun = if (frac < 0.85) badRun + 1 else 0
+                    badRun = if (frac < 0.85 && !lock) badRun + 1 else 0
                     val farDrop = recentPowers.size >= 5 && bestAvg > 0 && recentPowers.average() < bestAvg - 0.08
-                    if (farDrop && !reverted && goodLat >= 0) { badRun = 3; recentPowers.clear() }
+                    if (farDrop && !lock && !reverted && goodLat >= 0) { badRun = 3; recentPowers.clear() }
                     if (badRun >= 3) {
                         badRun = 0; changed = true
                         if (goodLat >= 0 && goodPeriod > 0 && !reverted) {

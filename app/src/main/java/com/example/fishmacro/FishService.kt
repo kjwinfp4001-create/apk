@@ -90,6 +90,7 @@ class FishService : Service() {
         jumpX = prefs.getFloat("jx", -1f); jumpY = prefs.getFloat("jy", -1f)
         rodX = prefs.getFloat("rx", -1f); rodY = prefs.getFloat("ry", -1f)
         brain.trackW = prefs.getInt("trackW", 0)
+        brain.frozen = prefs.getBoolean("frozen", false)
         groi = Rect(prefs.getInt("gl", 0), prefs.getInt("gt", 0), prefs.getInt("gr", 0), prefs.getInt("gb", 0))
         brain.power = 100
         baseCatches = prefs.getInt("catches", 0)
@@ -478,8 +479,16 @@ class FishService : Service() {
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dpi(8), 0); gravity = Gravity.CENTER_VERTICAL }
             setOnClickListener { bg.post { brain.forgetAll(); save() }; ui.postDelayed({ updateStatus() }, 100) }
         }
+        // 학습 멈춤: 켜면 노란색 (배운 던지기 값 고정)
+        val freeze = label("학습\n멈춤", 9f, C_INK, true).apply {
+            gravity = Gravity.CENTER; setPadding(dpi(5), dpi(2), dpi(5), dpi(2))
+            fun paint() { background = round(if (brain.frozen) C_YEL else C_BG, 2f, C_INK, if (brain.frozen) 2 else 1) }
+            paint()
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dpi(6), 0); gravity = Gravity.CENTER_VERTICAL }
+            setOnClickListener { brain.frozen = !brain.frozen; prefs.edit().putBoolean("frozen", brain.frozen).apply(); paint() }
+        }
         val diagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        diagRow.addView(diagText); diagRow.addView(forget)
+        diagRow.addView(diagText); diagRow.addView(freeze); diagRow.addView(forget)
         p.addView(diagRow)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(8), 0, dpi(8), dpi(8)) }

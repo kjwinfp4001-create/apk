@@ -5,11 +5,13 @@ import org.junit.Test
 
 class SimTest {
     /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
-    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false): String {
+    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false, freeze: Boolean = false): String {
         val game = FakeGame(seed, drop)
         val brain = Brain()
         brain.reset(0)
         game.jumpOn = jump
+        brain.frozen = freeze
+        var latLocked = -1.0; var perLocked = -1.0
         if (legend) { game.rodOn = true; game.pwMin = 0.14; game.pwMax = 0.6 }
         brain.log = mutableListOf()
         val limit = 20 * 60 * 1000L     // 최대 20분(시뮬레이션 시간)
@@ -27,6 +29,7 @@ class SimTest {
                 brain.reset(game.now); stopUntil = 0; nextStop = game.now + restart; restarts++
             }
             brain.step(game.now, b, g, game)
+            if (freeze && latLocked < 0 && game.powers.size >= 6) { latLocked = brain.latencyMs; perLocked = brain.period }
         }
         val later = game.powers.drop(3)                 // 처음 3번은 학습·보정 중
         val avgPow = if (later.isEmpty()) 0.0 else later.average()
@@ -50,6 +53,11 @@ class SimTest {
         } else assertTrue("10번 못 잡음: $msg", game.caught >= target)
         if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= if (drop > 0) 24 else 12)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
         // 정지·시작 테스트: 게이지 도중에 멈추면 그 한 번은 약하게 던져지는 게 정상 → "계속 잘 되는지"만 봄
+        if (freeze) {
+            println("학습 멈춤: 6번째 던진 뒤 지연 $latLocked → 끝 ${brain.latencyMs}, 주기 $perLocked → ${brain.period}")
+            assertTrue("학습 멈춤인데 지연이 바뀜", latLocked == brain.latencyMs)
+            assertTrue("학습 멈춤인데 주기가 바뀜", perLocked == brain.period)
+        }
         if (legend) {
             println("전설만: 건너뜀 ${game.skips} 잘못 건너뜀 ${game.wrongSkips} 잘못 낚음 ${game.wrongCatches} 마지막 비율 ${brain.lastRatio}")
             assertTrue("건너뛰지 않음", game.skips > 0)
@@ -108,6 +116,9 @@ class SimTest {
     @Test fun legend1() { run(61, legend = true) }
     @Test fun legend2() { run(62, legend = true, jump = true) }
     @Test fun legend3() { run(63, legend = true) }
+    // 학습 멈춤: 배운 값이 더 바뀌지 않고 낚시도 잘 되는지
+    @Test fun freeze1() { run(71, freeze = true) }
+    @Test fun freeze2() { run(72, freeze = true) }
     // 시스템이 가끔 누름을 몰래 끊는 경우(초당 0.4번): 화면을 보고 다시 눌러서 계속 낚는지
     @Test fun drop1() { run(21, drop = 0.4) }
     @Test fun drop2() { run(22, drop = 0.4) }
