@@ -12,6 +12,10 @@ interface Touch {
     fun reHold() = hold()
     /** 뗌이 안 들어간 것 같을 때 확실히 떼기 */
     fun forceRelease() = release()
+    /** 낚싯대 칸 빠르게 2번 탭 (내려놨다 다시 들기 = 이번 물고기 건너뛰기). 안 쓰면(꺼짐·위치 없음) false */
+    fun rodToggle() {}
+    /** 전설 이상만 낚기를 쓰는지 (켜짐 + 낚싯대 위치 있음) */
+    fun rodEnabled(): Boolean = false
     /** 점프 버튼을 ms 동안 누르기. 점프를 안 쓰면(꺼짐·위치 없음) false */
     fun jump(ms: Long): Boolean = false
 }
@@ -33,6 +37,12 @@ class Brain {
     private var lastSeen = 0L
     var holding = false; private set
     var catches = 0; private set
+    // 전설 이상만 낚기: 작은 칸 폭 / 큰 칸 폭 비율로 등급 추정 (작은 칸이 작을수록 높은 등급)
+    var skipped = 0; private set
+    var lastRatio = -1.0; private set       // 이번 물고기의 비율 (패널 표시)
+    var lastJudge = ""; private set          // "낚음" / "건너뜀" / "모름"
+    var trackW = 0                           // 낮에 재 둔 큰 칸 폭 (밤엔 테두리가 안 보여서)
+    private val ratios = ArrayList<Double>(); private var judged = false; private var ignoreBarUntil = 0L
     var retries = 0; private set
     var gaugeProblem = false; private set   // 게이지를 계속 못 찾아 멈춤
     private var gaugeMiss = 0
@@ -55,7 +65,10 @@ class Brain {
 
     val TAP_MS = 60L
     val JUMP_MS = 200L         // 점프 버튼 누르는 시간
-    val JUMP_GAP = 50L         // 점프 뗀 뒤 차징 탭까지 (제스처가 겹치지 않게)
+    val JUMP_GAP = 50L
+    val JUDGE_MS = 500L        // 등급 판단에 쓰는 시간 (낚기 시작 후)
+    val LEGEND_MAX = 0.37      // 작은 칸 / 큰 칸 비율이 이 이하면 전설 이상 (사진: 35%)
+    val ROD_WAIT_MS = 770L     // 낚싯대 2번 탭(약 0.27초) + 0.5초 기다린 뒤 다시 던지기         // 점프 뗀 뒤 차징 탭까지 (제스처가 겹치지 않게)
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
     // 게이지 관찰
@@ -134,6 +147,39 @@ class Brain {
         go(St.CHARGE, now)
     }
 
+    private fun enterFight(now: Long, b: BarState, t: Touch) {
+        go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0
+        ratios.clear(); judged = false; lastRatio = -1.0; lastJudge = ""
+        if (judge(now, b, t)) return
+        fight(now, b, t)
+    }
+
+    /**
+     * 전설 이상만 낚기: 낚기 시작 후 0.5초 동안 비율을 모아 중앙값으로 판단.
+     * 비율이 LEGEND_MAX보다 크면(작은 칸이 큼 = 낮은 등급) 낚싯대 칸 2번 탭으로 건너뛰고 다시 던짐.
+     * 건너뛰었으면 true
+     */
+    private fun judge(now: Long, b: BarState, t: Touch): Boolean {
+        if (b.trackW > 0) trackW = b.trackW
+        if (judged) return false
+        val tw = if (b.trackW > 0) b.trackW else trackW
+        if (tw > 0) ratios.add(b.pillW.toDouble() / tw)
+        if (now - stAt < JUDGE_MS || ratios.size < 3) {
+            if (now - stAt > JUDGE_MS * 4) { judged = true; lastJudge = "모름" }   // 큰 칸 폭을 모르면 그냥 낚음
+            return false
+        }
+        judged = true
+        lastRatio = ratios.sorted()[ratios.size / 2]
+        if (lastRatio <= LEGEND_MAX) { lastJudge = "낚음"; return false }
+        if (!t.rodEnabled()) { lastJudge = "낚음"; return false }   // 기능 꺼짐·위치 없음 → 그냥 낚음
+        if (holding) { t.release(); holding = false }
+        t.rodToggle()
+        lastJudge = "건너뜀"; skipped++
+        ignoreBarUntil = now + 1500                // 사라지는 바를 다시 보고 또 건너뛰지 않게
+        go(St.COOL, now); stAt = now + ROD_WAIT_MS
+        return true
+    }
+
     /** 프레임마다 호출 */
     fun step(now: Long, b: BarState?, g: Double?, t: Touch, barChecked: Boolean = true) {
         bar = b; gv = g
@@ -155,8 +201,8 @@ class Brain {
 
         // 어느 단계든 바가 2번 연속 보이면 바로 낚기
         if (st != St.FIGHT && st != St.WAIT && barChecked) {
-            barSeen = if (b != null) barSeen + 1 else 0
-            if (barSeen >= 2) { barSeen = 0; go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; fight(now, b!!, t); return }
+            barSeen = if (b != null && now >= ignoreBarUntil) barSeen + 1 else 0
+            if (barSeen >= 2) { barSeen = 0; enterFight(now, b!!, t); return }
         } else if (barChecked) barSeen = 0
 
         when (st) {
@@ -177,10 +223,14 @@ class Brain {
                     }
                 }
                 seen = if (b != null) seen + 1 else 0
-                if (seen >= 2) { go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; fight(now, b!!, t) }
+                if (seen >= 2 && now >= ignoreBarUntil) enterFight(now, b!!, t)
             }
             St.FIGHT -> {
-                if (b != null) { lastSeen = now; fight(now, b, t) }
+                if (b != null) {
+                    lastSeen = now
+                    if (judge(now, b, t)) return
+                    fight(now, b, t)
+                }
                 else if (now - lastSeen > 2500) {   // 이펙트로 잠깐 가려져도 바로 끝내지 않음
                     if (holding) { t.release(); holding = false }
                     catches++

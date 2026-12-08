@@ -1,7 +1,8 @@
 package com.example.fishmacro
 
 /** 낚시 미니게임 바 상태: 물고기 선 x, 작은 바 좌우 */
-data class BarState(val fishX: Int, val pillL: Int, val pillR: Int, val cy: Int) {
+/** trackW: 큰 칸(테두리) 폭. 테두리로 찾았을 때만 > 0 (밤에는 0) */
+data class BarState(val fishX: Int, val pillL: Int, val pillR: Int, val cy: Int, val trackW: Int = 0) {
     val pillC get() = (pillL + pillR) / 2
     val pillW get() = pillR - pillL
 }
@@ -176,7 +177,7 @@ object Detector {
             val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
             if (bd.right - bd.left >= 20 && y1 - y0 >= 6) {
                 val r = core(a, w, bd.left, bd.right, y0, y1)
-                if (r != null) { lastBand = bd; return r }
+                if (r != null) { lastBand = bd; return r.copy(trackW = bd.right - bd.left) }
             }
         }
         lastBand = null

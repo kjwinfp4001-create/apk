@@ -5,11 +5,12 @@ import org.junit.Test
 
 class SimTest {
     /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
-    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false): String {
+    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false): String {
         val game = FakeGame(seed, drop)
         val brain = Brain()
         brain.reset(0)
         game.jumpOn = jump
+        if (legend) { game.rodOn = true; game.pwMin = 0.14; game.pwMax = 0.6 }
         brain.log = mutableListOf()
         val limit = 20 * 60 * 1000L     // 최대 20분(시뮬레이션 시간)
         var nextStop = restart; var stopUntil = 0L; var restarts = 0
@@ -49,6 +50,12 @@ class SimTest {
         } else assertTrue("10번 못 잡음: $msg", game.caught >= target)
         if (frame < 100) assertTrue("놓친 게 많음: $msg", game.lost <= if (drop > 0) 24 else 12)  // 지연이 크고 물고기가 빠르면 사람도 놓칠 수 있음
         // 정지·시작 테스트: 게이지 도중에 멈추면 그 한 번은 약하게 던져지는 게 정상 → "계속 잘 되는지"만 봄
+        if (legend) {
+            println("전설만: 건너뜀 ${game.skips} 잘못 건너뜀 ${game.wrongSkips} 잘못 낚음 ${game.wrongCatches} 마지막 비율 ${brain.lastRatio}")
+            assertTrue("건너뛰지 않음", game.skips > 0)
+            assertTrue("작은 칸이 작은데(높은 등급) 건너뜀 ${game.wrongSkips}번", game.wrongSkips == 0)
+            assertTrue("작은 칸이 큰데(낮은 등급) 낚음 ${game.wrongCatches}번", game.wrongCatches == 0)
+        }
         if (jump) assertTrue("점프를 안 함: 점프 ${game.jumps}번, 던짐 ${game.powers.size}번", game.jumps >= game.powers.size)
         if (restart > 0) { } else if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
         else assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
@@ -97,6 +104,10 @@ class SimTest {
     @Test fun jump1() { run(51, jump = true) }
     @Test fun jump2() { run(52, jump = true) }
     @Test fun jump3() { run(53, jump = true) }
+    // 전설 이상만 낚기: 작은 칸이 큰(낮은 등급) 물고기는 건너뛰고, 작은(높은 등급) 물고기만 낚는지
+    @Test fun legend1() { run(61, legend = true) }
+    @Test fun legend2() { run(62, legend = true, jump = true) }
+    @Test fun legend3() { run(63, legend = true) }
     // 시스템이 가끔 누름을 몰래 끊는 경우(초당 0.4번): 화면을 보고 다시 눌러서 계속 낚는지
     @Test fun drop1() { run(21, drop = 0.4) }
     @Test fun drop2() { run(22, drop = 0.4) }

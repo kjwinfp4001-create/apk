@@ -74,6 +74,14 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
     override fun reHold() { appHold = true; add(now + inputLag, 1) }
     /** 점프: 게임 쪽 누를 곳과 다른 버튼이라 낚시에는 영향 없음 (횟수만 셈) */
     var jumpOn = false; var jumps = 0
+    // 전설 이상만 낚기 시험용: 작은 칸 폭 범위(큰 칸 대비), 낚싯대 2번 탭 → 이번 물고기 놓아줌
+    var pwMin = 0.14; var pwMax = 0.35
+    var rodOn = false; var skips = 0; var wrongSkips = 0; var wrongCatches = 0
+    override fun rodEnabled() = rodOn
+    override fun rodToggle() {
+        val r = pw / L
+        if (phase == P.FIGHT) { skips++; if (r < 0.33) wrongSkips++; phase = P.END; phaseAt = now; endMs = 300 }
+    }
     override fun jump(ms: Long): Boolean { if (!jumpOn) return false; jumps++; return true }
     override fun forceRelease() { appHold = false; add(now + inputLag, 2) }
     var drops = 0   // 시스템이 누름을 몰래 끊은 횟수
@@ -125,7 +133,7 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
             P.FROZEN -> if (now - phaseAt > 1000) phase = P.CAST   // 던진 뒤 게이지가 1초 멈춰 보임
             P.CAST -> if (now >= biteAt) {
                 phase = P.FIGHT; phaseAt = now; fightAt = now
-                pw = L * rnd.nextDouble(0.14, 0.35)
+                pw = L * rnd.nextDouble(pwMin, pwMax)
                 pillX = (L - pw) / 2; pillV = 0.0
                 fishX = L * rnd.nextDouble(0.2, 0.8); fishT = fishX
                 fishSpd = L * rnd.nextDouble(0.25, 0.55); fishNext = now + 1000
@@ -149,7 +157,7 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
                 if (now - fightAt > 2500) { biasSum += (fishX - (pillX + pw / 2)) / pw; biasN++; centerSum += kotlin.math.abs(fishX - (pillX + pw / 2)) / (pw / 2) }  // 시작 직후(멈춤+따라잡기)는 빼고   // 물고기가 작은 바 가운데서 얼마나 벗어났나(작은 바 폭 기준)
                 val inside = fishX >= pillX && fishX <= pillX + pw
                 progress += if (inside) dt * 0.22 else -dt * 0.18
-                if (progress >= 1) { caught++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
+                if (progress >= 1) { caught++; if (rodOn && pw / L > 0.41) wrongCatches++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
                 if (progress <= 0) { lost++; phase = P.END; phaseAt = now; endMs = rnd.nextLong(1000, 2500) }
                 pillVel = pillV
             }
