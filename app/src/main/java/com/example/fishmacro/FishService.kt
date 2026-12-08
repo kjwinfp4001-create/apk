@@ -72,6 +72,7 @@ class FishService : Service() {
         }
     }
     private var jumpX = -1f; private var jumpY = -1f
+    @Volatile private var lowLag = false; private var lastProcT = 0L
     private var rodX = -1f; private var rodY = -1f
     private var jumpBtn: View? = null; private var rodBtn: View? = null
 
@@ -212,6 +213,9 @@ class FishService : Service() {
             val s = screenSize()
             if (s.x != scrW || s.y != scrH) { bg.post { setupCapture() }; return } // 회전 대응 (finally에서 닫힘)
             val ts = nowMs()   // 탭 예약과 같은 시계 사용
+            // 렉 줄이기(앱 설정): 분석은 0.05초에 1번(초당 20번)만, 나머지 화면은 바로 버림
+            if (lowLag && autoMode == 0 && ts - lastProcT < 50) return
+            lastProcT = ts
             if (autoMode != 0) autoStep(img, ts)
             val idle = !running
             frameNo++
@@ -366,6 +370,7 @@ class FishService : Service() {
     }
 
     private fun updateStatus() {
+        lowLag = prefs.getBoolean("lowLag", false)
         val jOn = prefs.getBoolean("jumpOn", false)
         jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
         val lOn = prefs.getBoolean("legendOnly", false)

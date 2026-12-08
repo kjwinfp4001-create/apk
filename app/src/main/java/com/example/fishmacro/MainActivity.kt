@@ -116,6 +116,7 @@ class MainActivity : Activity() {
         }
         toggle("jumpOn", "점프 후 던지기", "차징 전에 점프 버튼을 0.2초 누름 (패널에서 점프 위치 지정)")
         toggle("legendOnly", "에픽 이상만 낚기", "작은 칸이 크면(낮은 등급) 낚싯대 칸 2번 탭으로 건너뜀 (패널에서 낚싯대 칸 지정)")
+        toggle("lowLag", "렉 줄이기", "화면 분석을 초당 20번만 (폰이 뜨거울 때 켜기, 반응이 조금 느려질 수 있음)")
         stats.removeAllViews()
         fun stat(name: String, v: String, mark: Boolean, first: Boolean) {
             if (!first) stats.addView(View(this).apply { setBackgroundColor(INK); layoutParams = LinearLayout.LayoutParams(dp(1), -1) })
