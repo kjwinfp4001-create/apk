@@ -1,0 +1,21 @@
+// PC(윈도우)용: 모바일 앱의 인식·판단 코드(Brain, Detector, AutoFind)를 그대로 같이 씀
+plugins { id("org.jetbrains.kotlin.jvm") }
+
+kotlin { jvmToolchain(17) }
+
+sourceSets {
+    main {
+        kotlin {
+            srcDir("../app/src/main/java")
+            include("com/example/fishmacro/Brain.kt", "com/example/fishmacro/Detector.kt", "com/example/fishmacro/AutoFind.kt",
+                "com/example/fishmacro/desktop/**")
+        }
+    }
+}
+
+tasks.jar {
+    archiveFileName.set("FishMacro.jar")
+    manifest { attributes["Main-Class"] = "com.example.fishmacro.desktop.MainKt" }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(configurations.runtimeClasspath.get().map { if (it.isDirectory) it else zipTree(it) })
+}

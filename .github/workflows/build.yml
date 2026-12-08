@@ -9,6 +9,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
+      - name: PC판 컴파일 확인
+        run: gradle :desktop:jar --no-daemon
       - name: 시뮬레이터 테스트
         run: gradle :app:testDebugUnitTest --no-daemon
       - run: gradle :app:assembleDebug --no-daemon
@@ -18,4 +20,28 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with: { tag_name: "build-${{ github.run_number }}", files: app/build/outputs/apk/debug/app-debug.apk }
+    permissions: { contents: write }
+
+  # PC(윈도우)판: 설치 없이 실행하는 FishMacro.exe 폴더를 zip으로
+  desktop:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :desktop:jar --no-daemon
+      - name: exe 만들기
+        shell: pwsh
+        run: |
+          jpackage --type app-image --input desktop/build/libs --main-jar FishMacro.jar --main-class com.example.fishmacro.desktop.MainKt --name FishMacro --dest out
+          Compress-Archive -Path out/FishMacro -DestinationPath FishMacro-PC.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: FishMacro-PC, path: FishMacro-PC.zip }
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "build-${{ github.run_number }}", files: FishMacro-PC.zip }
     permissions: { contents: write }
