@@ -203,7 +203,9 @@ class Brain {
         if (g != null || b != null) lastAny = now
 
         // 입질이 1분 동안 안 오거나, 게이지도 바도 1분 동안 안 보이면 다시 던지기
-        if ((st == St.WAIT && now - stAt > 60_000) ||
+        // 던지는 중(게이지 보는 중·던짐)이 탭한 뒤 1분을 넘어도 다시 (던지는 중↔던짐을 계속 오가며 멈춘 경우)
+        if (((st == St.CHARGE || st == St.THROW) && now - tapAt > 60_000) ||
+            (st == St.WAIT && now - stAt > 60_000) ||
             (st != St.FIGHT && st != St.IDLE && st != St.PAUSE && st != St.CHARGE && now - lastAny > 60_000)) {
             if (holding) { t.release(); holding = false }
             retries++; lastAny = now
