@@ -1,5 +1,5 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on: workflow_dispatch   # 모바일은 build-83(40번째) 그대로: 자동 빌드 안 함, 필요할 때만 수동으로
 jobs:
   build:
     runs-on: ubuntu-latest

@@ -16,6 +16,9 @@ sourceSets {
 dependencies {
     // 게임 창이 앞에 있어도 D·M 키를 감지 (전역 단축키)
     implementation("com.github.kwhat:jnativehook:2.2.2")
+    // 빠른 화면 캡처(GDI)·로블록스 창 앞으로
+    implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("net.java.dev.jna:jna-platform:5.14.0")
 }
 
 tasks.jar {

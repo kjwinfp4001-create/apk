@@ -1,5 +1,8 @@
 name: PC만 빌드
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths: ["desktop/**", "app/src/main/java/**", ".github/workflows/pc.yml"]
 jobs:
   desktop:
     runs-on: windows-latest
@@ -15,7 +18,10 @@ jobs:
         run: |
           jpackage --type app-image --input desktop/build/libs --main-jar FishMacro.jar --main-class com.example.fishmacro.desktop.MainKt --name FishMacro --dest out
           Compress-Archive -Path out/FishMacro -DestinationPath FishMacro-PC.zip
+          # 설치 파일 (바탕화면 아이콘·시작 메뉴)
+          jpackage --type exe --input desktop/build/libs --main-jar FishMacro.jar --main-class com.example.fishmacro.desktop.MainKt --name FishMacro --app-version "1.0.${{ github.run_number }}" --win-shortcut --win-menu --win-dir-chooser --dest setup
+          Move-Item (Get-ChildItem setup/*.exe | Select-Object -First 1).FullName FishMacro-Setup.exe
       - name: Release
         uses: softprops/action-gh-release@v2
-        with: { tag_name: "pc-${{ github.run_number }}", files: FishMacro-PC.zip }
+        with: { tag_name: "pc-${{ github.run_number }}", files: "FishMacro-PC.zip\nFishMacro-Setup.exe" }
     permissions: { contents: write }

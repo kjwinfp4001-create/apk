@@ -132,8 +132,42 @@ class Home {
             }.onClick { Cfg.put(key, !on); Cfg.save(); refresh() })
             settings.add(r); settings.add(D.hLine())
         }
+        // 고르기 줄: 이름·설명 + 버튼들 (고른 것 노랑)
+        fun choice(title: String, sub: String, key: String, def: Int, names: List<String>) {
+            val cur = Cfg.int(key, def)
+            D.row().apply {
+                border = EmptyBorder(10, 0, 10, 0)
+                add(D.col().apply { add(D.label(title, 15f, bold = true)); add(D.label("<html><div style='width:190px'>$sub</div></html>", 12f, D.SUB)) })
+                add(Box.createHorizontalGlue())
+                for ((i, t) in names.withIndex()) {
+                    add(Box.createHorizontalStrut(4))
+                    val bw = if (t.length > 2) 76 else 44
+                    add(D.Btn(t, 14f, if (i == cur) D.YEL else D.BG, if (i == cur) 2 else 1).apply { preferredSize = Dimension(bw, 40); maximumSize = Dimension(bw, 40) }
+                        .onClick { Cfg.put(key, i); Cfg.save(); refresh() })
+                }
+                settings.add(this)
+            }
+            settings.add(D.hLine())
+        }
+        choice("던지기 방식", "단순: 정한 시간만큼 꾹 눌렀다 떼기 (참고 프로그램) · 최고점: 게이지 보고 떼기", "throwMode", 0, listOf("단순", "최고점 찾기"))
+        if (Cfg.int("throwMode", 0) == 0) {
+            val ms = Cfg.int("castMs", 500)
+            D.row().apply {
+                border = EmptyBorder(10, 0, 10, 0)
+                add(D.col().apply { add(D.label("누르는 시간", 15f, bold = true)); add(D.label("단순 던지기 (참고 프로그램 0.5초)", 12f, D.SUB)) })
+                add(Box.createHorizontalGlue())
+                fun btn(t: String, d: Int) = D.Btn(t, 18f, D.BG, 1).apply { preferredSize = Dimension(44, 40); maximumSize = Dimension(44, 40) }
+                    .onClick { Cfg.put("castMs", (ms + d).coerceIn(100, 3000)); Cfg.save(); refresh() }
+                add(btn("−", -100))
+                add(D.label("%.1f초".format(ms / 1000.0), 17f, mono = true).apply { horizontalAlignment = SwingConstants.CENTER; preferredSize = Dimension(72, 30); maximumSize = Dimension(72, 30) })
+                add(btn("+", 100))
+                settings.add(this)
+            }
+            settings.add(D.hLine())
+        }
+        choice("조종 방식", "단순: 물고기가 가운데보다 오른쪽이면 누르고 왼쪽이면 떼기 (참고 프로그램)", "fightMode", 0, listOf("단순", "가운데 맞추기"))
         toggle("jumpOn", "점프 후 던지기", "차징 전에 스페이스를 0.2초 누름")
-        toggle("legendOnly", "물고기 구분", "작은 칸이 기준보다 크면(낮은 등급) 낚싯대 칸 2번 클릭으로 건너뜀 (패널에서 낚싯대 칸 지정)")
+        toggle("legendOnly", "물고기 구분", "작은 칸이 기준보다 크면(낮은 등급) 낚싯대 내리기 키 → 0.6초 → 들기 키로 건너뜀 (패널에서 키 지정)")
         // 물고기 구분 기준: [−] 40% [+]
         val pct = Cfg.int("legendPct", 40)
         D.row().apply {
@@ -148,9 +182,9 @@ class Home {
             settings.add(this)
         }
         settings.add(D.hLine())
-        // 가운데 맞추기: [약] [중] [강]
+        // 가운데 맞추기: [약] [중] [강] (조종 방식이 "가운데 맞추기"일 때만)
         val cm = Cfg.int("centerMode", 2)
-        D.row().apply {
+        if (Cfg.int("fightMode", 0) == 1) D.row().apply {
             border = EmptyBorder(10, 0, 10, 0)
             add(D.col().apply { add(D.label("가운데 맞추기", 15f, bold = true)); add(D.label("물고기를 작은 칸 1/2 지점에 두는 세기", 12f, D.SUB)) })
             add(Box.createHorizontalGlue())
@@ -159,9 +193,8 @@ class Home {
                 add(D.Btn(t, 15f, if (i == cm) D.YEL else D.BG, if (i == cm) 2 else 1).apply { preferredSize = Dimension(44, 40); maximumSize = Dimension(44, 40) }
                     .onClick { Cfg.put("centerMode", i); Cfg.save(); refresh() })
             }
-            settings.add(this)
+            settings.add(this); settings.add(D.hLine())
         }
-        settings.add(D.hLine())
         toggle("lowLag", "렉 줄이기", "화면 분석을 초당 20번만 (PC가 느릴 때 켜기, 반응이 조금 느려질 수 있음)")
 
         stats.removeAll()
@@ -192,16 +225,23 @@ class Overlay(private val home: Home) {
     private val robot = Robot()          // 화면 캡처용
     private val inRobot = Robot()        // 마우스·키보드용
     private val input = Executors.newSingleThreadScheduledExecutor()
-    private val screen = Toolkit.getDefaultToolkit().screenSize
-    /** 분석 해상도: 폰(절반 해상도 약 1170px)과 비슷하게 */
-    private val SCALE = (1170.0 / screen.width).coerceIn(0.4, 1.0)
+    private val screen = Toolkit.getDefaultToolkit().screenSize      // 자바 좌표 (배율 적용된 크기)
+    /** 윈도우 배율 (100% = 1.0). 캡처·인식은 실제 화면 픽셀, 마우스·창은 자바 좌표 */
+    private val ds = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration.defaultTransform.scaleX
+    private fun phys(v: Int) = Math.round(v * ds).toInt()
 
     @Volatile var running = false
     @Volatile private var alive = true
-    private var roi = Rectangle(Cfg.int("l", 0), Cfg.int("t", 0), Cfg.int("w", 0), Cfg.int("h", 0))
+    private var roi = Rectangle(Cfg.int("l", 0), Cfg.int("t", 0), Cfg.int("w", 0), Cfg.int("h", 0)).let {
+        // 처음이면 참고 프로그램의 화면 비율 (가로 34%, 세로 68.5%, 크기 32% × 2.5%)
+        if (it.isEmpty) Rectangle((screen.width * 0.34).toInt(), (screen.height * 0.685).toInt(), (screen.width * 0.32).toInt(), maxOf(8, (screen.height * 0.025).toInt())) else it
+    }
     private var groi = Rectangle(Cfg.int("gl", 0), Cfg.int("gt", 0), Cfg.int("gw", 0), Cfg.int("gh", 0))
-    private var pressX = Cfg.int("px", -1); private var pressY = Cfg.int("py", -1)
-    private var rodX = Cfg.int("rx", -1); private var rodY = Cfg.int("ry", -1)
+    // 누를 곳: 처음이면 참고 프로그램처럼 화면 가운데 위 (50%, 30%)
+    private var pressX = Cfg.int("px", -1).let { if (it < 0) screen.width / 2 else it }
+    private var pressY = Cfg.int("py", -1).let { if (it < 0) (screen.height * 0.3).toInt() else it }
+    // 낚싯대 키 (자바 키 코드): 내리기(기본 1), 들기(기본 2)
+    private var rodDownKey = Cfg.int("rodDown", KeyEvent.VK_1); private var rodUpKey = Cfg.int("rodUp", KeyEvent.VK_2)
     @Volatile private var last: BarState? = null
     @Volatile private var lastCap: Rectangle? = null
     @Volatile private var gv: Double? = null
@@ -215,42 +255,48 @@ class Overlay(private val home: Home) {
     private var held = false
     private fun down() { inRobot.mouseMove(pressX, pressY); inRobot.mousePress(InputEvent.BUTTON1_DOWN_MASK) }
     private fun up() { inRobot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
+    private var charging = false
     private val touch = object : Touch {
-        override fun press(ms: Long) { input.execute { down() }; input.schedule({ up() }, ms, TimeUnit.MILLISECONDS) }
+        override fun press(ms: Long) {
+            if (brain.simpleCastMs == 0L) {
+                // 최고점 찾기: PC는 탭 없이 "꾹 누르기 시작 → 게이지 보고 최고점에 떼기"
+                if (!charging && ms == brain.TAP_MS) { charging = true; input.execute { down() }; return }
+                if (charging) { charging = false; input.schedule({ up() }, ms, TimeUnit.MILLISECONDS); return }
+            }
+            input.execute { down() }; input.schedule({ up() }, ms, TimeUnit.MILLISECONDS)
+        }
         override fun hold() { if (!held) { held = true; input.execute { down() } } }
         override fun release() { if (held) { held = false; input.execute { up() } } }
         override fun reHold() { held = true; input.execute { up(); down() } }
-        override fun forceRelease() { held = false; input.execute { up() } }
+        override fun forceRelease() { held = false; charging = false; input.execute { up() } }
         override fun jump(ms: Long): Boolean {
             if (!Cfg.bool("jumpOn", false)) return false
             input.execute { inRobot.keyPress(KeyEvent.VK_SPACE) }
             input.schedule({ inRobot.keyRelease(KeyEvent.VK_SPACE) }, ms, TimeUnit.MILLISECONDS)
             return true
         }
-        override fun rodEnabled() = Cfg.bool("legendOnly", false) && rodX >= 0
+        override fun rodEnabled() = Cfg.bool("legendOnly", false) && rodDownKey > 0 && rodUpKey > 0
         override fun rodToggle() {
-            // 누름을 뗀 직후라 조금 뒤에: 클릭(0.06초) → 0.15초 → 클릭
-            fun click(at: Long) {
-                input.schedule({ inRobot.mouseMove(rodX, rodY); inRobot.mousePress(InputEvent.BUTTON1_DOWN_MASK) }, at, TimeUnit.MILLISECONDS)
-                input.schedule({ inRobot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }, at + 60, TimeUnit.MILLISECONDS)
+            // 누름을 뗀 직후라 조금 뒤에: 내리기 키 → 0.6초 → 들기 키 (그 뒤 1초 기다렸다 처음부터: brain.rodWaitMs)
+            fun key(code: Int, at: Long) {
+                input.schedule({ inRobot.keyPress(code) }, at, TimeUnit.MILLISECONDS)
+                input.schedule({ inRobot.keyRelease(code) }, at + 50, TimeUnit.MILLISECONDS)
             }
-            click(50); click(50 + 60 + 150)
+            key(rodDownKey, 50); key(rodUpKey, 50 + 600)
         }
     }
 
     // ---- 화면 캡처 ----
-    /** 화면 범위를 캡처해서 분석 해상도로 줄인 픽셀(0xRRGGBB) */
+    /** 화면 범위(자바 좌표)를 실제 화면 픽셀로 캡처 (0xRRGGBB). 빠른 GDI, 안 되면 기본 캡처 */
     private fun grab(r: Rectangle): Pair<Rectangle, IntArray>? {
         val rr = r.intersection(Rectangle(0, 0, screen.width, screen.height))
         if (rr.width < 4 || rr.height < 4) return null
-        val src = robot.createScreenCapture(rr)
-        val w = maxOf(4, (rr.width * SCALE).toInt()); val h = maxOf(4, (rr.height * SCALE).toInt())
-        val dst = BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-        val g = dst.createGraphics()
-        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
-        g.drawImage(src, 0, 0, w, h, null); g.dispose()
-        val px = (dst.raster.dataBuffer as DataBufferInt).data
-        return Rectangle((rr.x * SCALE).toInt(), (rr.y * SCALE).toInt(), w, h) to px
+        val pr = Rectangle(phys(rr.x), phys(rr.y), phys(rr.width), phys(rr.height))
+        Gdi.grab(pr.x, pr.y, pr.width, pr.height)?.let { return pr to it }
+        val img = robot.createMultiResolutionScreenCapture(rr).resolutionVariants.last()
+        val dst = BufferedImage(pr.width, pr.height, BufferedImage.TYPE_INT_RGB)
+        val g = dst.createGraphics(); g.drawImage(img, 0, 0, pr.width, pr.height, null); g.dispose()
+        return pr to (dst.raster.dataBuffer as DataBufferInt).data
     }
 
     // ---- 패널 UI ----
@@ -302,10 +348,7 @@ class Overlay(private val home: Home) {
         val body = D.col().apply { border = EmptyBorder(0, 8, 8, 8) }
         startBtn.maximumSize = Dimension(Int.MAX_VALUE, 44); startBtn.preferredSize = Dimension(230, 44)
         startBtn.onClick {
-            if (roi.isEmpty || groi.isEmpty || pressX < 0) { updateStatus(); return@onClick }
-            running = !running
-            restartLogic(); updateStatus()
-            if (running) collapse(true)   // 시작하면 패널을 작게 접기 (바·게이지를 가리지 않게)
+            toggleRun()
         }
         body.add(startBtn)
         val ranges = D.row().apply { border = EmptyBorder(6, 0, 0, 0) }
@@ -326,10 +369,10 @@ class Overlay(private val home: Home) {
         ranges.add(rangeBtn("던지기 힘", D.BG, 2, true, { pickRegion(true) }, { startAuto(2) }))
         ranges.add(Box.createHorizontalStrut(6))
         ranges.add(rangeBtn("누를 곳", D.BG, 1, false, { pickPoint(false) }))
-        rodBtn = rangeBtn("낚싯대", D.BG, 1, false, { pickPoint(true) })
+        rodBtn = rangeBtn(rodLabel(), D.BG, 1, false, { pickRodKeys() })
         ranges.add(Box.createHorizontalStrut(6)); ranges.add(rodBtn)
         body.add(ranges)
-        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 단축키 물고기 칸 M / 던지기 힘 L", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
+        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 단축키 물고기 칸 M / 던지기 힘 L / 시작·정지 F8", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
         p.add(body)
 
         drag(header, panel)
@@ -337,7 +380,7 @@ class Overlay(private val home: Home) {
         panel.isAlwaysOnTop = true
         panel.focusableWindowState = false     // 패널을 눌러도 게임 창이 앞에 남게 (스페이스가 게임으로)
         panel.setSize(Dimension(260, 10)); panel.pack(); panel.setSize(260, panel.height)
-        panel.setLocation(16, 16)
+        panel.setLocation(Cfg.int("panelX", 16), Cfg.int("panelY", 16))
         panel.isVisible = true
         updateStatus()
     }
@@ -347,7 +390,7 @@ class Overlay(private val home: Home) {
         var sx = 0; var sy = 0; var ox = 0; var oy = 0; var moved = false
         handle.addMouseListener(object : MouseAdapter() {
             override fun mousePressed(e: MouseEvent) { sx = e.xOnScreen; sy = e.yOnScreen; ox = w.x; oy = w.y; moved = false }
-            override fun mouseReleased(e: MouseEvent) { if (!moved) onTap?.invoke() }
+            override fun mouseReleased(e: MouseEvent) { if (!moved) onTap?.invoke() else if (w === panel || w === bubble) { Cfg.put("panelX", w.x); Cfg.put("panelY", w.y); Cfg.save() } }
         })
         handle.addMouseMotionListener(object : MouseAdapter() {
             override fun mouseDragged(e: MouseEvent) {
@@ -376,7 +419,7 @@ class Overlay(private val home: Home) {
             }
         }
         bubble.contentPane = JPanel(BorderLayout()).apply { add(v) }
-        bubble.setSize(64, 36); bubble.setLocation(16, 16)
+        bubble.setSize(64, 36); bubble.setLocation(Cfg.int("panelX", 16), Cfg.int("panelY", 16))
         bubble.isAlwaysOnTop = true; bubble.focusableWindowState = false
         drag(v, bubble) { collapse(false) }
     }
@@ -409,8 +452,44 @@ class Overlay(private val home: Home) {
         Brain.St.PAUSE -> "던지기 힘 확인 필요"
     }
 
+    /** 참고 프로그램 기준 화면(1920×1080, 배율 100%)과 다르면 경고 */
+    private val screenWarn: String? = run {
+        val pw = phys(screen.width); val ph = phys(screen.height)
+        if (pw == 1920 && ph == 1080 && Math.abs(ds - 1.0) < 0.01) null
+        else "화면 ${pw}×${ph}, 배율 ${(ds * 100).toInt()}%: 기준(1920×1080, 100%)과 달라 단순 인식이 덜 정확할 수 있어요"
+    }
+
+    private fun rodLabel() = "낚싯대 ${KeyEvent.getKeyText(rodDownKey)}/${KeyEvent.getKeyText(rodUpKey)}"
+
+    // ---- 시작·정지: 3초 세고 시작, 로블록스 창을 앞으로 ----
+    private var countdown = 0
+    private var cdTimer: Timer? = null
+    fun toggleRun() {
+        if (running || countdown > 0) {
+            cdTimer?.stop(); countdown = 0; autoMsg = null
+            running = false; restartLogic(); updateStatus(); bubble.repaint(); return
+        }
+        if (roi.isEmpty || (groi.isEmpty && brain.simpleCastMs == 0L)) { updateStatus(); return }
+        collapse(true)   // 시작하면 패널을 작게 접기 (바·게이지를 가리지 않게)
+        countdown = 3; autoMsg = "3"; bubble.repaint()
+        cdTimer = Timer(1000) {
+            countdown--
+            if (countdown > 0) { autoMsg = "$countdown"; bubble.repaint() }
+            else {
+                cdTimer?.stop(); autoMsg = null
+                Roblox.toFront()
+                running = true; restartLogic(); updateStatus(); bubble.repaint()
+            }
+        }.apply { start() }
+    }
+
     private fun updateStatus() {
         lowLag = Cfg.bool("lowLag", false)
+        // PC 선택: 던지기 [단순 / 최고점 찾기], 조종 [단순 / 가운데 맞추기]
+        brain.simpleCastMs = if (Cfg.int("throwMode", 0) == 0) Cfg.int("castMs", 500).toLong() else 0L
+        brain.simpleFight = Cfg.int("fightMode", 0) == 0
+        brain.simpleDead = 3.0 * ds
+        brain.rodWaitMs = 50 + 600 + 50 + 1000   // 내리기 키 → 0.6초 → 들기 키 → 1초 뒤 처음부터
         brain.legendMax = Cfg.int("legendPct", 40) / 100.0
         brain.centerMode = Cfg.int("centerMode", 2)
         val lOn = Cfg.bool("legendOnly", false)
@@ -424,9 +503,10 @@ class Overlay(private val home: Home) {
         retryText.text = "${brain.retries}"
         val warn = buildList {
             if (roi.isEmpty) add("물고기 칸 범위를 지정하세요")
-            if (groi.isEmpty) add("던지기 힘 범위를 지정하세요")
-            if (pressX < 0) add("누를 곳을 지정하세요")
-            if (lOn && rodX < 0) add("낚싯대 칸을 안 정해서 등급 상관없이 다 낚아요")
+            if (groi.isEmpty && brain.simpleCastMs == 0L) add("던지기 힘 범위를 지정하세요")
+            if (lOn && (rodDownKey <= 0 || rodUpKey <= 0)) add("낚싯대 키를 안 정해서 등급 상관없이 다 낚아요")
+            if (screenWarn != null) add(screenWarn)
+            if (Log.has) add("오류 기록 있음: %APPDATA%\\FishMacro\\log.txt")
             if (brain.gaugeProblem) add("던지기 힘을 못 찾아서 멈췄어요. 던지기 힘 범위를 다시 지정하세요")
         }
         val lines = if (note.isNotEmpty()) listOf(note) + warn else warn
@@ -462,7 +542,8 @@ class Overlay(private val home: Home) {
     private fun save() {
         Cfg.put("l", roi.x); Cfg.put("t", roi.y); Cfg.put("w", roi.width); Cfg.put("h", roi.height)
         Cfg.put("gl", groi.x); Cfg.put("gt", groi.y); Cfg.put("gw", groi.width); Cfg.put("gh", groi.height)
-        Cfg.put("px", pressX); Cfg.put("py", pressY); Cfg.put("rx", rodX); Cfg.put("ry", rodY)
+        Cfg.put("px", pressX); Cfg.put("py", pressY); Cfg.put("rodDown", rodDownKey); Cfg.put("rodUp", rodUpKey)
+        Cfg.put("panelX", panel.x); Cfg.put("panelY", panel.y)
         Cfg.put("trackW", brain.trackW); Cfg.put("lat5", brain.latencyMs.toFloat())
         if (brain.recentPowers.isNotEmpty()) Cfg.put("avgPow5", brain.recentPowers.average().toFloat())
         Cfg.put("catches", baseCatches + brain.catches)
@@ -490,7 +571,7 @@ class Overlay(private val home: Home) {
                 val barChecked = idle || brain.needBar() || frameNo % 3 == 0L
                 last = if (!roi.isEmpty && barChecked) grab(roi)?.let { (r, a) ->
                     lastCap = r
-                    Detector.detect(a, r.width, r.height)?.let { it.copy(fishX = it.fishX + r.x, pillL = it.pillL + r.x, pillR = it.pillR + r.x, cy = it.cy + r.y) }
+                    RefDetect.bar(a, r.width, r.height)?.let { it.copy(fishX = it.fishX + r.x, pillL = it.pillL + r.x, pillR = it.pillR + r.x, cy = it.cy + r.y) }
                 } else null
                 gv = if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L)))
                     grab(groi)?.let { (r, a) -> Detector.gauge(a, r.width, r.height) } else null
@@ -504,6 +585,7 @@ class Overlay(private val home: Home) {
                 if (running) synchronized(brain) { brain.step(t0, last, gv, touch, barChecked) }
             } catch (e: Exception) {
                 note = "오류: ${e.message?.take(40)}"
+                Log.e("분석 오류: $e")
             }
             // 초당 최대 60번, 렉 줄이기면 20번
             val target = if (lowLag) 50 else 16
@@ -527,8 +609,8 @@ class Overlay(private val home: Home) {
     /** 화면 전체를 분석 해상도로. 내 작은 상자 자리는 회색으로 가림 */
     private fun fullFrame(): Pair<Rectangle, IntArray>? {
         val (r, a) = grab(Rectangle(0, 0, screen.width, screen.height)) ?: return null
-        val x0 = maxOf(0, (bubble.x * SCALE).toInt() - 2); val y0 = maxOf(0, (bubble.y * SCALE).toInt() - 2)
-        val x1 = minOf(r.width - 1, ((bubble.x + bubble.width) * SCALE).toInt() + 2); val y1 = minOf(r.height - 1, ((bubble.y + bubble.height) * SCALE).toInt() + 2)
+        val x0 = maxOf(0, phys(bubble.x) - 2); val y0 = maxOf(0, phys(bubble.y) - 2)
+        val x1 = minOf(r.width - 1, phys(bubble.x + bubble.width) + 2); val y1 = minOf(r.height - 1, phys(bubble.y + bubble.height) + 2)
         for (y in y0..y1) for (x in x0..x1) a[y * r.width + x] = 0x808080
         return r to a.copyOf()
     }
@@ -551,7 +633,7 @@ class Overlay(private val home: Home) {
 
     private fun finishAuto(mode: Int, b: AutoFind.Box?) {
         autoMode = 0; gFinder = null
-        val r = b?.let { Rectangle((it.left / SCALE).toInt(), (it.top / SCALE).toInt(), ((it.right - it.left + 1) / SCALE).toInt(), ((it.bottom - it.top + 1) / SCALE).toInt()) }
+        val r = b?.let { Rectangle((it.left / ds).toInt(), (it.top / ds).toInt(), ((it.right - it.left + 1) / ds).toInt(), ((it.bottom - it.top + 1) / ds).toInt()) }
         SwingUtilities.invokeLater {
             val name = if (mode == 1) "물고기 칸" else "던지기 힘"
             if (r != null) {
@@ -596,7 +678,7 @@ class Overlay(private val home: Home) {
                     // 아래: 인식한 작은 칸(노랑 줄)과 물고기(검은 점)
                     val b = last
                     if (!isGauge && b != null) {
-                        fun sx(capX: Int) = (capX / SCALE - (area.x - m)).toInt()
+                        fun sx(capX: Int) = (capX / ds - (area.x - m)).toInt()
                         val ly = y1 + 5
                         g2.color = D.YEL; g2.stroke = BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
                         g2.drawLine(sx(b.pillL), ly, sx(b.pillR), ly)
@@ -668,12 +750,12 @@ class Overlay(private val home: Home) {
     private fun pickPoint(rod: Boolean) {
         if (running) return
         panel.isVisible = false
-        val msg = if (rod) "게임의 낚싯대 칸을 클릭하세요 · 오른쪽 클릭: 취소" else "누를 곳을 클릭하세요 (버튼 없는 빈 곳) · 오른쪽 클릭: 취소"
+        val msg = "누를 곳을 클릭하세요 (버튼 없는 빈 곳) · 오른쪽 클릭: 취소"
         val (w, v) = pickerWindow(msg) { }
         v.addMouseListener(object : MouseAdapter() {
             override fun mouseReleased(e: MouseEvent) {
                 if (SwingUtilities.isLeftMouseButton(e)) {
-                    if (rod) { rodX = e.xOnScreen; rodY = e.yOnScreen } else { pressX = e.xOnScreen; pressY = e.yOnScreen }
+                    pressX = e.xOnScreen; pressY = e.yOnScreen
                     save()
                 }
                 w.dispose(); panel.isVisible = true; updateStatus()
@@ -685,6 +767,8 @@ class Overlay(private val home: Home) {
     // ---- 전역 단축키: M = 물고기 칸 자동, L = 던지기 힘 자동 (멈춰 있을 때만) ----
     private val keys = object : NativeKeyListener {
         override fun nativeKeyPressed(e: NativeKeyEvent) {
+            if (pickingRod > 0) { SwingUtilities.invokeLater { rodKeyPicked(e) }; return }
+            if (e.keyCode == NativeKeyEvent.VC_F8) { SwingUtilities.invokeLater { toggleRun() }; return }
             if (running || autoMode != 0) return
             when (e.keyCode) {
                 NativeKeyEvent.VC_M -> SwingUtilities.invokeLater { startAuto(1) }
@@ -692,6 +776,30 @@ class Overlay(private val home: Home) {
             }
         }
     }
+    // ---- 낚싯대 키 설정: 내리기 키 → 들기 키 순서로 누르기 ----
+    @Volatile private var pickingRod = 0
+    private var rodWin: JWindow? = null
+    private var newDown = 0
+    private fun pickRodKeys() {
+        if (running) return
+        panel.isVisible = false
+        pickingRod = 1
+        showRodMsg("낚싯대 내리기 키를 누르세요 (예: 1) · Esc: 취소")
+    }
+    private fun showRodMsg(msg: String) {
+        rodWin?.dispose()
+        val (w, _) = pickerWindow(msg) { }
+        rodWin = w; w.isVisible = true
+    }
+    private fun rodKeyPicked(e: NativeKeyEvent) {
+        val vk = e.rawCode   // 윈도우 키 코드 = 자바 키 코드 (숫자·글자·F키)
+        if (e.keyCode == NativeKeyEvent.VC_ESCAPE || vk <= 0) { pickingRod = 0; rodWin?.dispose(); panel.isVisible = true; return }
+        if (pickingRod == 1) { newDown = vk; pickingRod = 2; showRodMsg("낚싯대 들기 키를 누르세요 (예: 2) · Esc: 취소"); return }
+        rodDownKey = newDown; rodUpKey = vk; pickingRod = 0
+        rodWin?.dispose(); rodBtn.text = rodLabel(); save()
+        panel.isVisible = true; updateStatus()
+    }
+
     private fun hookKeys() {
         try {
             java.util.logging.Logger.getLogger(GlobalScreen::class.java.packageName).apply { level = java.util.logging.Level.OFF; useParentHandlers = false }

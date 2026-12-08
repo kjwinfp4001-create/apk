@@ -76,7 +76,14 @@ class Brain {
     val JUMP_GAP = 50L
     val JUDGE_MS = 500L        // 등급 판단에 쓰는 시간 (낚기 시작 후)
     var legendMax = 0.40       // 물고기 구분: 작은 칸 / 큰 칸 비율이 이 이하면 낚음 (앱 설정, 에픽 40% · 전설 38%)
-    val ROD_WAIT_MS = 1270L    // 낚싯대 2번 탭(약 0.27초) + 다시 든 뒤 1초 기다렸다가 처음부터         // 점프 뗀 뒤 차징 탭까지 (제스처가 겹치지 않게)
+    /** 낚싯대 내렸다 든 뒤 다시 던지기까지 (모바일: 2번 탭 약 0.27초 + 1초). PC는 키 간격이 달라서 바꿔 씀 */
+    var rodWaitMs = 1270L
+    // ---- PC판에서만 쓰는 선택 (기본값은 모바일 동작 그대로) ----
+    /** 단순 던지기: > 0이면 게이지를 안 보고 이 시간만큼 꾹 눌렀다 떼고 입질 대기 (참고 프로그램 방식) */
+    var simpleCastMs = 0L
+    /** 단순 조종: 물고기가 작은 칸 가운데보다 simpleDead 넘게 오른쪽이면 누르고, 왼쪽이면 뗌 (참고 프로그램 방식) */
+    var simpleFight = false
+    var simpleDead = 3.0
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
     // 게이지 관찰
@@ -119,7 +126,7 @@ class Brain {
     private var lastFrameT = 0L
     private var wPrev = -1.0; private var wMove = 0
 
-    fun needGauge() = st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW || st == St.PAUSE
+    fun needGauge() = simpleCastMs == 0L && (st == St.IDLE || st == St.COOL || st == St.CHARGE || st == St.THROW || st == St.PAUSE)
     fun needBar() = st == St.WAIT || st == St.FIGHT
 
     /** 처음 상태로 (정지·시작 때): 학습값·범위는 유지 */
@@ -149,6 +156,10 @@ class Brain {
     }
 
     private fun chargeTap(now: Long, t: Touch) {
+        if (simpleCastMs > 0) {   // 단순 던지기: 꾹 눌렀다 떼고 바로 입질 대기
+            t.press(simpleCastMs); tapAt = now; throwMs = simpleCastMs
+            go(St.WAIT, now); return
+        }
         t.press(TAP_MS); tapAt = now
         gaugeSeenAt = 0; gMax = -1.0; sT.clear(); sG.clear(); gPrev = -1.0; tUp = -1.0
         calDone = false; calStill = 0; calDir = 0; calPrev = -1.0; movingAfter = 0; missCounted = false
@@ -189,7 +200,7 @@ class Brain {
         t.rodToggle()
         lastJudge = "건너뜀"; skipped++
         ignoreBarUntil = now + 1500                // 사라지는 바를 다시 보고 또 건너뛰지 않게
-        go(St.COOL, now); stAt = now + ROD_WAIT_MS
+        go(St.COOL, now); stAt = now + rodWaitMs
         return true
     }
 
@@ -229,7 +240,7 @@ class Brain {
             St.THROW -> afterThrow(now, g, t)
             St.WAIT -> {
                 // 입질 대기 중에 움직이는 게이지가 보이면 던지기가 안 된 것 → 다시 누르기
-                if (g != null) {
+                if (g != null && simpleCastMs == 0L) {
                     if (wPrev >= 0 && abs(g - wPrev) > 0.02) wMove++
                     wPrev = g
                     if (wMove >= 3) {   // 게이지는 이미 떠 있으니 탭 없이 최고점만 다시 노림
@@ -437,6 +448,13 @@ class Brain {
      * 멈추는 데 필요한 거리까지 계산해서 누를지 뗄지 결정. 가속도는 화면을 보며 학습.
      */
     private fun fight(now: Long, b: BarState, t: Touch) {
+        if (simpleFight) {   // 단순 조종 (참고 프로그램 방식)
+            val diff = b.fishX - b.pillC
+            if (diff > simpleDead && !holding) { t.hold(); holding = true }
+            else if (diff < -simpleDead && holding) { t.release(); holding = false }
+            else if (holding) t.hold()
+            return
+        }
         if (hn == 8) { for (i in 0 until 7) { hT[i] = hT[i + 1]; hP[i] = hP[i + 1]; hF[i] = hF[i + 1] }; hn = 7 }
         hT[hn] = now.toDouble(); hP[hn] = b.pillC.toDouble(); hF[hn] = b.fishX.toDouble(); hn++
         if (b.pillW > 0) centerErr = centerErr * 0.95 + abs(b.fishX - b.pillC) / (b.pillW / 2.0) * 0.05
