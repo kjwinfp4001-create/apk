@@ -73,6 +73,7 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
     override fun release() { appHold = false; add(now + inputLag, 2) }
     override fun reHold() { appHold = true; add(now + inputLag, 1) }
     /** 점프: 게임 쪽 누를 곳과 다른 버튼이라 낚시에는 영향 없음 (횟수만 셈) */
+    var pattern = false
     var jumpOn = false; var jumps = 0
     // 전설 이상만 낚기 시험용: 작은 칸 폭 범위(큰 칸 대비), 낚싯대 2번 탭 → 이번 물고기 놓아줌
     var pwMin = 0.14; var pwMax = 0.35
@@ -150,7 +151,9 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
                 if (pillX < 0) { pillX = 0.0; pillV = 0.0 }
                 if (pillX > L - pw) { pillX = L - pw; pillV = 0.0 }
                 // 물고기: 랜덤 목표로 이동
-                if (now >= fishNext) { fishT = L * rnd.nextDouble(0.05, 0.95); fishNext = now + rnd.nextLong(400, 2000) }
+                // 시험용: 물고기가 왼쪽 끝 ↔ 오른쪽(85%)을 2.5초마다 오감
+                if (pattern) fishT = L * (if (((now - fightAt) / 2500) % 2 == 0L) 0.02 else 0.85)
+                else if (now >= fishNext) { fishT = L * rnd.nextDouble(0.05, 0.95); fishNext = now + rnd.nextLong(400, 2000) }
                 val d = fishT - fishX
                 fishX += d.coerceIn(-fishSpd * dt, fishSpd * dt)
                 // 진행도
