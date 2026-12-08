@@ -295,7 +295,7 @@ class FishService : Service() {
         ui.post {
             val name = if (mode == 1) "물고기 칸" else "던지기 힘"
             if (r != null) {
-                if (mode == 1) roi = r else { groi = r; brain.forgetGauge() }
+                if (mode == 1) { roi = r; brain.forgetTrack() } else { groi = r; brain.forgetGauge() }
                 save(); if (running) bg.post { brain.reset(nowMs()) }
                 autoMsg = "완료"
                 note = "$name 범위를 자동으로 맞췄어요"
@@ -651,7 +651,7 @@ class FishService : Service() {
                     x1 = e.rawX; y1 = e.rawY
                     val r = Rect(minOf(x0, x1).toInt(), minOf(y0, y1).toInt(), maxOf(x0, x1).toInt(), maxOf(y0, y1).toInt())
                     wm.removeView(v)
-                    if (r.width() > 6 && r.height() > 8) { if (gauge) { groi = r; brain.forgetGauge() } else roi = r; save()
+                    if (r.width() > 6 && r.height() > 8) { if (gauge) { groi = r; brain.forgetGauge() } else { roi = r; brain.forgetTrack() }; save()
                         if (running) brain.reset(nowMs()) }
                     panel?.visibility = View.VISIBLE
                     showBox(); updateStatus()

@@ -41,7 +41,10 @@ class Brain {
     var skipped = 0; private set
     var lastRatio = -1.0; private set       // 이번 물고기의 비율 (패널 표시)
     var lastJudge = ""; private set          // "낚음" / "건너뜀" / "모름"
-    var trackW = 0                           // 낮에 재 둔 큰 칸 폭 (밤엔 테두리가 안 보여서)
+    var trackW = 0                           // 재 둔 큰 칸 폭 (밤엔 테두리가 안 보여서, 작은 칸이 끝을 가리면 짧게 보여서)
+    private val trackSamples = ArrayDeque<Int>()
+    /** 범위를 바꾸면 큰 칸 폭을 다시 잼 */
+    fun forgetTrack() { trackW = 0; trackSamples.clear() }
     private val ratios = ArrayList<Double>(); private var judged = false; private var ignoreBarUntil = 0L
     var retries = 0; private set
     var gaugeProblem = false; private set   // 게이지를 계속 못 찾아 멈춤
@@ -160,9 +163,14 @@ class Brain {
      * 건너뛰었으면 true
      */
     private fun judge(now: Long, b: BarState, t: Touch): Boolean {
-        if (b.trackW > 0) trackW = b.trackW
+        if (b.trackW > 0) {
+            // 최근 큰 칸 폭 중 위쪽 값(90%)을 씀: 작은 칸이 끝을 가려 짧게 잡힌 값은 무시
+            trackSamples.addLast(b.trackW); while (trackSamples.size > 60) trackSamples.removeFirst()
+            val sorted = trackSamples.sorted()
+            trackW = maxOf(if (trackSamples.size < 5) trackW else 0, sorted[(sorted.size * 9 / 10).coerceAtMost(sorted.size - 1)])
+        }
         if (judged) return false
-        val tw = if (b.trackW > 0) b.trackW else trackW
+        val tw = trackW
         if (tw > 0) ratios.add(b.pillW.toDouble() / tw)
         if (now - stAt < JUDGE_MS || ratios.size < 3) {
             if (now - stAt > JUDGE_MS * 4) { judged = true; lastJudge = "모름" }   // 큰 칸 폭을 모르면 그냥 낚음
