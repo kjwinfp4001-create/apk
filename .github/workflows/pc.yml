@@ -1,0 +1,21 @@
+name: PC만 빌드
+on: workflow_dispatch
+jobs:
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :desktop:jar --no-daemon
+      - name: exe 만들기
+        shell: pwsh
+        run: |
+          jpackage --type app-image --input desktop/build/libs --main-jar FishMacro.jar --main-class com.example.fishmacro.desktop.MainKt --name FishMacro --dest out
+          Compress-Archive -Path out/FishMacro -DestinationPath FishMacro-PC.zip
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "pc-${{ github.run_number }}", files: FishMacro-PC.zip }
+    permissions: { contents: write }
