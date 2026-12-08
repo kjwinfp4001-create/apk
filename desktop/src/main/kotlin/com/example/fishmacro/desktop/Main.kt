@@ -4,6 +4,7 @@ import com.example.fishmacro.AutoFind
 import com.example.fishmacro.BarState
 import com.example.fishmacro.Brain
 import com.example.fishmacro.Detector
+import com.example.fishmacro.Touch
 import java.awt.*
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -211,7 +212,7 @@ class Overlay(private val home: Home) {
     private var held = false
     private fun down() { inRobot.mouseMove(pressX, pressY); inRobot.mousePress(InputEvent.BUTTON1_DOWN_MASK) }
     private fun up() { inRobot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
-    private val touch = object : Brain.Touch {
+    private val touch = object : Touch {
         override fun press(ms: Long) { input.execute { down() }; input.schedule({ up() }, ms, TimeUnit.MILLISECONDS) }
         override fun hold() { if (!held) { held = true; input.execute { down() } } }
         override fun release() { if (held) { held = false; input.execute { up() } } }
