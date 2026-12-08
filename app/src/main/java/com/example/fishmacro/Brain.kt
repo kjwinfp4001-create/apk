@@ -43,7 +43,7 @@ class Brain {
     var lastJudge = ""; private set          // "낚음" / "건너뜀" / "모름"
     /** 학습 멈춤: 켜면 이미 배운 던지기 값(지연·주기·최고점)을 더 바꾸지 않음 (처음 배우는 건 함) */
     var frozen = false
-    private val lock get() = frozen && peak > 0 && period > 0 && periodN >= 3
+    private val lock get() = frozen && peak > 0 && period > 0
     var trackW = 0                           // 재 둔 큰 칸 폭 (밤엔 테두리가 안 보여서, 작은 칸이 끝을 가리면 짧게 보여서)
     private val trackSamples = ArrayDeque<Int>()
     /** 범위를 바꾸면 큰 칸 폭을 다시 잼 */
@@ -288,7 +288,7 @@ class Brain {
                 // 이미 배운 주기와 15% 넘게 다르면 잘못 잰 것 → 버림
                 val ok = r in 50.0..3000.0 && (period < 0 || abs(p - period) / period <= 0.15)
                 if (ok) {
-                    if (periodN < 3) {
+                    if (periodN < 3 && !lock) {
                         // 처음 3번은 학습
                         rise = if (rise < 0) r else rise * 0.7 + r * 0.3
                         period = if (period < 0) p else period * 0.7 + p * 0.3
