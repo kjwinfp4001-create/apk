@@ -472,11 +472,12 @@ class Brain {
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
         // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
-        // 작은 칸이 벽에 붙어 더 못 갈 때·가운데로 데려오는 중에는 쌓지 않음 (쌓이면 반대로 갈 때 늦게 누름)
+        // 작은 칸이 벽에 붙어 멈춰 있고 물고기가 그 벽 쪽에 있을 때는 쌓지 않음 (쌓이면 반대로 갈 때 늦게 누름)
         if (b.pillL < minPillL) minPillL = b.pillL
         if (b.pillR > maxPillR) maxPillR = b.pillR
         val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
-        if (!atLeft && !atRight && rescue == 0)
+        val pinned = abs(pv) < 0.02 && ((atLeft && b.fishX < b.pillC) || (atRight && b.fishX > b.pillC))
+        if (!pinned)
             errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
@@ -500,7 +501,7 @@ class Brain {
         val far = abs(b.fishX - b.pillC) > b.pillW / 4.0
         val rel = fishP - pillP - stop
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
-        if (rescue == 0 && (outside || far)) { rescue = if (b.fishX > b.pillC) 1 else -1; errAvg = 0.0 }
+        if (rescue == 0 && (outside || far)) rescue = if (b.fishX > b.pillC) 1 else -1
         if (rescue != 0) {
             val q = b.pillW / 10.0
             val reached = if (rescue > 0) rel <= q else rel >= -q
