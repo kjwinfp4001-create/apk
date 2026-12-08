@@ -329,7 +329,7 @@ class Overlay(private val home: Home) {
         rodBtn = rangeBtn("낚싯대", D.BG, 1, false, { pickPoint(true) })
         ranges.add(Box.createHorizontalStrut(6)); ranges.add(rodBtn)
         body.add(ranges)
-        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 단축키 물고기 칸 M / 던지기 힘 D", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
+        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 단축키 물고기 칸 M / 던지기 힘 L", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
         p.add(body)
 
         drag(header, panel)
@@ -682,13 +682,13 @@ class Overlay(private val home: Home) {
         w.isVisible = true
     }
 
-    // ---- 전역 단축키: M = 물고기 칸 자동, D = 던지기 힘 자동 (멈춰 있을 때만) ----
+    // ---- 전역 단축키: M = 물고기 칸 자동, L = 던지기 힘 자동 (멈춰 있을 때만) ----
     private val keys = object : NativeKeyListener {
         override fun nativeKeyPressed(e: NativeKeyEvent) {
             if (running || autoMode != 0) return
             when (e.keyCode) {
                 NativeKeyEvent.VC_M -> SwingUtilities.invokeLater { startAuto(1) }
-                NativeKeyEvent.VC_D -> SwingUtilities.invokeLater { startAuto(2) }
+                NativeKeyEvent.VC_L -> SwingUtilities.invokeLater { startAuto(2) }
             }
         }
     }
@@ -697,7 +697,7 @@ class Overlay(private val home: Home) {
             java.util.logging.Logger.getLogger(GlobalScreen::class.java.packageName).apply { level = java.util.logging.Level.OFF; useParentHandlers = false }
             GlobalScreen.registerNativeHook()
             GlobalScreen.addNativeKeyListener(keys)
-        } catch (e: Throwable) { note = "단축키(D·M)를 못 켰어요: ${e.message?.take(30)}" }
+        } catch (e: Throwable) { note = "단축키(M·L)를 못 켰어요: ${e.message?.take(30)}" }
     }
 
     // 모든 값이 준비된 뒤에 시작 (선언 순서 때문에 맨 끝에 둠)
