@@ -474,13 +474,10 @@ class Brain {
         val fishP = b.fishX + fv * lat
         // 치우침 보정: 평균적으로 한쪽에 몰려 있으면 그만큼 목표를 옮김
         // 적분 보정: 물고기가 계속 한쪽에 있으면 그쪽으로 목표를 조금씩 옮김
-        // 작은 칸이 벽에 붙어 멈춰 있고 물고기가 그 벽 쪽에 있을 때는 쌓지 않음 (쌓이면 반대로 갈 때 늦게 누름)
         if (b.pillL < minPillL) minPillL = b.pillL
         if (b.pillR > maxPillR) maxPillR = b.pillR
         val atLeft = b.pillL <= minPillL + 3; val atRight = b.pillR >= maxPillR - 3
-        val pinned = abs(pv) < 0.02 && ((atLeft && b.fishX < b.pillC) || (atRight && b.fishX > b.pillC))
-        if (!pinned)
-            errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
+        errAvg = (errAvg + (b.fishX - b.pillC) * 0.005).coerceIn(-b.pillW / 3.0, b.pillW / 3.0)
         val e = fishP - pillP + errAvg
         val rv = pillV - fv
         // 멈추는 데 필요한 거리: 오른쪽으로 가는 중이면 떼서(왼쪽 힘) 멈추고, 왼쪽이면 눌러서(오른쪽 힘) 멈춤
@@ -496,16 +493,16 @@ class Brain {
         // 뗀 상태인데 왼쪽으로 안 가고 왼쪽으로 가속도 안 함 (왼쪽 벽 아님) → 뗌이 안 들어감
         val releaseBroken = !cmd && pv >= -0.005 && pAcc > -aL * 0.3 && !atLeft
 
-        // 물고기(점)가 작은 바 밖으로 나가거나, 안에 있어도 가운데(1/2 지점)에서 폭의 1/4보다 멀어지면 바로:
-        //  오른쪽 → 계속 꾹 누르기, 왼쪽 → 계속 떼기. 1/2 지점에 가까워지면(폭의 1/10) 평소 조종으로.
+        // 물고기(점)가 작은 바 밖으로 나가거나, 안에 있어도 가운데(1/2 지점)에서 폭의 1/6보다 멀어지면 바로:
+        //  오른쪽 → 계속 꾹 누르기, 왼쪽 → 계속 떼기. 1/2 지점에 가까워지면(폭의 1/20) 평소 조종으로.
         //  지나치지 않게, 화면 지연과 멈추는 거리만큼 미리 끝냄 (rel = 예측한 물고기 - 예측한 가운데 - 멈추는 거리)
         val outside = b.fishX > b.pillR || b.fishX < b.pillL
-        val far = abs(b.fishX - b.pillC) > b.pillW / 4.0
+        val far = abs(b.fishX - b.pillC) > b.pillW / 6.0
         val rel = fishP - pillP - stop
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
         if (rescue == 0 && (outside || far)) rescue = if (b.fishX > b.pillC) 1 else -1
         if (rescue != 0) {
-            val q = b.pillW / 10.0
+            val q = b.pillW / 20.0
             val reached = if (rescue > 0) rel <= q else rel >= -q
             if (reached) rescue = 0
             else {
