@@ -200,7 +200,8 @@ class Brain {
         }
         if (judged) return false
         val tw = trackW
-        if (tw > 0) ratios.add(b.pillW.toDouble() / tw)
+        val pw = if (b.judgeW != 0) b.judgeW else b.pillW
+        if (tw > 0 && pw > 0) ratios.add(pw.toDouble() / tw)
         if (now - stAt < JUDGE_MS || ratios.size < 3) {
             if (now - stAt > JUDGE_MS * 4) { judged = true; lastJudge = "모름" }   // 큰 칸 폭을 모르면 그냥 낚음
             return false

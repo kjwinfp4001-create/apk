@@ -2,7 +2,8 @@ package com.example.fishmacro
 
 /** 낚시 미니게임 바 상태: 물고기 선 x, 작은 바 좌우 */
 /** trackW: 큰 칸(테두리) 폭. 테두리로 찾았을 때만 > 0 (밤에는 0) */
-data class BarState(val fishX: Int, val pillL: Int, val pillR: Int, val cy: Int, val trackW: Int = 0) {
+/** judgeW: 크기 판단용 작은 칸 폭 (0 = pillW 사용, -1 = 이 화면은 크기 판단에 안 씀) — PC판에서만 씀 */
+data class BarState(val fishX: Int, val pillL: Int, val pillR: Int, val cy: Int, val trackW: Int = 0, val judgeW: Int = 0) {
     val pillC get() = (pillL + pillR) / 2
     val pillW get() = pillR - pillL
 }

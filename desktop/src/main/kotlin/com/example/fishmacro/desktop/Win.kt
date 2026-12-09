@@ -149,5 +149,10 @@ object RefDetect {
     }
 
     /** 참고 방식 먼저, 안 되면 모바일 방식 */
-    fun bar(px: IntArray, w: Int, h: Int): BarState? = detect(px, w, h) ?: Detector.detect(px, w, h)
+    // 크기 판단(작은 칸·큰 칸 폭)은 모바일 인식으로 잼 (색으로 재면 주변까지 잡혀 작은 칸이 크게 나옴)
+    fun bar(px: IntArray, w: Int, h: Int): BarState? {
+        val m = Detector.detect(px, w, h)
+        val ref = detect(px, w, h) ?: return m
+        return if (m != null && m.trackW > 0) ref.copy(trackW = m.trackW, judgeW = m.pillW) else ref.copy(judgeW = -1)
+    }
 }

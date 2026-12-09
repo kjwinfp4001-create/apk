@@ -277,7 +277,7 @@ class Overlay(private val home: Home) {
         }
         override fun rodEnabled() = Cfg.bool("legendOnly", false) && rodDownKey > 0 && rodUpKey > 0
         override fun rodToggle() {
-            // 누름을 뗀 직후라 조금 뒤에: 내리기 키 → 0.6초 → 들기 키 (그 뒤 1초 기다렸다 처음부터: brain.rodWaitMs)
+            // 누름을 뗀 직후라 조금 뒤에: 내리기 키 → 0.6초 → 들기 키 (그 뒤 2초 기다렸다 처음부터: brain.rodWaitMs)
             fun key(code: Int, at: Long) {
                 input.schedule({ inRobot.keyPress(code) }, at, TimeUnit.MILLISECONDS)
                 input.schedule({ inRobot.keyRelease(code) }, at + 50, TimeUnit.MILLISECONDS)
@@ -494,7 +494,7 @@ class Overlay(private val home: Home) {
         brain.simpleFight = Cfg.int("fightMode", 0) == 0
         brain.simpleDead = 3.0 * ds
         brain.waitGuard = true   // 던진 뒤 1분 동안 다시 던지지 않음
-        brain.rodWaitMs = 50 + 600 + 50 + 1000   // 내리기 키 → 0.6초 → 들기 키 → 1초 뒤 처음부터
+        brain.rodWaitMs = 50 + 600 + 50 + 2000   // 내리기 키 → 0.6초 → 들기 키 → 2초 뒤 처음부터
         brain.legendMax = Cfg.int("legendPct", 40) / 100.0
         brain.centerMode = Cfg.int("centerMode", 2)
         val lOn = Cfg.bool("legendOnly", false)
