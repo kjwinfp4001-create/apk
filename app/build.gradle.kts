@@ -9,8 +9,19 @@ android {
         applicationId = "com.example.fishmacro"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
+    }
+    val ksPass = System.getenv("FISH_KEYSTORE_PASS")
+    val ksFile = rootProject.file("fish.jks")
+    if (ksPass != null && ksFile.exists()) {
+        signingConfigs {
+            create("fish") {
+                storeFile = ksFile; storePassword = ksPass
+                keyAlias = "fish"; keyPassword = ksPass
+            }
+        }
+        buildTypes { getByName("debug") { signingConfig = signingConfigs.getByName("fish") } }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
