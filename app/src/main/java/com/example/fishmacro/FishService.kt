@@ -74,7 +74,7 @@ class FishService : Service() {
     private var jumpX = -1f; private var jumpY = -1f
     @Volatile private var lowLag = false; private var lastProcT = 0L
     private var rodX = -1f; private var rodY = -1f
-    private var jumpBtn: View? = null; private var rodBtn: View? = null
+    private var jumpBtn: View? = null; private var rodBtn: View? = null; private var legendBtn: View? = null
 
     private var panel: LinearLayout? = null
 
@@ -379,6 +379,7 @@ class FishService : Service() {
         jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
         val lOn = prefs.getBoolean("legendOnly", false)
         rodBtn?.visibility = if (lOn) View.VISIBLE else View.GONE
+        legendBtn?.background = round(if (lOn) C_YEL else C_BG, 2f, C_INK, if (lOn) 2 else 1)
         stateText?.text = stateName()
         fpsText?.text = "${fps}fps"
         powerText?.text = if (brain.lastPower >= 0) " ${(brain.lastPower * 100).toInt()}% " else " - "
@@ -497,8 +498,14 @@ class FishService : Service() {
             layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dpi(6), 0); gravity = Gravity.CENTER_VERTICAL }
             setOnClickListener { brain.frozen = !brain.frozen; prefs.edit().putBoolean("frozen", brain.frozen).apply(); paint() }
         }
+        // 물고기 구분 켜기·끄기 (앱 설정과 같은 스위치), 켜면 노랑
+        legendBtn = label("물고기\n구분", 9f, C_INK, true).apply {
+            gravity = Gravity.CENTER; setPadding(dpi(5), dpi(2), dpi(5), dpi(2))
+            layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(0, 0, dpi(6), 0); gravity = Gravity.CENTER_VERTICAL }
+            setOnClickListener { prefs.edit().putBoolean("legendOnly", !prefs.getBoolean("legendOnly", false)).apply(); updateStatus() }
+        }
         val diagRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        diagRow.addView(diagText); diagRow.addView(freeze); diagRow.addView(forget)
+        diagRow.addView(diagText); diagRow.addView(legendBtn); diagRow.addView(freeze); diagRow.addView(forget)
         p.addView(diagRow)
 
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(8), 0, dpi(8), dpi(8)) }

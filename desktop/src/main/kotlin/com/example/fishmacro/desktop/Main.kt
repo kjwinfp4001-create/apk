@@ -313,6 +313,7 @@ class Overlay(private val home: Home) {
     private val diagText = D.label("", 10f, D.SUB, mono = true)
     private val startBtn = D.Btn("시작", 15f, D.YEL, 2)
     private lateinit var rodBtn: D.Btn
+    private lateinit var legendBtn: D.Btn
     private var autoMsg: String? = null
     private var fps = 0
 
@@ -343,7 +344,10 @@ class Overlay(private val home: Home) {
         freeze.onClick { brain.frozen = !brain.frozen; Cfg.put("frozen", brain.frozen); Cfg.save(); freeze.fill = if (brain.frozen) D.YEL else D.BG; freeze.stroke = if (brain.frozen) 2 else 1; freeze.repaint() }
         val forget = D.Btn("<html><center>학습<br>초기화</center></html>", 9f, D.BG, 1).apply { preferredSize = Dimension(40, 30); maximumSize = Dimension(40, 30) }
             .onClick { synchronized(brain) { brain.forgetAll() }; save(); updateStatus() }
-        p.add(D.row().apply { border = EmptyBorder(6, 10, 6, 8); add(diagText); add(Box.createHorizontalGlue()); add(freeze); add(Box.createHorizontalStrut(6)); add(forget) })
+        // 물고기 구분 켜기·끄기 (첫 화면 설정과 같은 스위치), 켜면 노랑
+        legendBtn = D.Btn("<html><center>물고기<br>구분</center></html>", 9f, D.BG, 1).apply { preferredSize = Dimension(42, 30); maximumSize = Dimension(42, 30) }
+            .onClick { Cfg.put("legendOnly", !Cfg.bool("legendOnly", false)); Cfg.save(); updateStatus(); home.refresh() }
+        p.add(D.row().apply { border = EmptyBorder(6, 10, 6, 8); add(diagText); add(Box.createHorizontalGlue()); add(legendBtn); add(Box.createHorizontalStrut(6)); add(freeze); add(Box.createHorizontalStrut(6)); add(forget) })
 
         val body = D.col().apply { border = EmptyBorder(0, 8, 8, 8) }
         startBtn.maximumSize = Dimension(Int.MAX_VALUE, 44); startBtn.preferredSize = Dimension(230, 44)
@@ -372,7 +376,7 @@ class Overlay(private val home: Home) {
         rodBtn = rangeBtn(rodLabel(), D.BG, 1, false, { pickRodKeys() })
         ranges.add(Box.createHorizontalStrut(6)); ranges.add(rodBtn)
         body.add(ranges)
-        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 단축키 물고기 칸 M / 던지기 힘 L / 시작·정지 F8", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
+        body.add(D.row().apply { border = EmptyBorder(3, 0, 0, 0); add(Box.createHorizontalGlue()); add(D.label("길게 누르면 자동 · 물고기 칸 M / 던지기 힘 L / 시작·정지 F8 / 멈춤 Esc", 9f, D.SUB)); add(Box.createHorizontalGlue()) })
         p.add(body)
 
         drag(header, panel)
@@ -467,7 +471,7 @@ class Overlay(private val home: Home) {
     fun toggleRun() {
         if (running || countdown > 0) {
             cdTimer?.stop(); countdown = 0; autoMsg = null
-            running = false; restartLogic(); updateStatus(); bubble.repaint(); return
+            running = false; restartLogic(); touch.forceRelease(); updateStatus(); bubble.repaint(); return   // 누르고 있던 마우스도 바로 떼기
         }
         if (roi.isEmpty || (groi.isEmpty && brain.simpleCastMs == 0L)) { updateStatus(); return }
         collapse(true)   // 시작하면 패널을 작게 접기 (바·게이지를 가리지 않게)
@@ -494,6 +498,7 @@ class Overlay(private val home: Home) {
         brain.centerMode = Cfg.int("centerMode", 2)
         val lOn = Cfg.bool("legendOnly", false)
         rodBtn.isVisible = lOn
+        legendBtn.fill = if (lOn) D.YEL else D.BG; legendBtn.stroke = if (lOn) 2 else 1; legendBtn.repaint()
         stateText.text = stateName()
         fpsText.text = "${fps}fps"
         powerText.text = if (brain.lastPower >= 0) " ${(brain.lastPower * 100).toInt()}% " else " - "
@@ -769,6 +774,8 @@ class Overlay(private val home: Home) {
         override fun nativeKeyPressed(e: NativeKeyEvent) {
             if (pickingRod > 0) { SwingUtilities.invokeLater { rodKeyPicked(e) }; return }
             if (e.keyCode == NativeKeyEvent.VC_F8) { SwingUtilities.invokeLater { toggleRun() }; return }
+            // Esc: 돌고 있으면(카운트다운 포함) 멈추기만
+            if (e.keyCode == NativeKeyEvent.VC_ESCAPE) { SwingUtilities.invokeLater { if (running || countdown > 0) toggleRun() }; return }
             if (running || autoMode != 0) return
             when (e.keyCode) {
                 NativeKeyEvent.VC_M -> SwingUtilities.invokeLater { startAuto(1) }
