@@ -189,8 +189,10 @@ class Brain {
         if (b.trackW > 0) {
             // 최근 큰 칸 폭 중 위쪽 값(90%)을 씀: 작은 칸이 끝을 가려 짧게 잡힌 값은 무시
             trackSamples.addLast(b.trackW); while (trackSamples.size > 60) trackSamples.removeFirst()
+            // 큰 칸 길이는 범위를 바꾸기 전엔 그대로 → 지금까지 잰 값 중 가장 긴 쪽 (한 번 튀는 값은 무시: 두 번째로 긴 값)
             val sorted = trackSamples.sorted()
-            trackW = maxOf(if (trackSamples.size < 5) trackW else 0, sorted[(sorted.size * 9 / 10).coerceAtMost(sorted.size - 1)])
+            val cand = if (sorted.size >= 2) sorted[sorted.size - 2] else sorted.last()
+            trackW = maxOf(trackW, cand)
         }
         if (judged) return false
         val tw = trackW

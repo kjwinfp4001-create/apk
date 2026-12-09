@@ -171,7 +171,7 @@ object Detector {
     /** 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시) */
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
         val a = classify(px, w * h, false)
-        val bd = findBand(a, w, h)
+        val bd = findBand(a, w, h)?.let { extendByPill(a, w, h, it) }
         if (bd != null) {
             val m = (bd.bot - bd.top) / 2 + 2
             val y0 = maxOf(0, bd.top - m); val y1 = minOf(h - 1, bd.bot + m)
@@ -185,6 +185,25 @@ object Detector {
         val pr = findPillRows(a, w, h) ?: return null
         val ph = pr[1] - pr[0] + 1
         return core(a, w, 0, w - 1, maxOf(0, pr[0] - ph - 2), minOf(h - 1, pr[1] + ph + 2))
+    }
+
+    /**
+     * 작은 칸이 큰 칸 끝을 가리면 그쪽 검은 테두리가 끊겨서 큰 칸이 짧게 잡힘
+     * → 큰 칸 끝 바로 옆(4칸 안)에서 흰색·진행도 색(작은 칸)이 이어지면 그 끝까지 큰 칸으로 넓힘
+     */
+    private fun extendByPill(a: ByteArray, w: Int, h: Int, bd: Band): Band {
+        val my = (bd.top + bd.bot) / 2
+        fun on(x: Int): Boolean { for (y in maxOf(0, my - 2)..minOf(h - 1, my + 2)) if (a[y * w + x].toInt() and (W or C) != 0) return true; return false }
+        fun go(from: Int, dir: Int): Int {
+            var x = from + dir; var start = -1
+            while (x in 0 until w && kotlin.math.abs(x - from) <= 4) { if (on(x)) { start = x; break }; x += dir }
+            if (start < 0) return from
+            var last = start; var gap = 0; x = start
+            while (x in 0 until w) { if (on(x)) { last = x; gap = 0 } else if (++gap > 3) break; x += dir }
+            return last
+        }
+        val l = go(bd.left, -1); val r = go(bd.right, 1)
+        return if (l == bd.left && r == bd.right) bd else bd.copy(left = l, right = r)
     }
 
     /** 작은 칸 띠 찾기: 흰색·진행도 색이 가로로 길게 이어진 줄이 위아래로 몇 줄 이어진 곳 → [위, 아래] */
