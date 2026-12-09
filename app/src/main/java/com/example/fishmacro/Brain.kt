@@ -78,7 +78,7 @@ class Brain {
     var legendMax = 0.40       // 물고기 구분: 작은 칸 / 큰 칸 비율이 이 이하면 낚음 (앱 설정, 에픽 40% · 전설 38%)
     /** 낚싯대 내렸다 든 뒤 다시 던지기까지 (모바일: 2번 탭 약 0.27초 + 1초). PC는 키 간격이 달라서 바꿔 씀 */
     var rodWaitMs = 1270L
-    /** PC 전용: 던진 뒤 1분 동안은 다시 던지지 않음 (3초 안 된 "낚는 중"은 잘못 본 걸로 치고 다시 기다림) */
+    /** PC 전용: 던진 뒤 1분 동안은 다시 던지지 않음 (1초 안 된 "낚는 중"은 잘못 본 걸로 치고 다시 기다림) */
     var waitGuard = false
     // ---- PC판에서만 쓰는 선택 (기본값은 모바일 동작 그대로) ----
     /** 단순 던지기: > 0이면 게이지를 안 보고 이 시간만큼 꾹 눌렀다 떼고 입질 대기 (참고 프로그램 방식) */
@@ -270,7 +270,7 @@ class Brain {
                 }
                 else if (now - lastSeen > 2500) {   // 이펙트로 잠깐 가려져도 바로 끝내지 않음
                     if (holding) { t.release(); holding = false }
-                    if (waitGuard && lastSeen - stAt < 3000 && now - tapAt < 60_000) {
+                    if (waitGuard && lastSeen - stAt < 1000 && now - tapAt < 60_000) {
                         val cast = tapAt; go(St.WAIT, now); stAt = cast; return
                     }
                     catches++
