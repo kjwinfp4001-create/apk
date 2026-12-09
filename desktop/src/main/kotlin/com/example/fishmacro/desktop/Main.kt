@@ -493,6 +493,7 @@ class Overlay(private val home: Home) {
         brain.simpleCastMs = if (Cfg.int("throwMode", 0) == 0) Cfg.int("castMs", 500).toLong() else 0L
         brain.simpleFight = Cfg.int("fightMode", 0) == 0
         brain.simpleDead = 3.0 * ds
+        brain.waitGuard = true   // 던진 뒤 1분 동안 다시 던지지 않음
         brain.rodWaitMs = 50 + 600 + 50 + 1000   // 내리기 키 → 0.6초 → 들기 키 → 1초 뒤 처음부터
         brain.legendMax = Cfg.int("legendPct", 40) / 100.0
         brain.centerMode = Cfg.int("centerMode", 2)
