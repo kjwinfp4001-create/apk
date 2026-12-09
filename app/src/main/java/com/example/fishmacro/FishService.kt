@@ -125,6 +125,10 @@ class FishService : Service() {
         if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         else startForeground(1, n)
 
+        if (intent?.action == "resume") {
+            ui.post { if (!running && !(roi.isEmpty || groi.isEmpty || pressX < 0)) { running = true; restartLogic(); updateStatus(); collapse(true) } }
+            return START_NOT_STICKY
+        }
         if (proj == null && intent != null) {
             val code = intent.getIntExtra("code", 0)
             @Suppress("DEPRECATION")

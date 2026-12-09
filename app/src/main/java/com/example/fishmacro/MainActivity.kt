@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("relaunchNoti", true)) { nm.cancel(2); return }
         nm.createNotificationChannel(NotificationChannel("relaunch", "매크로 다시 켜기", NotificationManager.IMPORTANCE_LOW))
         val pi = PendingIntent.getActivity(this, 2,
-            Intent(this, MainActivity::class.java).putExtra("autoStart", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(this, RelaunchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         nm.notify(2, Notification.Builder(this, "relaunch")
             .setContentTitle("눌러서 매크로 켜기").setContentText("매크로가 꺼졌을 때 누르면 바로 다시 시작")

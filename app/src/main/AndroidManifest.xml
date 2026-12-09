@@ -11,6 +11,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".RelaunchActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:excludeFromRecents="true" android:taskAffinity=""
+            android:noHistory="false" />
         <service android:name=".FishService" android:exported="false"
             android:foregroundServiceType="mediaProjection" />
         <service android:name=".TouchService" android:exported="false"
