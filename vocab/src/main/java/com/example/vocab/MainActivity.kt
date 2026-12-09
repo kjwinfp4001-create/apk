@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.text.InputType
 import android.view.Gravity
@@ -46,6 +48,7 @@ class MainActivity : Activity() {
     private var tts: TextToSpeech? = null
     private var tab = "study"
     private var idx = 0
+    private var fromAlarm = false
     private val ui = Handler(Looper.getMainLooper())
 
     override fun onCreate(b: Bundle?) {
@@ -63,15 +66,39 @@ class MainActivity : Activity() {
         setContentView(root)
         tts = TextToSpeech(this) { if (it == TextToSpeech.SUCCESS) tts?.setLanguage(Locale.US) }
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-        if (intent?.getBooleanExtra("quiz", false) == true) tab = "review"
+        handle(intent)
     }
 
     override fun onNewIntent(i: Intent) {
         super.onNewIntent(i)
-        if (i.getBooleanExtra("quiz", false)) { tab = "review"; show() }
+        handle(i)
     }
 
-    override fun onResume() { super.onResume(); s.refresh(); show() }
+    /** 알림에서 열면: 취침 → 바로 퀴즈, 아침 → 학습 화면 */
+    private fun handle(i: Intent?) {
+        when (i?.getStringExtra("open")) {
+            Reminder.BED -> { s.refresh(); tab = "quiz"; fromAlarm = true; queue.clear() }
+            Reminder.MORNING -> { tab = "study"; idx = 0; fromAlarm = false }
+            else -> return
+        }
+        i?.removeExtra("open")
+    }
+
+    override fun onResume() {
+        super.onResume(); s.refresh()
+        if (s.active) Reminder.schedule(this)
+        show()
+    }
+
+    private fun askExact() {
+        if (Reminder.canExact(this) || s.askedExact || Build.VERSION.SDK_INT < 31) return
+        s.askedExact = true
+        AlertDialog.Builder(this)
+            .setMessage("알림이 정한 시간에 딱 맞춰 오려면 '알람 및 리마인더' 권한이 필요해요. 켜 주세요.")
+            .setPositiveButton("켜기") { _, _ ->
+                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+            }.setNegativeButton("나중에", null).show()
+    }
     override fun onDestroy() { tts?.shutdown(); super.onDestroy() }
 
     // ---------- 공통 ----------
@@ -113,7 +140,7 @@ class MainActivity : Activity() {
             tab == "setup" || !s.active -> setup()
             s.finished -> complete()
             tab == "review" -> review()
-            tab == "quiz" -> quizStart()
+            tab == "quiz" -> if (queue.isEmpty()) quizStart() else quiz()
             tab == "stats" -> stats()
             tab == "settings" -> settings()
             else -> study()
@@ -128,7 +155,7 @@ class MainActivity : Activity() {
             val t = tv(name, 15f, if (on) Color.WHITE else SUB, on).apply {
                 gravity = Gravity.CENTER; minHeight = dp(48)
                 if (on) background = round(ACC, 14)
-                setOnClickListener { tab = id; show() }
+                setOnClickListener { tab = id; queue.clear(); fromAlarm = false; show() }
             }
             nav.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
         }
@@ -139,10 +166,12 @@ class MainActivity : Activity() {
     private val selSubs = mutableSetOf("computer")
     private var bedH = 22
     private var bedM = 0
+    private var mornH = 7
+    private var mornM = 30
 
     private fun setup() {
         nav.visibility = View.GONE
-        bedH = s.bedH; bedM = s.bedM
+        bedH = s.bedH; bedM = s.bedM; mornH = s.mornH; mornM = s.mornM
         val c = page()
         c.add(tv("영어 단어", 26f, TEXT, true))
         c.add(tv("단계를 고르고 최종 목표를 정해요", 15f, SUB), 4)
@@ -185,6 +214,12 @@ class MainActivity : Activity() {
         }
         c.add(goal, 8)
         c.add(tv("새 단어가 최대 ${max}개 있어요", 13f, SUB), 6)
+        c.add(tv("아침 학습 시간 (이때 단어 알림)", 16f, TEXT, true), 20)
+        val morn = btn(String.format("%02d:%02d", mornH, mornM), false) {}
+        morn.setOnClickListener {
+            TimePickerDialog(this, { _, h, m -> mornH = h; mornM = m; morn.text = String.format("%02d:%02d", h, m) }, mornH, mornM, true).show()
+        }
+        c.add(morn, 8)
         c.add(tv("취침 시간 (이때 퀴즈 알림)", 16f, TEXT, true), 20)
         val bed = btn(String.format("%02d:%02d", bedH, bedM), false) {}
         bed.setOnClickListener {
@@ -198,9 +233,11 @@ class MainActivity : Activity() {
             if (s.resetUsedIfEmpty(selLevel, subs)) toast("이 단계 단어를 다 배워서 처음부터 다시 나와요")
             val real = minOf(n, s.pool(selLevel, subs).size)
             s.setBed(bedH, bedM)
+            s.setMorning(mornH, mornM)
             s.start(selLevel, subs, real)
             Reminder.schedule(this)
             idx = 0; tab = "study"; show()
+            askExact()
         }, 28)
     }
 
@@ -228,13 +265,15 @@ class MainActivity : Activity() {
         header(c, idx + 1, words.size)
         if (words.isEmpty()) { c.add(tv("오늘 단어가 없어요", 16f, SUB), 24); return }
         val w = words[idx]
-        c.add(tv("오늘의 단어 ${words.size}개 중 ${idx + 1}번째", 14f, SUB), 8)
+        val fresh = s.fresh
+        c.add(tv("오늘 ${words.size}개 (새 단어 ${fresh.size}개 + 복습 ${words.size - fresh.size}개) 중 ${idx + 1}번째", 14f, SUB), 8)
         val card = cardBox()
         card.add(tv(w.en, 40f, TEXT, true).apply { gravity = Gravity.CENTER })
         card.add(tv(w.pron, 20f, SUB).apply { gravity = Gravity.CENTER }, 6)
         card.add(tv(w.ko, 34f, ACC, true).apply { gravity = Gravity.CENTER }, 12)
         val (ok, bad) = s.stat(w)
         val chips = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        if (w.key in fresh) chips.addView(pill("새 단어", ACC, SOFT), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10) })
         chips.addView(pill("맞힘 $ok", OK, OK_BG))
         chips.addView(pill("틀림 $bad", BAD, BAD_BG), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
         card.add(chips, 14, -2)
@@ -293,13 +332,20 @@ class MainActivity : Activity() {
             s.setQuizDone()
             c.add(tv("퀴즈 완료!", 28f, TEXT, true))
             c.add(tv("오늘 단어 ${total}개를 모두 맞혔어요", 15f, SUB), 6)
-            c.add(btn(if (s.finished) "결과 보기" else "확인", true) { tab = "study"; show() }, 24)
+            c.add(btn("완료", true) {
+                tab = "study"
+                if (fromAlarm) { fromAlarm = false; show(); moveTaskToBack(true) } else show()
+            }, 24)
             return
         }
         c.add(tv("남은 문제 ${queue.size}개", 14f, SUB))
+        val bar = FrameLayout(this).apply { background = round(TRACK, 999) }
+        val fill = View(this).apply { background = round(ACC, 999) }
+        bar.addView(fill, FrameLayout.LayoutParams(0, dp(10)))
+        c.add(bar, 10, -1, dp(10))
+        bar.post { fill.layoutParams = fill.layoutParams.apply { width = bar.width * (total - queue.size) / maxOf(1, total) } }
         val card = cardBox()
         card.add(tv(w.en, 38f, TEXT, true).apply { gravity = Gravity.CENTER })
-        card.add(tv(w.pron, 18f, SUB).apply { gravity = Gravity.CENTER }, 6)
         card.add(tv("뜻을 고르세요", 14f, SUB).apply { gravity = Gravity.CENTER }, 14)
         c.add(card, 12)
         val others = s.levelWords(s.level, s.subs).map { it.ko }.filter { it != w.ko }.distinct().shuffled().take(3)
@@ -354,6 +400,10 @@ class MainActivity : Activity() {
     private fun settings() {
         val c = page()
         c.add(tv("설정", 24f, TEXT, true))
+        c.add(tv("아침 학습 시간", 16f, TEXT, true), 20)
+        c.add(btn(String.format("%02d:%02d", s.mornH, s.mornM), false) {
+            TimePickerDialog(this, { _, h, m -> s.setMorning(h, m); Reminder.schedule(this); settings() }, s.mornH, s.mornM, true).show()
+        }, 8)
         c.add(tv("취침 시간", 16f, TEXT, true), 20)
         c.add(btn(hhmm(), false) {
             TimePickerDialog(this, { _, h, m -> s.setBed(h, m); Reminder.schedule(this); settings() }, s.bedH, s.bedM, true).show()

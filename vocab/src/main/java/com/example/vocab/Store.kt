@@ -41,6 +41,9 @@ class Store(private val ctx: Context) {
     val quizDone get() = p.getBoolean("quizDone", false)
     val bedH get() = p.getInt("bedH", 22)
     val bedM get() = p.getInt("bedM", 0)
+    val mornH get() = p.getInt("mornH", 7)
+    val mornM get() = p.getInt("mornM", 30)
+    val fresh get() = list("fresh")
     val finished get() = active && quizDone && learned >= goal
 
     private fun list(k: String) = p.getString(k, "")!!.split("\n").filter { it.isNotEmpty() }
@@ -50,7 +53,11 @@ class Store(private val ctx: Context) {
         val m = Data.all(ctx).associateBy { it.key }
         return keys.mapNotNull { m[it] }
     }
-    val today get() = words(list("today"))
+    /** 새 단어가 맨 앞, 그다음 복습 단어 */
+    val today: List<Word> get() {
+        val f = list("fresh")
+        return words(f + list("today").filter { it !in f })
+    }
     val run get() = words(list("run"))
 
     fun levelWords(level: String, subs: List<String>) = Data.all(ctx).filter {
@@ -68,6 +75,10 @@ class Store(private val ctx: Context) {
     }
 
     fun setBed(h: Int, m: Int) = p.edit().putInt("bedH", h).putInt("bedM", m).apply()
+    fun setMorning(h: Int, m: Int) = p.edit().putInt("mornH", h).putInt("mornM", m).apply()
+    var askedExact: Boolean
+        get() = p.getBoolean("askedExact", false)
+        set(v) = p.edit().putBoolean("askedExact", v).apply()
 
     fun start(level: String, subs: List<String>, goal: Int) {
         p.edit().putBoolean("active", true).putString("level", level).putString("subs", subs.joinToString(","))
@@ -80,11 +91,14 @@ class Store(private val ctx: Context) {
     private fun now() = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(Date())
 
     private fun pickToday() {
-        val n = minOf(5 + 2 * (day - 1), goal - learned)
+        // 누적 복습: 1일차 5개, 다음 날부터 지금까지 배운 단어 전부 + 새 단어 2개
+        val n = minOf(if (day == 1) 5 else 2, goal - learned)
         val chosen = pool(level, subs).shuffled().take(n)
         val keys = chosen.map { it.key }
-        p.edit().putString("today", keys.joinToString("\n"))
-            .putString("run", (list("run") + keys).joinToString("\n"))
+        val run = list("run") + keys
+        p.edit().putString("today", run.joinToString("\n"))
+            .putString("fresh", keys.joinToString("\n"))
+            .putString("run", run.joinToString("\n"))
             .putStringSet("used", used + keys)
             .putInt("learned", learned + chosen.size)
             .putBoolean("quizDone", false)
