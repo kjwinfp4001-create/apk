@@ -80,6 +80,7 @@ class Brain {
     var rodWaitMs = 1270L
     /** PC 전용: 던진 뒤 1분 동안은 다시 던지지 않음 (1초 안 된 "낚는 중"은 잘못 본 걸로 치고 다시 기다림) */
     var waitGuard = false
+    private var castFished = false   // 이번에 던진 뒤 진짜로 낚았는지
     // ---- PC판에서만 쓰는 선택 (기본값은 모바일 동작 그대로) ----
     /** 단순 던지기: > 0이면 게이지를 안 보고 이 시간만큼 꾹 눌렀다 떼고 입질 대기 (참고 프로그램 방식) */
     var simpleCastMs = 0L
@@ -165,6 +166,7 @@ class Brain {
     }
 
     private fun chargeTap(now: Long, t: Touch) {
+        castFished = false
         if (simpleCastMs > 0) {   // 단순 던지기: 꾹 눌렀다 떼고 바로 입질 대기
             t.press(simpleCastMs); tapAt = now; throwMs = simpleCastMs
             go(St.WAIT, now); return
@@ -270,10 +272,11 @@ class Brain {
                 }
                 else if (now - lastSeen > 2500) {   // 이펙트로 잠깐 가려져도 바로 끝내지 않음
                     if (holding) { t.release(); holding = false }
-                    if (waitGuard && lastSeen - stAt < 1000 && now - tapAt < 60_000) {
+                    if (waitGuard && !castFished && lastSeen - stAt < 1000 && now - tapAt < 60_000) {
                         val cast = tapAt; go(St.WAIT, now); stAt = cast; return
                     }
                     catches++
+                    castFished = true
                     go(St.COOL, now); stAt = now + 1500
                 }
             }
