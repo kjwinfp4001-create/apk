@@ -260,7 +260,8 @@ class Overlay(private val home: Home) {
         override fun press(ms: Long) {
             if (brain.simpleCastMs == 0L) {
                 // 최고점 찾기: PC는 탭 없이 "꾹 누르기 시작 → 게이지 보고 최고점에 떼기"
-                if (!charging && ms == brain.TAP_MS) { charging = true; input.execute { down() }; return }
+                // 던지기 시작: 전에 누르던 게 꼬여 있어도 한 번 떼고 새로 꾹 누름
+                if (ms == brain.TAP_MS) { charging = true; input.execute { up(); down() }; return }
                 if (charging) { charging = false; input.schedule({ up() }, ms, TimeUnit.MILLISECONDS); return }
             }
             input.execute { down() }; input.schedule({ up() }, ms, TimeUnit.MILLISECONDS)
@@ -580,7 +581,7 @@ class Overlay(private val home: Home) {
                     RefDetect.bar(a, r.width, r.height)?.let { it.copy(fishX = it.fishX + r.x, pillL = it.pillL + r.x, pillR = it.pillR + r.x, cy = it.cy + r.y) }
                 } else null
                 gv = if (!groi.isEmpty && (idle || brain.needGauge() || (brain.st == Brain.St.WAIT && frameNo % 5 == 0L)))
-                    grab(groi)?.let { (r, a) -> Detector.gauge(a, r.width, r.height) } else null
+                    grab(groi)?.let { (r, a) -> half(a, r.width, r.height).let { (b, w2, h2) -> Detector.gauge(b, w2, h2) } } else null
                 fcnt++
                 val now = nowMs()
                 if (now - fAt >= 1000) { fps = fcnt; fcnt = 0; fAt = now }

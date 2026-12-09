@@ -57,6 +57,15 @@ object Roblox {
     } catch (e: Throwable) { Log.e("로블록스 창 앞으로 실패: ${e.message}"); false }
 }
 
+/** 모바일과 같은 크기로 보기: 모바일은 절반 해상도로 캡처하므로 PC 화면도 절반으로 줄여서 인식 */
+fun half(px: IntArray, w: Int, h: Int): Triple<IntArray, Int, Int> {
+    val w2 = w / 2; val h2 = h / 2
+    if (w2 < 4 || h2 < 4) return Triple(px, w, h)
+    val o = IntArray(w2 * h2)
+    for (y in 0 until h2) for (x in 0 until w2) o[y * w2 + x] = px[(y * 2) * w + x * 2]
+    return Triple(o, w2, h2)
+}
+
 /** 매크로 창을 강제로 맨 앞(키 입력 받는 창)으로: 로블록스가 앞에 있어도 */
 object FrontWin {
     fun force(w: java.awt.Window) {
@@ -151,7 +160,7 @@ object RefDetect {
     /** 참고 방식 먼저, 안 되면 모바일 방식 */
     // 크기 판단(작은 칸·큰 칸 폭)은 모바일 인식으로 잼 (색으로 재면 주변까지 잡혀 작은 칸이 크게 나옴)
     fun bar(px: IntArray, w: Int, h: Int): BarState? {
-        val m = Detector.detect(px, w, h)
+        val m = half(px, w, h).let { (b, w2, h2) -> Detector.detect(b, w2, h2) }?.let { it.copy(fishX = it.fishX * 2, pillL = it.pillL * 2, pillR = it.pillR * 2, cy = it.cy * 2, trackW = it.trackW * 2) }
         val ref = detect(px, w, h) ?: return m
         return if (m != null && m.trackW > 0) ref.copy(trackW = m.trackW, judgeW = m.pillW) else ref.copy(judgeW = -1)
     }
