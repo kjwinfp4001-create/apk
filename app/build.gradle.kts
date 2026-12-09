@@ -9,8 +9,19 @@ android {
         applicationId = "com.example.fishmacro"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
+        versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
+    }
+    signingConfigs {
+        create("fish") {
+            storeFile = file("fish.jks")
+            storePassword = "fishmacro"
+            keyAlias = "fish"
+            keyPassword = "fishmacro"
+        }
+    }
+    buildTypes {
+        getByName("debug") { signingConfig = signingConfigs.getByName("fish") }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
