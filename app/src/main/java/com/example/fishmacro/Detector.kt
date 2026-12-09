@@ -192,8 +192,8 @@ object Detector {
      * → 큰 칸 끝 바로 옆(4칸 안)에서 흰색·진행도 색(작은 칸)이 이어지면 그 끝까지 큰 칸으로 넓힘
      */
     private fun extendByPill(a: ByteArray, w: Int, h: Int, bd: Band): Band {
-        val my = (bd.top + bd.bot) / 2
-        fun on(x: Int): Boolean { for (y in maxOf(0, my - 2)..minOf(h - 1, my + 2)) if (a[y * w + x].toInt() and (W or C) != 0) return true; return false }
+        // 작은 칸 안 화살표(검정)에 끊기지 않게, 큰 칸 높이 전체에서 한 줄이라도 작은 칸 색이면 이어진 걸로
+        fun on(x: Int): Boolean { for (y in maxOf(0, bd.top)..minOf(h - 1, bd.bot)) if (a[y * w + x].toInt() and (W or C) != 0) return true; return false }
         fun go(from: Int, dir: Int): Int {
             var x = from + dir; var start = -1
             while (x in 0 until w && kotlin.math.abs(x - from) <= 4) { if (on(x)) { start = x; break }; x += dir }
