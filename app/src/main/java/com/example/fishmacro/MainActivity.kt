@@ -1,6 +1,10 @@
 package com.example.fishmacro
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -77,6 +81,31 @@ class MainActivity : Activity() {
             setOnClickListener { startCapture() }
         })
         setContentView(ScrollView(this).apply { isFillViewport = true; setBackgroundColor(BG); addView(root) })
+        handleAuto(intent)
+    }
+
+    override fun onNewIntent(i: Intent?) { super.onNewIntent(i); setIntent(i); handleAuto(i) }
+
+    // 알림을 눌러 들어온 경우: 매크로가 꺼져 있으면 바로 화면 캡처 시작
+    private var autoRun = false
+    private fun handleAuto(i: Intent?) {
+        if (i?.getBooleanExtra("autoStart", false) != true) return
+        i.removeExtra("autoStart")
+        if (FishService.alive) { toast("매크로가 이미 켜져 있어요"); return }
+        autoRun = true; startCapture()
+    }
+
+    // 앱에 들어오면 "눌러서 매크로 켜기" 알림을 띄움 (설정에서 끄면 지움)
+    private fun updateRelaunchNoti() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (!getSharedPreferences("cfg", MODE_PRIVATE).getBoolean("relaunchNoti", true)) { nm.cancel(2); return }
+        nm.createNotificationChannel(NotificationChannel("relaunch", "매크로 다시 켜기", NotificationManager.IMPORTANCE_LOW))
+        val pi = PendingIntent.getActivity(this, 2,
+            Intent(this, MainActivity::class.java).putExtra("autoStart", true).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        nm.notify(2, Notification.Builder(this, "relaunch")
+            .setContentTitle("눌러서 매크로 켜기").setContentText("매크로가 꺼졌을 때 누르면 바로 다시 시작")
+            .setSmallIcon(android.R.drawable.ic_menu_compass).setContentIntent(pi).setOngoing(true).build())
     }
 
     override fun onResume() { super.onResume(); refresh() }
@@ -94,9 +123,10 @@ class MainActivity : Activity() {
         steps.addView(step(3, "화면 캡처", "\"전체 화면\" 선택", false) { startCapture() })
 
         val p = getSharedPreferences("cfg", MODE_PRIVATE)
+        updateRelaunchNoti()
         settings.removeAllViews()
-        fun toggle(key: String, title: String, sub: String) {
-            val on = p.getBoolean(key, false)
+        fun toggle(key: String, title: String, sub: String, def: Boolean = false) {
+            val on = p.getBoolean(key, def)
             settings.addView(LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, dp(12), 0, dp(12))
@@ -157,6 +187,7 @@ class MainActivity : Activity() {
             })
         })
         settings.addView(line())
+        toggle("relaunchNoti", "다시 켜기 알림", "앱에 들어오면 알림이 생김, 매크로가 꺼졌을 때 누르면 바로 다시 시작", true)
         toggle("lowLag", "렉 줄이기", "화면 분석을 초당 20번만 (폰이 뜨거울 때 켜기, 반응이 조금 느려질 수 있음)")
         stats.removeAllViews()
         fun stat(name: String, v: String, mark: Boolean, first: Boolean) {
@@ -203,8 +234,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
         super.onActivityResult(req, res, data)
-        if (req != REQ_CAP || res != RESULT_OK || data == null) return
-        startForegroundService(Intent(this, FishService::class.java).putExtra("code", res).putExtra("data", data))
+        if (req != REQ_CAP) return
+        if (res != RESULT_OK || data == null) { autoRun = false; return }
+        startForegroundService(Intent(this, FishService::class.java).putExtra("code", res).putExtra("data", data).putExtra("autoRun", autoRun))
+        autoRun = false
         moveTaskToBack(true)
     }
 

@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 class FishService : Service() {
+    companion object { @Volatile var alive = false }
     private lateinit var wm: WindowManager
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var bg: Handler
@@ -137,6 +138,13 @@ class FishService : Service() {
                 setupCapture()
                 showPanel()
                 showBox()
+                alive = true
+                // 알림으로 다시 켠 경우: 패널이 뜨면 바로 낚시 시작
+                if (intent.getBooleanExtra("autoRun", false)) ui.postDelayed({
+                    if (!running && !(roi.isEmpty || groi.isEmpty || pressX < 0)) {
+                        running = true; restartLogic(); updateStatus(); collapse(true)
+                    }
+                }, 800)
             }
         }
         return START_NOT_STICKY
@@ -717,6 +725,7 @@ class FishService : Service() {
     }
 
     override fun onDestroy() {
+        alive = false
         running = false
         if (brain.holding) TouchService.inst?.release()
         panel?.let { wm.removeView(it) }; bubble?.let { wm.removeView(it) }; boxes.forEach { wm.removeView(it) }
