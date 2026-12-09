@@ -57,6 +57,22 @@ object Roblox {
     } catch (e: Throwable) { Log.e("로블록스 창 앞으로 실패: ${e.message}"); false }
 }
 
+/** 매크로 창을 강제로 맨 앞(키 입력 받는 창)으로: 로블록스가 앞에 있어도 */
+object FrontWin {
+    fun force(w: java.awt.Window) {
+        try {
+            val u = User32.INSTANCE
+            val h = WinDef.HWND(com.sun.jna.Native.getWindowPointer(w))
+            val fg = u.GetForegroundWindow()
+            val fgT = u.GetWindowThreadProcessId(fg, null)
+            val myT = u.GetWindowThreadProcessId(h, null)
+            if (fgT != myT) u.AttachThreadInput(WinDef.DWORD(fgT.toLong()), WinDef.DWORD(myT.toLong()), true)
+            u.ShowWindow(h, WinUser.SW_SHOW); u.BringWindowToTop(h); u.SetForegroundWindow(h); u.SetFocus(h)
+            if (fgT != myT) u.AttachThreadInput(WinDef.DWORD(fgT.toLong()), WinDef.DWORD(myT.toLong()), false)
+        } catch (e: Throwable) { Log.e("매크로 창 앞으로 실패: ${e.message}") }
+    }
+}
+
 /** 오류 기록: %APPDATA%\FishMacro\log.txt */
 object Log {
     @Volatile var has = false

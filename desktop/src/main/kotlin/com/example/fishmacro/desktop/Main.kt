@@ -785,27 +785,77 @@ class Overlay(private val home: Home) {
         }
     }
     // ---- 낚싯대 키 설정: 내리기 키 → 들기 키 순서로 누르기 ----
+    // 매크로 창이 맨 앞으로 와서 키를 먼저 받음 (로블록스로 안 가게). 숫자 버튼을 눌러 골라도 됨
     @Volatile private var pickingRod = 0
-    private var rodWin: JWindow? = null
+    private var rodWin: JDialog? = null
+    private var rodMsg: JLabel? = null
     private var newDown = 0
+    private var lastPickKey = 0; private var lastPickAt = 0L
+    private val rodKeyDispatcher = KeyEventDispatcher { e ->
+        if (pickingRod > 0 && e.id == KeyEvent.KEY_PRESSED) { rodKeyGot(e.keyCode); true } else false
+    }
     private fun pickRodKeys() {
         if (running) return
         panel.isVisible = false
         pickingRod = 1
-        showRodMsg("낚싯대 내리기 키를 누르세요 (예: 1) · Esc: 취소")
+        val d = JDialog(null as Frame?, "낚싯대 키 설정", false)
+        d.isUndecorated = true; d.isAlwaysOnTop = true
+        val root = JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS); background = D.BG
+            border = BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(D.INK, 2), EmptyBorder(16, 18, 16, 18))
+        }
+        val msg = D.label("", 18f, bold = true).apply { alignmentX = 0f }
+        rodMsg = msg; root.add(msg)
+        root.add(D.label("키보드로 누르거나, 아래 숫자를 눌러도 돼요", 12f, D.SUB).apply { alignmentX = 0f; border = EmptyBorder(4, 0, 12, 0) })
+        val nums = JPanel(GridLayout(2, 5, 6, 6)).apply { background = D.BG; alignmentX = 0f }
+        for (n in listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 0)) nums.add(JButton("$n").apply {
+            font = D.mono(18f); background = D.BG; foreground = D.INK; isFocusable = false
+            border = BorderFactory.createLineBorder(D.INK, 1); preferredSize = Dimension(48, 44)
+            addActionListener { rodKeyGot(KeyEvent.VK_0 + n) }
+        })
+        root.add(nums)
+        root.add(Box.createVerticalStrut(10))
+        root.add(JButton("취소 (Esc)").apply {
+            font = D.font(13f, true); background = D.YEL; foreground = D.INK; isFocusable = false
+            border = BorderFactory.createLineBorder(D.INK, 2); alignmentX = 0f
+            maximumSize = Dimension(Int.MAX_VALUE, 40); preferredSize = Dimension(200, 40)
+            addActionListener { rodKeyGot(KeyEvent.VK_ESCAPE) }
+        })
+        d.contentPane = root
+        rodWin = d
+        updateRodMsg()
+        d.pack(); d.setLocationRelativeTo(null)
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(rodKeyDispatcher)
+        d.isVisible = true
+        // 로블록스가 앞에 있어도 매크로 창을 강제로 맨 앞·키 입력 받는 창으로
+        SwingUtilities.invokeLater { d.toFront(); d.requestFocus(); FrontWin.force(d) }
+        Timer(300) { if (pickingRod > 0 && !d.isFocused) FrontWin.force(d) }.apply { isRepeats = false; start() }
     }
-    private fun showRodMsg(msg: String) {
-        rodWin?.dispose()
-        val (w, _) = pickerWindow(msg) { }
-        rodWin = w; w.isVisible = true
+    private fun updateRodMsg() {
+        rodMsg?.text = if (pickingRod == 1) "① 낚싯대 내리기 키를 누르세요 (예: 1)" else "② 낚싯대 들기 키를 누르세요 (예: 2)"
+        rodWin?.pack()
+    }
+    /** 키보드(매크로 창 또는 전역 후크) 또는 숫자 버튼에서 받은 키 */
+    private fun rodKeyGot(vk: Int) {
+        if (pickingRod == 0) return
+        val now = System.currentTimeMillis()
+        if (vk == lastPickKey && now - lastPickAt < 250) return   // 창과 전역 후크가 같은 키를 두 번 받는 것 막기
+        lastPickKey = vk; lastPickAt = now
+        if (vk == KeyEvent.VK_ESCAPE || vk <= 0) { endRodPick(); return }
+        if (pickingRod == 1) { newDown = vk; pickingRod = 2; updateRodMsg(); return }
+        rodDownKey = newDown; rodUpKey = vk
+        endRodPick()
+        rodBtn.text = rodLabel(); save(); updateStatus()
+    }
+    private fun endRodPick() {
+        pickingRod = 0
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(rodKeyDispatcher)
+        rodWin?.dispose(); rodWin = null
+        panel.isVisible = true
     }
     private fun rodKeyPicked(e: NativeKeyEvent) {
-        val vk = e.rawCode   // 윈도우 키 코드 = 자바 키 코드 (숫자·글자·F키)
-        if (e.keyCode == NativeKeyEvent.VC_ESCAPE || vk <= 0) { pickingRod = 0; rodWin?.dispose(); panel.isVisible = true; return }
-        if (pickingRod == 1) { newDown = vk; pickingRod = 2; showRodMsg("낚싯대 들기 키를 누르세요 (예: 2) · Esc: 취소"); return }
-        rodDownKey = newDown; rodUpKey = vk; pickingRod = 0
-        rodWin?.dispose(); rodBtn.text = rodLabel(); save()
-        panel.isVisible = true; updateStatus()
+        val vk = if (e.keyCode == NativeKeyEvent.VC_ESCAPE) KeyEvent.VK_ESCAPE else e.rawCode   // 윈도우 키 코드 = 자바 키 코드 (숫자·글자·F키)
+        rodKeyGot(vk)
     }
 
     private fun hookKeys() {
