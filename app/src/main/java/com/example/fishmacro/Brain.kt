@@ -86,6 +86,10 @@ class Brain {
     var simpleDead = 3.0
     /** 모바일 전용: 밖으로 나가면 1/2 지점까지 무조건 누르기·떼기 (앱에서 켬, 기본 꺼짐 = PC·테스트 그대로) */
     var hardRescue = false
+    /** 모바일 전용: 던진 파워가 2번 연속 90% 밑이면 자동 학습 초기화 (기본 꺼짐 = PC·테스트 그대로) */
+    var autoForget = false
+    var autoForgets = 0; private set
+    private var lowRun = 0; private var forgetSkip = 0
     private var hardOn = false
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
@@ -406,6 +410,14 @@ class Brain {
                         }
                     }
                     log?.add("THROW frac=${"%.2f".format(frac)} lat=${latencyMs.toInt()}")
+                    // 모바일 전용 자동 학습 초기화: 2번 연속 90% 밑이면 (초기화 직후 2번은 안 셈, 학습 멈춤이면 안 함)
+                    if (autoForget && !frozen) {
+                        if (forgetSkip > 0) forgetSkip--
+                        else {
+                            lowRun = if (frac < 0.9) lowRun + 1 else 0
+                            if (lowRun >= 2) { lowRun = 0; forgetAll(); autoForgets++; forgetSkip = 2; changed = true; log?.add("AUTO FORGET") }
+                        }
+                    }
                 }
             }
         }

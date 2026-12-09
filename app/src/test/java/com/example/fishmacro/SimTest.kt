@@ -5,12 +5,13 @@ import org.junit.Test
 
 class SimTest {
     /** 시뮬레이터에서 실제 인식·판단 코드로 낚시를 반복 */
-    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false, freeze: Boolean = false, pattern: Boolean = false): String {
+    private fun run(seed: Int, target: Int = 10, frame: Long = 33, drop: Double = 0.0, restart: Long = 0, jump: Boolean = false, legend: Boolean = false, freeze: Boolean = false, pattern: Boolean = false, drift: Boolean = false): String {
         val game = FakeGame(seed, drop)
         val brain = Brain()
         brain.reset(0)
         game.jumpOn = jump
         brain.frozen = freeze
+        if (drift) { brain.autoForget = true; brain.latencyMs = 260.0 }   // 학습값이 틀어진 채로 시작 → 자동 초기화로 돌아오는지
         game.pattern = pattern
         var latLocked = -1.0; var perLocked = -1.0
         if (legend) { game.rodOn = true; game.pwMin = 0.14; game.pwMax = 0.6 }
@@ -66,7 +67,12 @@ class SimTest {
             assertTrue("작은 칸이 큰데(낮은 등급) 낚음 ${game.wrongCatches}번", game.wrongCatches <= 1)
         }
         if (jump) assertTrue("점프를 안 함: 점프 ${game.jumps}번, 던짐 ${game.powers.size}번", game.jumps >= game.powers.size)
-        if (restart > 0) { } else if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
+        if (drift) {
+            val last5 = game.powers.takeLast(5)
+            println("자동 초기화: ${brain.autoForgets}번, 마지막 5번 파워 $last5")
+            assertTrue("자동 초기화를 안 함: $msg", brain.autoForgets >= 1)
+            assertTrue("초기화 뒤에도 파워 낮음: $last5", last5.average() >= 0.9)
+        } else if (restart > 0) { } else if (frame >= 100) assertTrue("파워 낮음: $msg", minPow >= 0.85 && avgPow >= 0.90)
         else assertTrue("파워 낮음: $msg", minPow >= 0.90 && avgPow >= 0.95)
         if (frame < 100) assertTrue("던지기 느림: $msg", castAvg <= game.periodMs * 1.1)
         assertTrue("6초 넘게 걸린 던지기: $msg", (game.castTimes.maxOrNull() ?: 0) <= 6000)
@@ -120,6 +126,9 @@ class SimTest {
     // 학습 멈춤: 배운 값이 더 바뀌지 않고 낚시도 잘 되는지
     @Test fun freeze1() { run(71, freeze = true) }
     @Test fun freeze2() { run(72, freeze = true) }
+    // 자동 학습 초기화(모바일): 지연값이 틀어진 채로 시작해도 2번 연속 90% 밑 → 초기화 → 파워가 돌아오는지
+    @Test fun autoForget1() { run(91, drift = true) }
+    @Test fun autoForget2() { run(92, drift = true) }
     // 물고기가 왼쪽 끝까지 갔다가 오른쪽으로 가는 판 (작은 칸이 왼쪽 벽에 붙은 뒤 따라가는지)
     @Test fun leftRight1() { run(81, pattern = true) }
     @Test fun leftRight2() { run(82, pattern = true) }

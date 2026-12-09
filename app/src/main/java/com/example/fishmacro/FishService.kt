@@ -374,6 +374,7 @@ class FishService : Service() {
         brain.legendMax = prefs.getInt("legendPct", 40) / 100.0
         brain.centerMode = prefs.getInt("centerMode", 2)
         brain.hardRescue = true   // 모바일: 밖으로 나가면 1/2 지점까지 무조건 누르기·떼기
+        brain.autoForget = true   // 모바일: 파워 2번 연속 90% 밑이면 자동 학습 초기화
         val jOn = prefs.getBoolean("jumpOn", false)
         jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
         val lOn = prefs.getBoolean("legendOnly", false)
@@ -400,6 +401,7 @@ class FishService : Service() {
         diagText?.text = (if (lOn) "크기 ${if (brain.lastRatio >= 0) "${(brain.lastRatio * 100).toInt()}%" else "-"} ${brain.lastJudge} · 건너뜀 ${brain.skipped}\n" else "") +
             (if (brain.st == Brain.St.FIGHT) "center ${(brain.centerErr * 100).toInt()}% · " else "") +
             (if (brain.recentPowers.size >= 5) "avg ${(brain.recentPowers.average() * 100).toInt()} / best ${(brain.bestAvg * 100).toInt()} · " else "") +
+            (if (brain.autoForgets > 0) "자동 초기화 ${brain.autoForgets}번 · " else "") +
             "T ${if (brain.period > 0) brain.period.toInt().toString() else "-"} · lat ${brain.latencyMs.toInt()} · throw ${if (brain.throwMs >= 0) "%.1fs".format(brain.throwMs / 1000.0) else "-"}"
         startBtn?.apply {
             text = if (running) "정지" else "시작"
