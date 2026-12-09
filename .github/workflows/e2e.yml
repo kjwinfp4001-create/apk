@@ -1,0 +1,22 @@
+name: PC 실제 화면 시험
+on: workflow_dispatch
+jobs:
+  e2e:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [simple, peak]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :desktop:jar --no-daemon
+      - name: 가짜 게임 + PC 매크로 실행 (3분)
+        shell: pwsh
+        run: java -cp desktop/build/libs/FishMacro.jar com.example.fishmacro.desktop.E2E ${{ matrix.mode }} 3 3 e2e-out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "e2e-${{ matrix.mode }}", path: e2e-out }

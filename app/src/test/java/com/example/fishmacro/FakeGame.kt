@@ -98,6 +98,9 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
     }
 
     private var tapDone = false; private var armed = false
+    /** PC 시험용 마우스 (실제 윈도우 화면 시험): 누르기·떼기 */
+    fun pcDown() = add(now + inputLag, 3)
+    fun pcUp() = add(now + inputLag, 2)
     /** 누름: 대기 중이면 게이지 시작(탭), 게이지 중이고 탭을 뗀 뒤면 던질 준비 */
     private fun onDown() {
         held = true
@@ -122,7 +125,10 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
         while (now < end) {
             now += 4
             while (queue.isNotEmpty() && queue.first().first <= now) {
-                when (queue.removeFirst().second) { 1 -> onDown(); 2 -> onUp() }
+                when (queue.removeFirst().second) {
+                    1 -> onDown(); 2 -> onUp()
+                    3 -> if (phase == P.READY) { onDown(); onUp(); onDown() } else onDown()   // PC: 탭 없이 꾹 = 바로 차징
+                }
             }
             physics(4.0 / 1000)
         }
