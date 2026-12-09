@@ -205,7 +205,7 @@ class MainActivity : Activity() {
     }
 
     // ---------- 학습 ----------
-    private fun header(c: LinearLayout) {
+    private fun header(c: LinearLayout, done: Int, all: Int) {
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val left = col()
         left.add(tv("${s.day}일차", 13f, SUB))
@@ -218,15 +218,15 @@ class MainActivity : Activity() {
         val fill = View(this).apply { background = round(ACC, 999) }
         bar.addView(fill, FrameLayout.LayoutParams(0, dp(10)))
         c.add(bar, 18, -1, dp(10))
-        bar.post { fill.layoutParams = fill.layoutParams.apply { width = (bar.width * s.learned / maxOf(1, s.goal)) } }
+        bar.post { fill.layoutParams = fill.layoutParams.apply { width = (bar.width * done / maxOf(1, all)) } }
     }
 
     private fun study() {
         val words = s.today
         val c = page()
-        header(c)
+        idx = idx.coerceIn(0, maxOf(0, words.size - 1))
+        header(c, idx + 1, words.size)
         if (words.isEmpty()) { c.add(tv("오늘 단어가 없어요", 16f, SUB), 24); return }
-        idx = idx.coerceIn(0, words.size - 1)
         val w = words[idx]
         c.add(tv("오늘의 단어 ${words.size}개 중 ${idx + 1}번째", 14f, SUB), 8)
         val card = cardBox()
