@@ -1,0 +1,36 @@
+name: 52Hz exe 만들기
+on:
+  workflow_dispatch:
+  push:
+    branches: [exe52]
+    paths: ["game52/**", ".github/workflows/exe52.yml"]
+jobs:
+  exe:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pygame numpy pyinstaller
+      - name: 자체 테스트
+        shell: pwsh
+        working-directory: game52/src
+        run: python main.py --selftest
+      - name: exe 만들기
+        shell: pwsh
+        working-directory: game52/src
+        run: |
+          pyinstaller --onefile --noconsole --name 52hz --add-data "assets;assets" --collect-submodules lang --hidden-import devpanel --hidden-import bot main.py
+      - name: zip 만들기
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "pack/52hz-외로운 바다위 고래" | Out-Null
+          Copy-Item game52/src/dist/52hz.exe "pack/52hz-외로운 바다위 고래/52hz-외로운 바다 위 고래.exe"
+          Copy-Item "game52/설명서 및 개발자창 키는 법.txt" "pack/52hz-외로운 바다위 고래/"
+          Compress-Archive -Path "pack/52hz-외로운 바다위 고래" -DestinationPath 52hz.zip
+      - uses: actions/upload-artifact@v4
+        with: { name: 52hz-windows, path: 52hz.zip }
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "game52-${{ github.run_number }}", files: 52hz.zip }
