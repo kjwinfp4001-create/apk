@@ -8,7 +8,7 @@ sourceSets {
         kotlin {
             srcDir("../app/src/main/java")
             srcDir("../app/src/test/java")   // FakeGame: 윈도우에서 실제로 돌려 보는 시험(E2E)용 가짜 게임
-            include("com/example/fishmacro/Brain.kt", "com/example/fishmacro/Detector.kt", "com/example/fishmacro/AutoFind.kt",
+            include("com/example/fishmacro/Brain.kt", "com/example/fishmacro/Detector.kt", "com/example/fishmacro/AutoFind.kt", "com/example/fishmacro/UDetector.kt",
                 "com/example/fishmacro/FakeGame.kt", "com/example/fishmacro/desktop/**")
         }
     }

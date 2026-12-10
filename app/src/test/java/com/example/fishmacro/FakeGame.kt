@@ -1,6 +1,7 @@
 package com.example.fishmacro
 
 import kotlin.math.abs
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -187,7 +188,11 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
     }
 
     /** 바 범위 화면 (영상 기준: 짙은 회색 통, 흰 작은 바 안에 진행도 색, 방향 화살표, 물고기 선, 물고기 아이콘) */
+    /** U버전(새 낚시 화면)으로 그리기 */
+    var uStyle = false
+
     fun barFrame(): IntArray {
+        if (uStyle) return uBarFrame()
         val px = IntArray(barW * barH) { rgb(70, 67, 60) }
         fun set(x: Int, y: Int, c: Int) { if (x in 0 until barW && y in 0 until barH) px[y * barW + x] = c }
         // 뒤에 캐릭터 실루엣
@@ -236,6 +241,7 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
 
     /** 게이지 범위 화면 */
     fun gaugeFrame(): IntArray {
+        if (uStyle) return uGaugeFrame()
         val px = IntArray(gW * gH) { rgb(40, 39, 35) }
         // 배경 방해물: 게이지 범위 안쪽 가장자리로 주황 물체가 지나감
         val by = ((now / 4) % (gH + 40)).toInt() - 20
@@ -254,6 +260,71 @@ class FakeGame(seed: Int, val dropRate: Double = 0.0) : Touch {
                 y >= fillTop -> rgb(gc[0], gc[1], gc[2])
                 else -> rgb(43, 42, 37)
             }
+        }
+        return px
+    }
+
+    // ---------- U버전 화면 (사진 색 그대로) ----------
+    private fun uWater(px: IntArray, w: Int, h: Int) {
+        val tt = now / 1000.0
+        for (y in 0 until h) for (x in 0 until w) {
+            val wave = sin(x * 0.05 + y * 0.09 + tt * 1.3) + sin(x * 0.021 - y * 0.05 - tt)
+            px[y * w + x] = if (wave > 1.75) rgb(150, 205, 245) else rgb(8, 105 + (wave * 6).toInt(), 212)
+        }
+    }
+
+    /** 갈색 틀 안: 남색 큰 칸 + 황토색 작은 칸 + 주황 물고기 + 아래 주황 진행 바 */
+    fun uBarFrame(): IntArray {
+        val px = IntArray(barW * barH)
+        uWater(px, barW, barH)
+        if (phase != P.FIGHT) return px
+        fun set(x: Int, y: Int, c: Int) { if (x in 0 until barW && y in 0 until barH) px[y * barW + x] = c }
+        val top = cy - trackH / 2; val bot = cy + trackH / 2
+        val pTop = bot + 5; val pBot = pTop + maxOf(4, trackH / 3)
+        val fTop = maxOf(0, top - trackH * 2 / 3); val fBot = minOf(barH - 1, pBot + 4)
+        // 갈색 틀
+        for (y in fTop..fBot) for (x in maxOf(0, ml - 8)..minOf(barW - 1, ml + L + 8)) {
+            val edge = y == fTop || y == fBot || x == maxOf(0, ml - 8) || x == minOf(barW - 1, ml + L + 8)
+            set(x, y, if (edge) rgb(123, 97, 70) else rgb(70, 55, 48))
+        }
+        // "FISH ON!" 초록 글씨, "HOLD TO REEL" 흰 글씨
+        for (y in fTop + 3 until top - 3) { for (x in ml until ml + L / 8) if ((x / 3 + y) % 3 != 0) set(x, y, rgb(70, 200, 70)); for (x in ml + L * 4 / 5 until ml + L) if ((x / 3 + y) % 3 != 0) set(x, y, rgb(230, 225, 210)) }
+        // 큰 칸 (위아래 밝은 줄)
+        for (x in ml..ml + L) { set(x, top - 1, rgb(152, 136, 123)); set(x, bot + 1, rgb(152, 136, 123)) }
+        for (y in top..bot) for (x in ml..ml + L) {
+            val xi = x - ml
+            val inZone = xi >= pillX && xi <= pillX + pw
+            val zEdge = inZone && (xi < pillX + 2 || xi > pillX + pw - 2)
+            set(x, y, when { zEdge -> rgb(180, 160, 100); inZone -> rgb(115, 107, 84); else -> rgb(9, 42 - (y - top) / 4, 85 - (y - top) / 3) })
+        }
+        // 물고기 그림
+        val fx = ml + fishX.toInt(); val fw = maxOf(6, trackH * 2 / 3); val fh = maxOf(3, trackH / 3)
+        for (y in cy - fh..cy + fh) for (x in fx - fw / 2..fx + fw / 2) {
+            val dx = (x - fx).toDouble() / (fw / 2.0); val dy = (y - cy).toDouble() / fh
+            if (dx * dx + dy * dy <= 1.0) set(x, y, if (dy < -0.2) rgb(245, 195, 165) else rgb(220, 95, 65))
+        }
+        // 진행 바
+        for (y in pTop..pBot) for (x in ml..ml + L) set(x, y, if (x - ml <= L * progress) rgb(220, 92, 63) else rgb(58, 39, 22))
+        return px
+    }
+
+    /** 캐릭터 옆 세로 노란 게이지 (검은 테두리, 4칸, 위에 PERFECT) */
+    fun uGaugeFrame(): IntArray {
+        val px = IntArray(gW * gH)
+        for (y in 0 until gH) for (x in 0 until gW) px[y * gW + x] = if (y > gH * 2 / 3) rgb(40, 84, 31) else rgb(8, 105, 212)
+        if (phase != P.CHARGE && phase != P.FROZEN) return px
+        val gval = if (phase == P.FROZEN) frozenG else gauge(now)
+        fun set(x: Int, y: Int, c: Int) { if (x in 0 until gW && y in 0 until gH) px[y * gW + x] = c }
+        val cw = maxOf(6, gW * 2 / 5); val x0 = (gW - cw) / 2; val x1 = x0 + cw
+        val y0 = gH * 15 / 100; val y1 = gH * 95 / 100
+        // PERFECT 글씨 (테두리보다 넓게)
+        for (y in gH * 3 / 100..gH * 10 / 100) for (x in maxOf(0, x0 - cw / 2)..minOf(gW - 1, x1 + cw / 2)) set(x, y, if ((x + y) % 4 == 0) rgb(20, 20, 20) else rgb(240, 215, 110))
+        val inner = (y1 - 2) - (y0 + 2)
+        val fillTop = (y1 - 2) - (inner * gval).toInt()
+        for (y in y0..y1) for (x in x0..x1) {
+            val edge = x < x0 + 2 || x > x1 - 2 || y < y0 + 2 || y > y1 - 2
+            val seg = (y - y0) % maxOf(4, inner / 4) == 0
+            set(x, y, when { edge -> rgb(5, 15, 4); y >= fillTop -> if (seg) rgb(95, 80, 30) else rgb(251, 227, 105); else -> rgb(45, 45, 50) })
         }
         return px
     }

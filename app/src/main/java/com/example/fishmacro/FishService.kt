@@ -65,7 +65,7 @@ class FishService : Service() {
             if (!prefs.getBoolean("jumpOn", false) || jumpX < 0) return false
             TouchService.inst?.pressFor(jumpX, jumpY, ms); return true
         }
-        override fun rodEnabled() = prefs.getBoolean("legendOnly", false) && rodX >= 0
+        override fun rodEnabled() = !Detector.uMode && prefs.getBoolean("legendOnly", false) && rodX >= 0
         override fun rodToggle() {
             // 누름을 뗀 직후라 조금 뒤에: 탭(0.06초) → 0.15초 → 탭
             ui.postDelayed({ TouchService.inst?.pressFor(rodX, rodY, 60) }, 50)
@@ -389,9 +389,12 @@ class FishService : Service() {
         brain.autoForget = true   // 모바일: 파워 2번 연속 90% 밑이면 자동 학습 초기화
         val jOn = prefs.getBoolean("jumpOn", false)
         jumpBtn?.visibility = if (jOn) View.VISIBLE else View.GONE
-        val lOn = prefs.getBoolean("legendOnly", false)
+        Detector.uMode = prefs.getBoolean("uMode", false)
+        // U버전: 물고기 구분 꺼 둠 (회색, 안 눌림)
+        val lOn = prefs.getBoolean("legendOnly", false) && !Detector.uMode
         rodBtn?.visibility = if (lOn) View.VISIBLE else View.GONE
         legendBtn?.background = round(if (lOn) C_YEL else C_BG, 2f, C_INK, if (lOn) 2 else 1)
+        legendBtn?.isEnabled = !Detector.uMode; legendBtn?.alpha = if (Detector.uMode) 0.35f else 1f
         stateText?.text = stateName()
         fpsText?.text = "${fps}fps"
         powerText?.text = if (brain.lastPower >= 0) " ${(brain.lastPower * 100).toInt()}% " else " - "

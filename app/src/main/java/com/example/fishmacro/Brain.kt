@@ -202,6 +202,7 @@ class Brain {
             trackW = maxOf(trackW, cand)
         }
         if (judged) return false
+        if (Detector.uMode) { judged = true; lastJudge = "U버전"; return false }   // U버전: 물고기 구분 안 함 (크기 기준 모름)
         val tw = trackW
         val pw = if (b.judgeW != 0) b.judgeW else b.pillW
         if (tw > 0 && pw > 0) ratios.add(pw.toDouble() / tw)

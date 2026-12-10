@@ -9,6 +9,8 @@ data class BarState(val fishX: Int, val pillL: Int, val pillR: Int, val cy: Int,
 }
 
 object Detector {
+    /** U버전(새 낚시 화면) 인식 사용: 켜면 UDetector로 넘김 */
+    @Volatile var uMode = false
     private fun r(p: Int) = (p shr 16) and 255
     private fun g(p: Int) = (p shr 8) and 255
     private fun b(p: Int) = p and 255
@@ -171,6 +173,7 @@ object Detector {
 
     /** 낚시 바 인식: 큰 바를 먼저 찾고 그 둘레만 봄 (배경의 흰 물체·이펙트 무시) */
     fun detect(px: IntArray, w: Int, h: Int): BarState? {
+        if (uMode) return UDetector.detect(px, w, h)
         val a = classify(px, w * h, false)
         val bd = findBand(a, w, h)?.let { extendByPill(a, w, h, it) }
         if (bd != null) {
@@ -297,6 +300,7 @@ object Detector {
      * 못 찾으면 null
      */
     fun gauge(px: IntArray, w: Int, h: Int): Double? {
+        if (uMode) return UDetector.gauge(px, w, h)
         val a = classify(px, w * h, true)
         val skip = maxOf(2, h / 12)
         val fill = IntArray(w); val darkN = IntArray(w)

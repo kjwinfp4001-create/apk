@@ -160,6 +160,9 @@ object RefDetect {
     /** 참고 방식 먼저, 안 되면 모바일 방식 */
     // 크기 판단(작은 칸·큰 칸 폭)은 모바일 인식으로 잼 (색으로 재면 주변까지 잡혀 작은 칸이 크게 나옴)
     fun bar(px: IntArray, w: Int, h: Int): BarState? {
+        // U버전: 새 화면 인식만 (절반 크기로 보고 좌표는 2배)
+        if (Detector.uMode) return half(px, w, h).let { (b, w2, h2) -> UDetector.detect(b, w2, h2) }
+            ?.let { it.copy(fishX = it.fishX * 2, pillL = it.pillL * 2, pillR = it.pillR * 2, cy = it.cy * 2, trackW = it.trackW * 2) }
         val m = half(px, w, h).let { (b, w2, h2) -> Detector.detect(b, w2, h2) }?.let { it.copy(fishX = it.fishX * 2, pillL = it.pillL * 2, pillR = it.pillR * 2, cy = it.cy * 2, trackW = it.trackW * 2) }
         val ref = detect(px, w, h) ?: return m
         return if (m != null && m.trackW > 0) ref.copy(trackW = m.trackW, judgeW = m.pillW) else ref.copy(judgeW = -1)

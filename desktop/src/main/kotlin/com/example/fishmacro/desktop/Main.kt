@@ -165,6 +165,7 @@ class Home {
             }
             settings.add(D.hLine())
         }
+        choice("게임 화면", "U버전: 업데이트된 새 낚시 화면(갈색 틀 물고기 바, 세로 노란 게이지). U버전에선 물고기 구분 꺼짐", "uMode", 0, listOf("매크로", "U버전"))
         choice("조종 방식", "단순: 물고기가 가운데보다 오른쪽이면 누르고 왼쪽이면 떼기 (참고 프로그램)", "fightMode", 0, listOf("단순", "가운데 맞추기"))
         toggle("jumpOn", "점프 후 던지기", "차징 전에 스페이스를 0.2초 누름")
         toggle("legendOnly", "물고기 구분", "작은 칸이 기준보다 크면(낮은 등급) 낚싯대 내리기 키 → 0.6초 → 들기 키로 건너뜀 (패널에서 키 지정)")
@@ -276,7 +277,7 @@ class Overlay(private val home: Home) {
             input.schedule({ inRobot.keyRelease(KeyEvent.VK_SPACE) }, ms, TimeUnit.MILLISECONDS)
             return true
         }
-        override fun rodEnabled() = Cfg.bool("legendOnly", false) && rodDownKey > 0 && rodUpKey > 0
+        override fun rodEnabled() = !Detector.uMode && Cfg.bool("legendOnly", false) && rodDownKey > 0 && rodUpKey > 0
         override fun rodToggle() {
             // 누름을 뗀 직후라 조금 뒤에: 내리기 키 → 0.6초 → 들기 키 (그 뒤 3초 기다렸다 처음부터: brain.rodWaitMs)
             fun key(code: Int, at: Long) {
@@ -347,7 +348,7 @@ class Overlay(private val home: Home) {
             .onClick { synchronized(brain) { brain.forgetAll() }; save(); updateStatus() }
         // 물고기 구분 켜기·끄기 (첫 화면 설정과 같은 스위치), 켜면 노랑
         legendBtn = D.Btn("<html><center>물고기<br>구분</center></html>", 9f, D.BG, 1).apply { preferredSize = Dimension(42, 30); maximumSize = Dimension(42, 30) }
-            .onClick { Cfg.put("legendOnly", !Cfg.bool("legendOnly", false)); Cfg.save(); updateStatus(); home.refresh() }
+            .onClick { if (!Detector.uMode) { Cfg.put("legendOnly", !Cfg.bool("legendOnly", false)); Cfg.save(); updateStatus(); home.refresh() } }
         p.add(D.row().apply { border = EmptyBorder(6, 10, 6, 8); add(diagText); add(Box.createHorizontalGlue()); add(legendBtn); add(Box.createHorizontalStrut(6)); add(freeze); add(Box.createHorizontalStrut(6)); add(forget) })
 
         val body = D.col().apply { border = EmptyBorder(0, 8, 8, 8) }
@@ -498,9 +499,12 @@ class Overlay(private val home: Home) {
         brain.rodWaitMs = 50 + 600 + 50 + 3000   // 버리기: 내리기 → 0.6초 → 들기 → 3초 → (점프) → 던지기   // 내리기 키 → 0.6초 → 들기 키 → 3초 뒤 처음부터
         brain.legendMax = Cfg.int("legendPct", 40) / 100.0
         brain.centerMode = Cfg.int("centerMode", 2)
-        val lOn = Cfg.bool("legendOnly", false)
+        Detector.uMode = Cfg.int("uMode", 0) == 1
+        // U버전: 물고기 구분 꺼 둠 (회색, 안 눌림)
+        val lOn = Cfg.bool("legendOnly", false) && !Detector.uMode
         rodBtn.isVisible = lOn
-        legendBtn.fill = if (lOn) D.YEL else D.BG; legendBtn.stroke = if (lOn) 2 else 1; legendBtn.repaint()
+        legendBtn.fill = if (Detector.uMode) Color(225, 225, 225) else if (lOn) D.YEL else D.BG; legendBtn.stroke = if (lOn) 2 else 1
+        legendBtn.isEnabled = !Detector.uMode; legendBtn.repaint()
         stateText.text = stateName()
         fpsText.text = "${fps}fps"
         powerText.text = if (brain.lastPower >= 0) " ${(brain.lastPower * 100).toInt()}% " else " - "

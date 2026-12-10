@@ -29,6 +29,7 @@ object AutoFind {
 
     /** 물고기 칸: 화면 전체(px, w×h)에서 찾아 범위(같은 좌표)로 돌려줌. 못 찾으면 null */
     fun findBar(px: IntArray, w: Int, h: Int): Box? {
+        if (Detector.uMode) return UDetector.findBox(px, w, h)
         val a = ByteArray(w * h)
         for (i in 0 until w * h) a[i] = Detector.cls(px[i]).toByte()
         val gapMax = maxOf(6, w / 50)
