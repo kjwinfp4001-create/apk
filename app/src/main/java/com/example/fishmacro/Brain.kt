@@ -94,6 +94,9 @@ class Brain {
     var autoForgets = 0; private set
     private var lowRun = 0; private var forgetSkip = 0
     private var hardOn = false
+    // 꾹 누르기 확인: 새로 누른 때, 그때 작은 칸 위치·속도, 뗐다가 다시 누를 때까지
+    private var hardPushAt = 0L; private var hardPillC = 0; private var hardPv = 0.0; private var hardGapUntil = 0L
+    var hardRepress = 0; private set
     val MAX_MS = 5500L         // 탭부터 늦어도 이 안에 뗌 (게임 자동 던지기 10초 전에)
 
     // 게이지 관찰
@@ -142,7 +145,7 @@ class Brain {
     /** 처음 상태로 (정지·시작 때): 학습값·범위는 유지 */
     fun reset(now: Long) {
         st = St.IDLE; stAt = now; seen = 0; holding = false; lastAny = now; gaugeMiss = 0; gaugeProblem = false
-        cmd = false; rescue = 0; outsideSince = 0; hn = 0; barSeen = 0; wrongRun = 0; lastFrameT = 0; hardOn = false
+        cmd = false; rescue = 0; outsideSince = 0; hn = 0; barSeen = 0; wrongRun = 0; lastFrameT = 0; hardOn = false; hardGapUntil = 0L
     }
     /** 학습 초기화: 지연·게이지 주기·좋았던 값 전부 처음으로 */
     fun forgetAll() {
@@ -178,7 +181,7 @@ class Brain {
     }
 
     private fun enterFight(now: Long, b: BarState, t: Touch) {
-        go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; hardOn = false
+        go(St.FIGHT, now); lastSeen = now; hn = 0; errAvg = 0.0; minPillL = Int.MAX_VALUE; maxPillR = Int.MIN_VALUE; rescue = 0; outsideSince = 0; hardOn = false; hardGapUntil = 0L
         ratios.clear(); judged = false; lastRatio = -1.0; lastJudge = ""
         if (judge(now, b, t)) return
         fight(now, b, t)
@@ -550,13 +553,34 @@ class Brain {
         if (outside) { if (outsideSince == 0L) outsideSince = now } else outsideSince = 0L
         // 모바일 전용(hardRescue): 물고기가 작은 칸 밖으로 나가면 다른 조종을 모두 멈추고
         //  오른쪽 → 1/2 지점에 올 때까지 계속 꾹 누르기, 왼쪽 → 1/2 지점에 올 때까지 계속 떼기 (예측으로 미리 멈추지 않음)
-        if (hardRescue && outside && !hardOn) { hardOn = true; rescue = if (b.fishX > b.pillC) 1 else -1; wrongRun = 0 }
+        if (hardRescue && outside && !hardOn) {
+            hardOn = true; rescue = if (b.fishX > b.pillC) 1 else -1; wrongRun = 0
+            // 오른쪽 밖: 전에 누르던 게 끊겼어도 상관없이 새로 꾹 누름
+            if (rescue > 0) { t.reHold(); holding = true; cmd = true; cmdAt = now; hardPushAt = now; hardPillC = b.pillC; hardPv = pv; hardGapUntil = 0L }
+        }
         if (hardOn) {
             val act = b.fishX - b.pillC
-            if (if (rescue > 0) act <= 0 else act >= 0) { hardOn = false; rescue = 0 }
+            if (if (rescue > 0) act <= 0 else act >= 0) { hardOn = false; rescue = 0; hardGapUntil = 0L }
             else {
                 val push = rescue > 0
-                if (push) { if (!holding || !cmd) { cmdAt = now }; cmd = true; t.hold(); holding = true }
+                if (push && hardGapUntil > 0L) {
+                    // 뗀 상태 → 0.1초 안에 다시 꾹
+                    if (now >= hardGapUntil) { hardGapUntil = 0L; t.reHold(); holding = true; cmd = true; cmdAt = now; hardPushAt = now; hardPillC = b.pillC; hardPv = pv }
+                    return
+                }
+                if (push) {
+                    if (!holding || !cmd) { cmdAt = now; hardPushAt = now; hardPillC = b.pillC; hardPv = pv }
+                    cmd = true; t.hold(); holding = true
+                    // 오른쪽으로 움직였거나 오른쪽으로 빨라지는 중이면 정상 → 확인 시작점을 지금으로
+                    val moved = b.pillC - hardPillC >= maxOf(2, b.pillW / 40) || pv - hardPv > aR * 100
+                    if (moved || atRight) { hardPushAt = now; hardPillC = b.pillC; hardPv = pv }
+                    else if (now - hardPushAt >= 200) {
+                        // 0.2초 동안 안 움직임 → 떼고(0.05초 뒤) 다시 꾹
+                        t.forceRelease(); holding = false; hardRepress++
+                        hardGapUntil = now + 50
+                        return
+                    }
+                }
                 else { if (holding) t.release(); holding = false; if (cmd) cmdAt = now; cmd = false }
                 return
             }
