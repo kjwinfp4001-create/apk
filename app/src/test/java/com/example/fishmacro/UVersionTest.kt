@@ -4,14 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import javax.imageio.ImageIO
 
 /** U버전(새 낚시 화면): 떡밥 사진 인식 + 가짜 화면으로 매크로 돌리기 */
 class UVersionTest {
     private fun png(name: String, scale: Int): Triple<IntArray, Int, Int> {
-        val im = ImageIO.read(javaClass.classLoader!!.getResourceAsStream(name))
-        val w = im.width / scale; val h = im.height / scale
-        return Triple(IntArray(w * h) { im.getRGB((it % w) * scale, (it / w) * scale) and 0xFFFFFF }, w, h)
+        val (src, sw, sh) = javaClass.classLoader!!.getResourceAsStream(name.replace(".png", ".rgb.gz"))!!.use { loadRgb(java.util.zip.GZIPInputStream(it)) }
+        val w = sw / scale; val h = sh / scale
+        return Triple(IntArray(w * h) { src[((it / w) * scale) * sw + (it % w) * scale] }, w, h)
     }
 
     @Test fun photoBar() {
