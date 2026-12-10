@@ -14,10 +14,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
       - run: gradle :vocab:assembleDebug --no-daemon
-      - run: cp vocab/build/outputs/apk/debug/vocab-debug.apk EnglishWords.apk
+      - run: |
+          cp vocab/build/outputs/apk/normal/debug/vocab-normal-debug.apk EnglishWords.apk
+          cp vocab/build/outputs/apk/demo/debug/vocab-demo-debug.apk EnglishWords-Demo.apk
       - uses: actions/upload-artifact@v4
-        with: { name: EnglishWords-apk, path: EnglishWords.apk }
+        with: { name: EnglishWords-apk, path: "EnglishWords*.apk" }
       - name: Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
-        with: { tag_name: "vocab-${{ github.run_number }}", name: "영어 단어 앱 ${{ github.run_number }}", files: EnglishWords.apk }
+        with: { tag_name: "vocab-${{ github.run_number }}", name: "영어 단어 앱 ${{ github.run_number }}", files: |
+            EnglishWords.apk
+            EnglishWords-Demo.apk }

@@ -86,6 +86,9 @@ class Store(private val ctx: Context) {
         pickToday()
     }
 
+    /** 시연용 '처음부터': 진도·배운 단어·기록·시간 설정 전부 지우기 */
+    fun wipeAll() { p.edit().clear().commit(); st.edit().clear().commit() }
+
     fun stop() = p.edit().putBoolean("active", false).apply()
 
     private fun now() = SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(Date())

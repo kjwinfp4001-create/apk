@@ -414,6 +414,19 @@ class MainActivity : Activity() {
             AlertDialog.Builder(this).setMessage("지금 진도를 끝내고 다시 정할까요?")
                 .setPositiveButton("네") { _, _ -> goSetup() }.setNegativeButton("아니요", null).show()
         }, 8)
+        if (BuildConfig.DEMO) {
+            c.add(tv("처음부터", 16f, TEXT, true), 24)
+            c.add(tv("진도, 배운 단어, 맞힘·틀림 기록, 시간 설정을 모두 지우고 처음 상태로 돌아가요", 13f, SUB), 4)
+            c.add(btn("처음부터", false) {
+                AlertDialog.Builder(this).setMessage("모든 기록을 지우고 처음부터 시작할까요?")
+                    .setPositiveButton("지우기") { _, _ ->
+                        s.wipeAll(); Reminder.schedule(this)
+                        selLevel = "basic"; selSubs.clear(); selSubs.add("computer")
+                        idx = 0; queue.clear(); fromAlarm = false
+                        tab = "setup"; show(); toast("처음 상태로 돌아갔어요")
+                    }.setNegativeButton("취소", null).show()
+            }.apply { setTextColor(BAD); background = round(BAD_BG, 16) }, 8)
+        }
     }
 
     private fun goSetup() { selLevel = s.level; s.stop(); Reminder.schedule(this); tab = "setup"; show() }
