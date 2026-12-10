@@ -22,6 +22,9 @@ jobs:
       - name: Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
-        with: { tag_name: "vocab-${{ github.run_number }}", name: "영어 단어 앱 ${{ github.run_number }}", files: |
+        with:
+          tag_name: "vocab-${{ github.run_number }}"
+          name: "영어 단어 앱 ${{ github.run_number }}"
+          files: |
             EnglishWords.apk
-            EnglishWords-Demo.apk }
+            EnglishWords-Demo.apk
