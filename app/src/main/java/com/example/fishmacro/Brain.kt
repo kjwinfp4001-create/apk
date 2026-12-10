@@ -216,7 +216,9 @@ class Brain {
         if (holding) { t.release(); holding = false }
         t.rodToggle()
         lastJudge = "건너뜀"; skipped++
-        ignoreBarUntil = now + 1500                // 사라지는 바를 다시 보고 또 건너뛰지 않게
+        // 사라지는 바를 다시 보고 또 건너뛰지 않게 (PC: 다시 던질 때까지 남은 바 무시)
+        ignoreBarUntil = if (waitGuard) now + rodWaitMs + 1000 else now + 1500
+        castFished = true                          // 버린 경우엔 1분 기다리기 안 씀
         go(St.COOL, now); stAt = now + rodWaitMs
         return true
     }
