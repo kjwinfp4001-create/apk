@@ -2,6 +2,7 @@ package com.example.fishmacro.desktop
 
 import com.example.fishmacro.BarState
 import com.example.fishmacro.Detector
+import com.example.fishmacro.UDetector
 import com.sun.jna.Memory
 import com.sun.jna.platform.win32.GDI32
 import com.sun.jna.platform.win32.User32
