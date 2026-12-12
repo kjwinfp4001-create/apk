@@ -56,6 +56,11 @@ def dolphin_frame(phase, mood="swim"):
         pygame.draw.line(s, ey, (32, 11), (35, 14)); pygame.draw.line(s, ey, (35, 11), (32, 14))
         pygame.draw.line(s, ey, (40, 18), (44, 18))
         s.fill((130, 0, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+    elif mood == "shock":                                   # 충격: 휘둥그레진 눈과 벌어진 입
+        pygame.draw.circle(s, (240, 244, 250), (34, 13), 3)
+        s.set_at((34, 13), ey); s.set_at((34, 14), ey)
+        pygame.draw.line(s, ey, (31, 8), (36, 9))
+        pygame.draw.rect(s, ey, (41, 17, 3, 3))
     elif mood == "dash":
         pygame.draw.line(s, ey, (32, 12), (35, 12))
         pygame.draw.line(s, ey, (40, 18), (44, 18))
@@ -93,32 +98,215 @@ def whale_frame(phase, mood="sad"):
     return outline(s)
 
 
+_BONE, _BONE_D = (214, 200, 160), (150, 136, 104)
+
+
+def _rot_whale(seed, var, hide=False, dark=0.0, rib_glitch=False):
+    rnd = random.Random(seed * 7 + var)
+    ph = seed * 0.9
+    base = whale_frame(ph, "sad").copy()
+    s = S(190, 100)
+    out = S(190, 100)
+    # 몸통을 회청색으로 탁하게
+    tones = [((70, 84, 100), (48, 58, 74), (150, 150, 140)),
+             ((64, 88, 92), (42, 62, 68), (140, 152, 140)),
+             ((78, 78, 98), (52, 52, 72), (152, 146, 150))][var]
+    for x in range(170):
+        for y in range(84):
+            r, g, b, a = base.get_at((x, y))
+            if a:
+                lum = (r + g + b) / 3
+                c = tones[2] if lum > 150 else (tones[1] if lum < 85 else tones[0])
+                s.set_at((x + 10, y + 8), (*c, a))
+    # 꼬리 지느러미 찢김: 몸 밖 파편 지우기
+    for _ in range(6):
+        x, y = rnd.randint(14, 40), rnd.randint(24, 78)
+        pygame.draw.rect(s, (0, 0, 0, 0), (x, y, rnd.randint(2, 4), rnd.randint(2, 4)))
+    # 갈비뼈가 드러난 창
+    rx, ry = 52 + var * 3, 40
+    pygame.draw.ellipse(s, (14, 22, 34), (rx, ry, 62, 30))
+    pygame.draw.ellipse(s, (40, 100, 120), (rx + 6, ry + 6, 50, 18))          # 안쪽 푸른빛
+    for i in range(6):
+        x = rx + 6 + i * 9
+        pygame.draw.arc(s, _BONE, (x, ry - 2, 14, 34), math.radians(100), math.radians(260), 2)
+        pygame.draw.arc(s, _BONE_D, (x + 2, ry - 2, 14, 34), math.radians(100), math.radians(260), 1)
+    pygame.draw.line(s, _BONE_D, (rx + 4, ry + 14), (rx + 58, ry + 14))        # 척추
+    # 찢긴 살 가장자리
+    for i in range(14):
+        a = i / 14 * math.tau
+        px = rx + 31 + math.cos(a) * (32 + rnd.randint(-2, 4)); py = ry + 15 + math.sin(a) * (16 + rnd.randint(-2, 4))
+        pygame.draw.rect(s, (92, 58, 70), (int(px), int(py), 3, 2))
+    # 등 가시(뼈)
+    for i in range(6):
+        x = 66 + i * 11; yb = 21 + abs(i - 2.5) * 1.5
+        h = 11 + rnd.randint(0, 7) if i != 2 else 17
+        pygame.draw.polygon(s, _BONE, [(x, yb + 4), (x + 5, yb + 4), (x + 2 + rnd.randint(-2, 2), yb - h)])
+        pygame.draw.line(s, _BONE_D, (x + 4, yb + 3), (x + 3, yb - h + 3))
+    # 금과 상처
+    for _ in range(6 + var * 2):
+        x, y = rnd.randint(60, 150), rnd.randint(24, 52)
+        pts = [(x, y)]
+        for _ in range(4):
+            x += rnd.randint(-6, 8); y += rnd.randint(2, 6); pts.append((x, y))
+        pygame.draw.lines(s, (28, 20, 30), False, pts, 1)
+        pygame.draw.lines(s, (110, 70, 84), False, [(a + 1, b) for a, b in pts][:3], 1)
+    if not hide:
+        # 열린 입과 이빨 (원래 입선에서 아래턱이 벌어진 모습)
+        pygame.draw.polygon(s, (22, 12, 22), [(128, 62), (169, 50), (173, 61), (141, 73)])
+        for i in range(8):
+            u = i / 7
+            x, y = 130 + 38 * u, 61.5 - 11.5 * u
+            pygame.draw.polygon(s, (232, 228, 214), [(x - 2, y), (x + 2, y - 1), (x, y + 5)])
+            x2, y2 = 143 + 29 * u, 72.5 - 11 * u
+            pygame.draw.polygon(s, (232, 228, 214), [(x2 - 2, y2), (x2 + 2, y2 - 1), (x2 + 1, y2 - 5)])
+        # 눈(처진 눈 + 눈물)
+        ex, ey = 146, 42
+        pygame.draw.ellipse(s, (210, 214, 214), (ex - 4, ey - 3, 9, 7))
+        pygame.draw.circle(s, (30, 30, 40), (ex, ey), 2)
+        pygame.draw.line(s, (40, 40, 50), (ex - 6, ey - 4), (ex + 5, ey - 2))
+        for k in range(7):
+            pygame.draw.line(s, (130, 200, 230), (ex - 3, ey + 4 + k * 3), (ex - 3, ey + 6 + k * 3))
+        pygame.draw.line(s, (130, 200, 230), (ex + 3, ey + 4), (ex + 3, ey + 14))
+    if hide:                                              # 얼굴: 어둠과 늘어진 해초로 자연스럽게 가린다
+        for x in range(112, 184):
+            for y in range(14, 84):
+                r, g, b, a = s.get_at((x, y))
+                if a:
+                    k = max(0.12, 1.0 - (x - 112) / 38.0 * 0.95) if x < 150 else 0.12
+                    k = min(k, 1.0)
+                    s.set_at((x, y), (int(r * k), int(g * k), int(b * k), a))
+        for i in range(11):
+            x = 122 + i * 5 + rnd.randint(-1, 1)
+            top = 20 + rnd.randint(0, 10) + abs(i - 5)
+            ln = rnd.randint(30, 52)
+            pts = [(x + math.sin(j * 0.5 + seed * 0.9 + i) * 2.5, top + j * 1.4) for j in range(int(ln / 1.4))]
+            pygame.draw.lines(s, rnd.choice(((8, 10, 18), (14, 20, 34), (20, 44, 58))), False, pts, rnd.choice((2, 2, 3)))
+        pygame.draw.rect(s, (230, 20, 40), (148, 43 + int(math.sin(seed) * 1), 3, 2))   # 틈 사이로 보이는 붉은 눈빛
+        pygame.draw.rect(s, (255, 150, 150), (149, 43, 1, 1))
+    # 뒤로 길게 늘어진 해초 같은 가닥들 (몸에서 흘러나와 흔들린다)
+    for i in range(9):
+        x0 = rnd.randint(40, 110); y0 = rnd.randint(34, 70)
+        pts = []
+        for j in range(22):
+            pts.append((x0 - j * 3.6, y0 + math.sin(j * 0.45 + seed * 0.9 + i) * 6 + j * rnd.choice((0.3, 0.6, 0.9)) * 0.7))
+        col = rnd.choice(((14, 18, 30), (24, 34, 52), (34, 84, 100)))
+        pygame.draw.lines(s, col, False, pts, rnd.choice((2, 2, 3)))
+        if i % 3 == 0:
+            pygame.draw.circle(s, (90, 210, 230), (int(pts[-1][0]), int(pts[-1][1])), 2)
+    if rib_glitch:
+        rx2, ry2 = rx - 4, ry - 6
+        for x in range(rx2, rx2 + 72):
+            for y in range(ry2, ry2 + 44):
+                r, g, b, a = s.get_at((x, y))
+                if a and (x - rx - 31) ** 2 / 36.0 ** 2 + (y - ry - 15) ** 2 / 22.0 ** 2 <= 1.0:
+                    c = rnd.choice(((6, 4, 12), (6, 4, 12), (18, 6, 20), (120, 10, 40), (10, 200, 210), (60, 60, 70)))
+                    if rnd.random() < 0.55:
+                        s.set_at((x, y), (*c, 255))
+        for _ in range(26):
+            bx, by = rnd.randint(rx2, rx2 + 60), rnd.randint(ry2 + 2, ry2 + 40)
+            pygame.draw.rect(s, rnd.choice(((6, 4, 12), (200, 10, 50), (10, 210, 220), (6, 4, 12))), (bx, by, rnd.randint(4, 18), rnd.randint(1, 4)))
+    if dark:
+        for x in range(190):
+            for y in range(100):
+                r, g, b, a = s.get_at((x, y))
+                if a:
+                    lum = (r + g + b) / 3
+                    s.set_at((x, y), (int(lum * (0.55 - dark * 0.2) + 24 * dark), int(lum * (0.42 - dark * 0.2) + 6), int(lum * (0.5 - dark * 0.2) + 14), a))
+    if hide and dark:                                      # 붉은 눈빛은 어두워지지 않게 다시 그린다
+        pygame.draw.rect(s, (255, 30, 50), (148, 43, 3, 2))
+        pygame.draw.rect(s, (255, 170, 170), (149, 43, 1, 1))
+    return outline(s, (6, 10, 20))
+
+
+
+def _glitch(img, seed, strength=1.0):
+    rnd = random.Random(seed * 131 + 7)
+    w, h = img.get_size()
+    out = pygame.Surface((w, h), pygame.SRCALPHA)
+    # RGB 분리 (빨강은 왼쪽, 청록은 오른쪽으로 어긋남)
+    dx = int(rnd.choice((2, 3, 4)) * strength)
+    red = img.copy(); cy = img.copy()
+    red.fill((255, 40, 70, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    cy.fill((40, 255, 240, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    out.blit(red, (-dx, 0)); out.blit(cy, (dx, 0), special_flags=pygame.BLEND_RGBA_ADD)
+    out.blit(img, (0, 0))
+    # 가로 띠 밀림
+    res = out.copy()
+    for _ in range(rnd.randint(4, 7)):
+        y = rnd.randint(0, h - 8); bh = min(rnd.randint(3, 12), h - y); off = rnd.choice((-1, 1)) * rnd.randint(4, 22)
+        band = out.subsurface((0, y, w, bh)).copy()
+        res.fill((0, 0, 0, 0), (0, y, w, bh))
+        res.blit(band, (off, y))
+    # 몸 일부가 어긋나 복제된 잔상 조각
+    for _ in range(rnd.randint(2, 4)):
+        x, y = rnd.randint(30, w - 60), rnd.randint(10, h - 30)
+        pw, ph = rnd.randint(16, 40), rnd.randint(8, 20)
+        piece = out.subsurface((x, y, pw, ph)).copy()
+        piece.fill((255, 60, 90, 255) if rnd.random() < .5 else (60, 255, 240, 255), special_flags=pygame.BLEND_RGBA_MULT)
+        res.blit(piece, (x + rnd.randint(-14, 14), y + rnd.randint(-8, 8)))
+    # 깨진 블록과 스캔라인
+    for _ in range(rnd.randint(6, 10)):
+        x, y = rnd.randint(0, w - 20), rnd.randint(0, h - 6)
+        bw, bh = rnd.randint(6, 30), rnd.randint(1, 4)
+        pygame.draw.rect(res, rnd.choice(((255, 0, 60), (0, 230, 230), (8, 0, 16), (240, 240, 240))), (x, y, bw, bh))
+    for y in range(0, h, 4):
+        res.fill((0, 0, 0, 90), (0, y, w, 1), special_flags=pygame.BLEND_RGBA_SUB) if False else None
+    return res
+
 def whale_hidden_frame(seed):
-    rnd = random.Random(seed)
-    s = S(170, 84)
-    cx, cy = 100, 42
-    pts = []
-    for a in range(0, 360, 18):
-        r = 1 + rnd.uniform(-0.18, 0.28)
-        pts.append((cx + math.cos(math.radians(a)) * 66 * r, cy + math.sin(math.radians(a)) * 30 * r))
-    pygame.draw.polygon(s, (4, 4, 6), pts)
-    for _ in range(5):          # 뒤틀린 돌기
-        x = rnd.randint(30, 150); y = rnd.choice((8, 74))
-        pygame.draw.polygon(s, (4, 4, 6), [(x, 42), (x + rnd.randint(-14, 14), y), (x + 12, 42)])
-    pygame.draw.polygon(s, (4, 4, 6), [(40, 40), (6, rnd.randint(0, 20)), (14, 40), (6, rnd.randint(60, 84))])
-    for _ in range(3):
-        pygame.draw.line(s, (60, 0, 8), (rnd.randint(30, 150), rnd.randint(14, 70)), (rnd.randint(30, 150), rnd.randint(14, 70)))
-    for (ex, ey, r) in ((128, 30, 7), (143, 38, 4), (118, 42, 3)):    # 비정상적인 눈
-        pygame.draw.ellipse(s, (220, 10, 10), (ex - r, ey - r, r * 2, r * 2))
-        pygame.draw.line(s, (0, 0, 0), (ex, ey - r), (ex, ey + r))
-    xs = list(range(100, 160, 6))
-    zz = [(x, 56 + (6 if i % 2 else -2) + rnd.randint(-2, 2)) for i, x in enumerate(xs)]
-    pygame.draw.lines(s, (200, 0, 0), False, zz, 2)
-    for x, y in zz[::2]:
-        pygame.draw.polygon(s, (230, 230, 230), [(x, y), (x + 3, y), (x + 1, y + 6)])
-    for _ in range(4):          # 글리치 블록
-        pygame.draw.rect(s, rnd.choice(((255, 0, 40), (0, 220, 220), (20, 0, 0))), (rnd.randint(0, 150), rnd.randint(0, 76), rnd.randint(6, 30), rnd.randint(1, 3)))
-    return s
+    """뒤틀린 고래: 썩어 가며 갈비뼈가 드러난 몸을 글리치가 가리고, 얼굴은 어둠과 해초에 묻혀 붉은 눈빛만 보인다."""
+    base = _rot_whale(seed, 0, True, 0.8, True)
+    lvl = (0.0, 0.35, 0.7, 0.5, 0.9, 0.25)[seed % 6]
+    return _glitch(base, seed, lvl) if lvl else base
+
+
+def whale_front_frame(seed):
+    """뒤틀린 고래를 정면에서 본 얼굴: 입을 크게 벌리고 달려든다 (점프스케어용). 입 한가운데가 스프라이트 중심."""
+    rnd = random.Random(seed + 91)
+    W_, H_ = 124, 84
+    s = S(W_, H_)
+    cx, cy = W_ // 2, H_ // 2
+    skin, shade = (74, 46, 62), (44, 26, 40)
+    pygame.draw.ellipse(s, shade, (cx - 58, cy - 38, 116, 76))                    # 머리 윤곽
+    pygame.draw.ellipse(s, skin, (cx - 54, cy - 36, 108, 68))
+    for i in range(9):                                                            # 머리 위 뼈 가시
+        x = cx - 40 + i * 10
+        h = 10 + rnd.randint(0, 8)
+        pygame.draw.polygon(s, _BONE, [(x - 2, cy - 30 + abs(i - 4)), (x + 3, cy - 30 + abs(i - 4)), (x, cy - 30 - h + abs(i - 4) * 2)])
+    for i in range(14):                                                           # 금
+        x, y = rnd.randint(cx - 50, cx + 50), rnd.randint(cy - 34, cy - 20)
+        pygame.draw.lines(s, (20, 10, 18), False, [(x, y), (x + rnd.randint(-4, 4), y + 4), (x + rnd.randint(-5, 5), y + 9)], 1)
+    # 입: 바깥에서 안쪽으로 점점 어두워지는 고리 (삼켜지는 터널)
+    rings = ((34, 24, (60, 10, 26)), (31, 21, (40, 6, 20)), (26, 17, (24, 3, 12)), (20, 13, (12, 2, 8)), (12, 8, (4, 0, 4)), (5, 3, (0, 0, 0)))
+    for rx, ry, c in rings:
+        pygame.draw.ellipse(s, c, (cx - rx, cy - ry, rx * 2, ry * 2))
+    for i in range(26):                                                           # 입 둘레의 이빨 (안쪽을 향한다)
+        ang = i / 26 * math.tau + rnd.uniform(-0.05, 0.05)
+        ox, oy = cx + math.cos(ang) * 34, cy + math.sin(ang) * 24
+        ln = rnd.randint(7, 11)
+        ix, iy = cx + math.cos(ang) * (34 - ln), cy + math.sin(ang) * (24 - ln * 0.7)
+        px, py = -math.sin(ang) * 2.4, math.cos(ang) * 2.4
+        pygame.draw.polygon(s, (232, 226, 210), [(ox + px, oy + py), (ox - px, oy - py), (ix, iy)])
+    for i in range(20):                                                           # 안쪽 두 번째 이빨 고리 (더 깊은 곳)
+        ang = i / 20 * math.tau + rnd.uniform(-0.08, 0.08)
+        ox, oy = cx + math.cos(ang) * 21, cy + math.sin(ang) * 14.5
+        ix, iy = cx + math.cos(ang) * 14, cy + math.sin(ang) * 9.5
+        px, py = -math.sin(ang) * 1.6, math.cos(ang) * 1.6
+        pygame.draw.polygon(s, (200, 190, 176), [(ox + px, oy + py), (ox - px, oy - py), (ix, iy)])
+    for _ in range(9):                                                            # 입 속 어둠에서 쳐다보는 붉은 눈들
+        ang = rnd.uniform(0, math.tau); rr = rnd.uniform(0.15, 0.55)
+        ex, ey = int(cx + math.cos(ang) * 12 * rr * 2), int(cy + math.sin(ang) * 8 * rr * 2)
+        pygame.draw.rect(s, (230, 20, 40), (ex, ey, 2, 1)); pygame.draw.rect(s, (230, 20, 40), (ex + 4, ey, 2, 1))
+    for ex in (cx - 40, cx + 40):                                                 # 어둠 속에서 번뜩이는 붉은 눈빛(크게)
+        pygame.draw.rect(s, (120, 0, 16), (ex - 5, cy - 32, 11, 7))
+        pygame.draw.rect(s, (255, 30, 50), (ex - 4, cy - 31, 9, 5))
+        pygame.draw.rect(s, (255, 200, 200), (ex - 1, cy - 30, 3, 2))
+    for i in range(10):                                                           # 얼굴 앞으로 늘어진 해초
+        x = cx - 50 + i * 11 + rnd.randint(-2, 2)
+        pts = [(x + math.sin(j * 0.5 + seed + i) * 2.5, cy - 34 + j * 1.5) for j in range(rnd.randint(14, 26))]
+        pygame.draw.lines(s, rnd.choice(((8, 10, 18), (14, 22, 34), (22, 50, 62))), False, pts, rnd.choice((2, 2, 3)))
+    img = outline(s, (6, 4, 12))
+    return _glitch(img, seed, (0.3, 0.7, 0.5, 0.9, 0.4, 0.8)[seed % 6])
 
 
 def shrimp_frame(claw=0):
@@ -620,9 +808,11 @@ def lerp_ang(a, b, k):
 # ------------------------------------------------------------------ 에셋 번들
 class Art:
     def __init__(self):
-        self.dolphin = {m: [dolphin_frame(i / 8 * math.tau, m) for i in range(8)] for m in ("swim", "happy", "sad", "hit", "dash")}
+        self.dolphin = {m: [dolphin_frame(i / 8 * math.tau, m) for i in range(8)] for m in ("swim", "happy", "sad", "hit", "dash", "shock")}
         self.whale = {m: [whale_frame(i / 8 * math.tau, m) for i in range(8)] for m in ("sad", "happy")}
         self.whale_hidden = [whale_hidden_frame(i) for i in range(6)]
+        self.whale_hidden_r = [pygame.transform.flip(f, True, False) for f in self.whale_hidden]   # 왼쪽을 향해 헤엄치는 모습
+        self.whale_front = [whale_front_frame(i) for i in range(6)]
         self.shrimp = [shrimp_frame(0), shrimp_frame(1)]
         self.crab = [seafit(crab_frame(0)), seafit(crab_frame(1))]
         self.crab_dead = sandmerge(deadfit(crab_crushed_mosaic()))          # 2회차 1스테이지 바닥에 남은 꽃게 (모자이크 처리)

@@ -228,4 +228,9 @@ T = {
     '그 전설은…': 'The legend is…',
     '앗 이게 뭐지?': 'Oh, what is this?',
     '뭔가 좋아보이는데?': 'This looks kind of good!',
+    '앗 내가 또 누군가를 해쳤어?': 'Oh no, did I hurt someone again?',
+    '흠......': 'Hmm......',
+    '그런데': 'But then',
+    '우리 어디서 본 적 있ㅈ....': "Haven't we met som....",
+    '누군가의 둥지': "Someone's Nest",
 }

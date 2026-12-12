@@ -1838,9 +1838,9 @@ class HiddenWhale:
             self.jit, self.jit_t = 0.12, random.uniform(1.0, 2.4)
             self.jit_v = (random.randint(-70, 70), random.randint(-40, 40))
         self.jit = max(0.0, self.jit - dt)
-        k = self.p ** 1.6
-        self.scale = lerp(0.55, 3.4, k)
-        self.x = lerp(W + 110, self.player.x + 40, ease_in_out(self.p))
+        self.scale = 1.35                                           # 크기는 그대로, 왼쪽으로 헤엄쳐 온다
+        half = self.art.whale_hidden[0].get_width() * self.scale / 2
+        self.x = lerp(W + half + 10, self.player.x + 14 + half, ease_in_out(self.p))
         self.y = lerp(118, self.player.y, self.p)
         if int(self.t * 9) != self.frame:
             self.frame = int(self.t * 9)
@@ -1848,11 +1848,18 @@ class HiddenWhale:
             self.done = True
 
     def draw(self, surf):
-        img = self.art.whale_hidden[self.frame % 6]
+        img = self.art.whale_hidden_r[self.frame % 6]
         sz = (int(img.get_width() * self.scale), int(img.get_height() * self.scale))
         img = pygame.transform.scale(img, sz)
         ox, oy = self.jit_v if self.jit > 0 else (0, 0)
-        surf.blit(img, img.get_rect(center=(int(self.x + ox), int(self.y + oy))))
+        r = img.get_rect(center=(int(self.x + ox), int(self.y + oy)))
+        surf.blit(img, r)
+        if self.p > 0.9:                                           # 다가온 고래의 붉은 눈이 어둠 속에서 번뜩인다
+            ex, ey = r.x + int(img.get_width() * 0.23), r.y + int(img.get_height() * 0.43)
+            if int(self.t * 12) % 3 != 0:
+                pygame.draw.rect(surf, (120, 0, 16), (ex - 4, ey - 3, 9, 6))
+                pygame.draw.rect(surf, (255, 30, 50), (ex - 3, ey - 2, 7, 4))
+                pygame.draw.rect(surf, (255, 210, 210), (ex - 1, ey - 1, 2, 1))
 
 
 class RunState:
@@ -2505,6 +2512,118 @@ class SharkProp:
         surf.blit(art.shark, (int(self.x) - 42, int(self.y) - 20))
 
 
+class BombProp:
+    """2회차 3스테이지: 문어의 등 뒤에서 날아오는 크라켄의 화약통."""
+    alive = True
+
+    def __init__(self, x, y, tx, secs):
+        self.x, self.y, self.tx = float(x), float(y), float(tx)
+        self.vx = (x - tx) / secs
+        self.t, self.hit = 0.0, False
+
+    def update(self, dt, sc):
+        self.t += dt
+        self.x -= self.vx * dt
+        sc.fx.p.add(self.x + 8, self.y - 7, 40, random.uniform(-12, -4), 0.35, random.choice(((255, 220, 120), (255, 150, 60))), 1, "sq")
+        if self.x <= self.tx and not self.hit:
+            self.hit, self.alive = True, False
+
+    def draw(self, surf, art):
+        red = (self.x - self.tx) < 70 and int(self.t * 14) % 2 == 0           # 닿기 직전 빨갛게 점멸
+        surf.blit(art.barrel[1 if red else 0], (int(self.x) - 13, int(self.y) - 15))
+
+
+class ChunkProp:
+    """폭발로 흩어진 문어 조각(다리·눈·살점). 본체 문어와 같은 보라색 픽셀 도트, 붉은 표현 없이."""
+    alive = True
+    PURPLE, DARK, LIGHT = (170, 90, 190), (50, 20, 70), (230, 160, 230)
+    _cache = {}
+
+    def __init__(self, kind, x, y, vx, vy, vrot, rot=0.0, drag=1.1, sink=14.0, pass_mode=False, img=None):
+        self.kind, self.x, self.y, self.vx, self.vy = kind, float(x), float(y), vx, vy
+        self.vrot, self.rot, self.drag, self.sink, self.pass_mode = vrot, rot, drag, sink, pass_mode
+        self.t = 0.0
+        self.floating, self.phase = False, random.uniform(0, math.tau)
+        self.img = img if img is not None else self.sprite(kind)
+
+    @staticmethod
+    def octo_parts(art):
+        """본체 문어 도트에서 그대로 오려 낸 다리 4개와 눈 2개."""
+        if getattr(art, "_octo_parts", None):
+            return art._octo_parts
+        src = art.octopus_big[0]
+        D, L = ChunkProp.DARK, ChunkProp.LIGHT
+        legs = []
+        for x0, x1 in ((6, 15), (20, 27), (27, 35), (41, 49)):
+            leg = src.subsurface(pygame.Rect(x0, 26, x1 - x0, 22)).copy()
+            for x in range(leg.get_width()):                      # 잘린 단면은 밝은 보라색
+                if leg.get_at((x, 0))[3] > 0:
+                    leg.set_at((x, 0), L)
+            legs.append(artmod.outline(leg, D))
+        eyes = [artmod.outline(src.subsurface(pygame.Rect(x0, 14, 9, 8)).copy(), D) for x0 in (15, 30)]
+        art._octo_parts = {"legs": legs, "eyes": eyes}
+        return art._octo_parts
+
+    @classmethod
+    def sprite(cls, kind):
+        key = kind if isinstance(kind, str) else tuple(kind)
+        if key in cls._cache:
+            return cls._cache[key]
+        P, D, L = cls.PURPLE, cls.DARK, cls.LIGHT
+        if kind == "leg":                                     # 본체 다리와 같은 굵기(8px)·길이
+            s = artmod.S(10, 24)
+            s.fill(P, (1, 0, 8, 22))
+            s.fill(P, (0, 19, 10, 4))                         # 끝이 살짝 넓어지는 발
+            s.fill(D, (4, 6, 2, 10))                          # 다리 중앙의 어두운 줄
+            s.fill(L, (1, 0, 8, 2))                           # 잘린 단면 (밝은 분홍보라)
+            s.fill(L, (2, 3, 2, 1)); s.fill(L, (6, 2, 2, 1))
+            img = artmod.outline(s, D)
+        elif kind == "eye":
+            s = artmod.S(13, 11)
+            pygame.draw.ellipse(s, (255, 255, 255), (1, 1, 11, 9))
+            s.fill((20, 10, 40), (6, 3, 4, 5))
+            s.fill((255, 255, 255), (6, 3, 1, 1))
+            s.fill(P, (1, 7, 11, 3))                           # 아래쪽에 남은 보라색 살점
+            s.fill(L, (3, 7, 3, 1))
+            img = artmod.outline(s, D)
+        else:                                                  # ("chunk", w, h): 보라색 살점 덩어리
+            w, h = kind[1], kind[2]
+            s = artmod.S(w, h)
+            s.fill(P, (0, 0, w, h))
+            s.fill(L, (1, 1, max(1, w // 2), 1))
+            s.fill((120, 60, 140), (0, h - 2, w, 2))
+            s.set_at((0, 0), (0, 0, 0, 0)); s.set_at((w - 1, h - 1), (0, 0, 0, 0))
+            img = artmod.outline(s, D)
+        cls._cache[key] = img
+        return img
+
+    def update(self, dt, sc):
+        self.t += dt
+        if self.pass_mode:                                    # 돌고래 옆을 지나가는 다리: 일정하게 떠내려간다
+            self.x += self.vx * dt
+            self.y += self.vy * dt
+        elif self.floating:                                   # 수면에 닿으면 공중에 뜨지 않고 둥둥 떠 있는다
+            self.vx *= math.exp(-2.5 * dt)
+            self.vrot *= math.exp(-3.0 * dt)
+            self.x += self.vx * dt
+            self.y = SURF_Y + 3 + math.sin(self.t * 2.4 + self.phase) * 1.6
+        else:
+            k = math.exp(-self.drag * dt)
+            self.vx *= k
+            self.vy = self.vy * k + self.sink * dt
+            self.x += self.vx * dt
+            self.y += self.vy * dt
+            if self.y < SURF_Y + 3:
+                self.floating, self.vy = True, 0.0
+        self.rot += self.vrot * dt + (math.sin(self.t * 2.4 + self.phase) * 0.25 if self.floating else 0.0)
+        if self.x < -60 or self.x > W + 60 or self.y > H + 40 or self.y < -60:
+            self.alive = False
+
+    def draw(self, surf, art):
+        img = pygame.transform.rotate(self.img, self.rot)
+        surf.blit(img, img.get_rect(center=(int(self.x), int(self.y))))
+
+
 class StageScene(Scene, DialogueMixin):
     def __init__(self, g, stage):
         super().__init__(g)
@@ -2622,7 +2741,7 @@ class StageScene(Scene, DialogueMixin):
         if self.rope and self.stage == 5:
             yield from self.true_end_flow()
             return
-        if self.stage == 4 and not (self.rope and run.ally):
+        if self.kraken_here():
             yield from self.boss_flow()                  # 동료가 된 문어가 있으면 크라켄은 나오지 않는다
         elif self.rope and run.ally and self.stage == 4:
             pass                                         # 3회차 4스테이지: 아티팩트는 나오지 않는다
@@ -2635,6 +2754,22 @@ class StageScene(Scene, DialogueMixin):
                 return
             yield from self.artifact_flow(self.stage - 1)
         yield from self.clear_flow()
+
+    def stage_name(self):
+        """2회차(??? 를 주운 뒤)의 4스테이지는 '크라켄의 둥지'가 아니라 '누군가의 둥지'."""
+        run = self.g.run
+        if self.stage == 4 and run.has_error and not self.rope:
+            return "누군가의 둥지"
+        return self.cfg["name"]
+
+    def kraken_here(self):
+        """크라켄이 나오는 스테이지: 보통은 4스테이지, 2회차(??? 를 주운 뒤)에는 3스테이지."""
+        run = self.g.run
+        if self.rope and run.ally:
+            return False
+        if run.has_error and not self.rope:
+            return self.stage == 3
+        return self.stage == 4
 
     # ----------------------------------------------------------- 2회차 3스테이지: 되감기
     def must_rewind(self):
@@ -2856,6 +2991,9 @@ class StageScene(Scene, DialogueMixin):
         b.state = "fight"
         self.spawn_float = 2.0
         yield lambda: b.state == "defeated"
+        if self.stage == 3:
+            yield from self.octo_boom_flow(b)            # 2회차: 작아진 문어가 폭탄에 맞아 산산이 부서진다
+            return
         tentacle = self.g.run.has_error
         reward = ArtifactItem(b.x, b.y - 60, 3, "fall", variant="rope" if self.rope else None, with_tentacle=tentacle)
         w.items.append(reward)
@@ -2878,6 +3016,95 @@ class StageScene(Scene, DialogueMixin):
         reward.mode = "home"
         yield from self.artifact_flow(3, reward)
 
+    def octo_boom_flow(self, b):
+        g, w, run = self.g, self.world, self.g.run
+        p = w.player
+        w.hazards = [h for h in w.hazards if isinstance(h, ArtifactItem)]
+        w.add_score(500)
+        yield lambda: b.state == "small"
+        self.control = False
+        reward = ArtifactItem(b.x - 110, b.y - 70, 2, "fall")
+        w.items.append(reward)
+        ox, oy = b.x - 60, 150
+        yield 0.7
+        self.dlg.top = True                                               # 아래쪽 돌고래를 가리지 않게
+        yield from self.say("octopus", "앗 내가 또 누군가를 해쳤어?", "sad")
+        yield from self.say("octopus", "흠......", "normal")
+        yield from self.say("octopus", "그런데", "normal")
+        self.dlg.show("octopus", "우리 어디서 본 적 있ㅈ....", "normal")
+        bomb = BombProp(W + 24, oy, ox + 10, 0.9)
+        self.props.append(bomb)
+        g.audio.play("warn", 0.5)
+        yield lambda: bomb.hit
+        self.dlg.hide()
+        self.dlg.top = False
+        self.boom_octo(ox, oy, reward)
+        b.state = "gone"
+        p.mood = "shock"
+        parts = ChunkProp.octo_parts(g.art)
+        legs = list(parts["legs"])
+        random.shuffle(legs)
+        leg = ChunkProp("leg", ox - 10, oy - 10, -150.0, 0.0, 70.0, rot=20.0, pass_mode=True, img=legs[0])
+        leg.vy = (p.y - 22 - leg.y) / max(0.3, (leg.x - p.cx) / 150.0)    # 돌고래 바로 옆을 스쳐 지나간다
+        self.props.append(leg)
+        for img in legs[1:] + parts["eyes"]:                              # 나머지 다리 3개와 눈 2개가 사방으로
+            self.scatter(ox, oy, img=img)
+        for _ in range(5):
+            self.scatter(ox, oy)
+        sp0 = w.speed
+        for i in range(16):                                              # 바다가 멈춰 선다
+            w.speed = lerp(sp0, 0, ease_out((i + 1) / 16))
+            yield 0.05
+        w.speed = 0
+        yield lambda: not leg.alive or leg.x < p.cx - 50
+        yield 2.0                                                        # 정적
+        self.fade_goal, self.fade_dur = 1.0, 1.4                         # 그라데이션으로 검게
+        yield lambda: self.fade_a >= 1.0
+        yield 0.4
+        w.add_score(100 * p.hearts, False)
+        run.score += w.score
+        w.score = 0
+        run.hearts = max(1, p.hearts)
+        run.shields = p.shield
+        run.stage = 4
+        g.save.data["progress"] = run.to_progress()
+        g.save.data["high_score"] = max(g.save.data["high_score"], run.score)
+        g.save.save()
+        self.finished = True
+        g.go(StageScene(g, 4), 0.0)
+
+    def scatter(self, x, y, img=None):
+        a = random.uniform(0, math.tau)
+        sp = random.uniform(110, 320)
+        kind = "part" if img is not None else random.choice((("chunk", 8, 7), ("chunk", 11, 9), ("chunk", 6, 6)))
+        self.props.append(ChunkProp(kind, x + random.uniform(-8, 8), y + random.uniform(-8, 8),
+                                    math.cos(a) * sp, math.sin(a) * sp * 0.8, random.uniform(-260, 260),
+                                    rot=random.uniform(0, 360), drag=random.uniform(0.7, 1.3), img=img))
+
+    def boom_octo(self, x, y, reward):
+        """문어와 아티팩트가 함께 부서진다: 붉은 불꽃 없이 보라색 조각과 하얀 섬광으로."""
+        g, w, fx = self.g, self.world, self.fx
+        g.audio.stop_music()
+        g.audio.play("explosion", 0.9)
+        fx.flash((255, 255, 255), 0.5, 235)
+        fx.shake(8, 0.5)
+        fx.ring(x, y, 6, 120, 0.6, (255, 255, 255), 2)
+        fx.ring(x, y, 4, 80, 0.5, (210, 160, 255), 2)
+        for _ in range(120):
+            a = random.uniform(0, math.tau)
+            sp = random.uniform(90, 360)
+            c = random.choice(((118, 70, 160), (190, 140, 230), (240, 190, 235), (255, 255, 255)))
+            fx.p.add(x, y, math.cos(a) * sp, math.sin(a) * sp, random.uniform(1.2, 2.0), c, random.choice((3, 3, 4, 4, 5)), "sq", 20, 0.8)
+        col = artmod.ARTIFACT_COLORS[reward.idx]
+        for _ in range(26):
+            a = random.uniform(0, math.tau)
+            sp = random.uniform(30, 150)
+            fx.p.add(reward.x, reward.y, math.cos(a) * sp, math.sin(a) * sp, random.uniform(0.6, 1.2), col, random.choice((1, 2, 2)), "sq", 40, 2.0)
+        fx.p.bubbles(x, y, 12, 30)
+        reward.alive = False
+        if reward in w.items:
+            w.items.remove(reward)
+
     def hidden_flow(self):
         g, w = self.g, self.world
         w.night = w.night_target = 1.0
@@ -2894,6 +3121,8 @@ class StageScene(Scene, DialogueMixin):
         self.hidden_whale = HiddenWhale(g.art, w.player)
         g.audio.play("whale", 0.4)
         yield lambda: self.hidden_whale.done
+        g.audio.stop_music()
+        yield 0.9                                                  # 고래가 멈춰 선다 — 숨 막히는 정적
         # 점프스케어
         self.scare_t = 0.0
         g.audio.stop_music()
@@ -3437,11 +3666,11 @@ class StageScene(Scene, DialogueMixin):
                 lit = i in self.g.run.artifacts
                 surf.blit(art.artifact[(i, lit)], (W - 8 - (5 - i) * 22 + ox, 5 + oy))
         # 스테이지 이름 + 진행도
-        f.text(surf, f.s, "STAGE %d  %s" % (self.stage, self.cfg["name"]), (W // 2 + ox, 5 + oy), (255, 255, 255), "midtop")
+        f.text(surf, f.s, "STAGE %d  %s" % (self.stage, self.stage_name()), (W // 2 + ox, 5 + oy), (255, 255, 255), "midtop")
         bw = 120
         bx, by = W // 2 - bw // 2 + ox, 19 + oy
         pygame.draw.rect(surf, (10, 20, 50), (bx - 1, by - 1, bw + 2, 7))
-        prog = 1.0 if self.clear_t > 0 or self.stage == 4 and w.boss else self.progress()
+        prog = 1.0 if self.clear_t > 0 or w.boss else self.progress()
         if self.hidden:
             prog = 0.0
         surf.fill(ACCENT, (bx, by, int(bw * prog), 5))
@@ -3485,7 +3714,7 @@ class StageScene(Scene, DialogueMixin):
         panel_s.fill((0, 0, 0, int(150 * a)))
         surf.blit(panel_s, (0, 88))
         title = "STAGE %d" % self.stage if not self.hidden else "STAGE 5"
-        name = self.cfg["name"] if not self.hidden else "고요한 밤바다"
+        name = self.stage_name() if not self.hidden else "고요한 밤바다"
         for txt, y, font, col in ((title, 94, f.m, ACCENT), (name, 108, f.xl, (255, 255, 255)),
                                   ("%s 아티팩트 · %s" % (self.cfg["hz"], self.cfg["art"]) if not self.hidden else "", 142, f.s, (255, 210, 180))):
             if txt:
@@ -3562,22 +3791,30 @@ class StageScene(Scene, DialogueMixin):
             self.apply_zoom(surf)
 
     def draw_scare(self, surf):
+        """정면에서 입을 벌린 고래가 달려와 삼켜진다: 이빨 고리가 화면 밖으로 지나가고 입 속 어둠으로 덮인다."""
         t = self.scare_t
         if t < 1.2:
-            ph = int(t * 22) % 3
-            if ph == 0:
-                surf.fill((170, 0, 0))
-            elif ph == 1:
-                surf.fill((0, 0, 0))
+            fr = int(t * 30)
+            if fr < 2:                                              # 기습: 첫 두 프레임은 흰 섬광과 정면 얼굴
+                surf.fill((255, 255, 255) if fr == 0 else (255, 0, 20))
             else:
-                surf.fill((60, 0, 0))
-            img = self.g.art.whale_hidden[int(t * 30) % 6]
-            sc = 3.6 + random.uniform(-0.15, 0.25)
-            img = pygame.transform.scale(img, (int(img.get_width() * sc), int(img.get_height() * sc)))
-            if ph != 1:
-                surf.blit(img, img.get_rect(center=(W // 2 + random.randint(-12, 12), H // 2 + random.randint(-8, 8))))
-            for _ in range(6):
-                surf.fill(random.choice(((255, 255, 255), (255, 0, 40), (0, 0, 0))),
-                          (0, random.randint(0, H), W, random.randint(1, 6)))
+                ph = int(t * 22) % 3
+                surf.fill(((120, 0, 0), (0, 0, 0), (50, 0, 0))[ph])
+            k = clamp(t / 0.5, 0, 1) ** 1.8
+            k = min(1.0, k + (0.08 if random.random() < 0.25 else 0.0))        # 순간순간 훅 튀어나온다
+            sc = lerp(0.9, 17.0, k)
+            img = self.g.art.whale_front[fr % 6]
+            sz = (max(2, int(img.get_width() * sc)), max(2, int(img.get_height() * sc)))
+            img = pygame.transform.scale(img, sz)
+            shake = 4 + int(22 * k)
+            surf.blit(img, img.get_rect(center=(W // 2 + random.randint(-shake, shake), H // 2 + random.randint(-shake, shake))))
+            for _ in range(8):
+                surf.fill(random.choice(((255, 255, 255), (255, 0, 40), (0, 0, 0), (0, 230, 230))),
+                          (0, random.randint(0, H), W, random.randint(1, 7)))
+            if 0.2 < k < 0.9 and random.random() < 0.3:           # 색이 반전되는 번쩍임
+                inv = pygame.Surface((W, H)); inv.fill((255, 255, 255))
+                surf.blit(inv, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+                inv2 = pygame.Surface((W, H)); inv2.fill((255, 20, 40))
+                surf.blit(inv2, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
         else:
             surf.fill((0, 0, 0))

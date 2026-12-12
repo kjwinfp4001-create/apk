@@ -228,4 +228,9 @@ T = {
     '그 전설은…': 'Esa leyenda es…',
     '앗 이게 뭐지?': '¡Ay! ¿Qué es esto?',
     '뭔가 좋아보이는데?': '¡Esto parece bueno!',
+    '앗 내가 또 누군가를 해쳤어?': '¡Ay! ¿He vuelto a hacerle daño a alguien?',
+    '흠......': 'Mmm......',
+    '그런데': 'Pero entonces',
+    '우리 어디서 본 적 있ㅈ....': '¿No nos hemos visto en algú....',
+    '누군가의 둥지': 'Nido de alguien',
 }

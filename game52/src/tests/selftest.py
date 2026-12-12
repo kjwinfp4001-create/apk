@@ -1645,6 +1645,42 @@ def test_crab_intro(tmp):
 
 
 
+def test_octo_boom(tmp):
+    """2회차(??? 를 주운 뒤) 3스테이지: 크라켄 → 작아진 문어 → 폭탄 → 조각난 문어와 아티팩트 → 정적 → 검은 화면 → 4스테이지."""
+    g2 = M.Game(os.path.join(tmp, "boom.json"))
+    g2.audio.fake_clock = True
+    g2.save.data["error_unlocked"] = True
+    g2.run = scenes.RunState()
+    g2.run.stage, g2.run.has_error = 3, True
+    sc = scenes.StageScene(g2, 3)
+    check("2회차 3스테이지에 크라켄이 나온다", sc.kraken_here())
+    check("2회차 4스테이지에는 크라켄이 나오지 않는다", not scenes.StageScene(g2, 4).kraken_here())
+    g2.go(sc, 0)
+    sc.skip_to_end = True
+    seen_bomb = seen_leg = seen_shock = False
+    texts = []
+    for _ in range(60 * 150):
+        tick(g2, 1, press=("confirm",))
+        if g2.scene is sc:
+            pl = sc.world.player
+            pl.invuln, pl.breath = 1.0, 1.0
+            b = sc.world.boss
+            if b and b.state == "fight":
+                b.hp = 0
+                b.hurt(sc.world) if hasattr(b, "hurt") else None
+            seen_bomb = seen_bomb or any(isinstance(p, scenes.BombProp) for p in sc.props)
+            seen_leg = seen_leg or any(isinstance(p, scenes.ChunkProp) for p in sc.props)
+            seen_shock = seen_shock or pl.mood == "shock"
+            if sc.dlg.visible and sc.dlg.text and (not texts or texts[-1] != sc.dlg.text):
+                texts.append(sc.dlg.text)
+        else:
+            break
+    check("문어가 폭탄에 맞고 다리 하나가 남으며 돌고래가 충격을 받는다", seen_bomb and seen_leg and seen_shock)
+    check("문어 대사 4줄이 순서대로 나온다", len(texts) >= 4 and "해쳤어" in texts[0] and texts[2] == i18n.tr("그런데") and "있ㅈ" in texts[3])
+    check("바로 4스테이지로 넘어가고 3스테이지 아티팩트는 부서져 없다",
+          isinstance(g2.scene, scenes.StageScene) and g2.scene.stage == 4 and 2 not in g2.run.artifacts and g2.run.stage == 4)
+
+
 def test_afterglow(tmp):
     """3회차 5스테이지: 문어와 헤어진 뒤 빈자리(잔상)와 돌고래의 속마음이 남는다."""
     g2 = M.Game(os.path.join(tmp, "after.json"))
@@ -1884,6 +1920,7 @@ def test_full_run(tmp):
     test_octo_shield(tmp)
     test_red_and_rewind(tmp)
     test_afterglow(tmp)
+    test_octo_boom(tmp)
     test_crab_intro(tmp)
     test_autoplay(tmp)
     # 저장 유지
