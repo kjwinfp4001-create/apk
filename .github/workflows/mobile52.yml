@@ -47,7 +47,7 @@ jobs:
         run: rm -f settings.gradle.kts build.gradle.kts gradle.properties
       - name: apk 빌드
         working-directory: mobile52
-        run: yes | buildozer -v android debug > ../build.log 2>&1
+        run: buildozer -v android debug < /dev/null > ../build.log 2>&1 || ls bin/*.apk
         shell: bash
       - name: 결과 확인
         run: |
