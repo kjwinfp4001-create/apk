@@ -35,7 +35,7 @@ jobs:
           key: whale52-buildozer-${{ hashFiles('mobile52/buildozer.spec') }}
       - name: apk 빌드
         working-directory: mobile52
-        run: yes | buildozer -v android debug 2>&1 | tail -n 400
+        run: yes | buildozer -v android debug > ../build.log 2>&1
         shell: bash
       - name: 결과 확인
         run: |
@@ -49,3 +49,14 @@ jobs:
           tag_name: "mobile52-${{ github.run_number }}"
           name: "52Hz 모바일 ${{ github.run_number }}"
           files: 52Hz.apk
+      - name: 실패 로그 공개 (토큰 없이 확인용)
+        if: failure()
+        run: tail -n 300 build.log > build-tail.log || echo "no log" > build-tail.log
+      - name: 실패 로그 릴리스
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "mobile52-log-${{ github.run_number }}"
+          name: "52Hz 모바일 빌드 로그 ${{ github.run_number }}"
+          prerelease: true
+          files: build-tail.log
