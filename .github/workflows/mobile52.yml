@@ -1,0 +1,51 @@
+name: 52Hz 모바일 apk 만들기
+on:
+  workflow_dispatch:
+  push:
+    branches: [mobile52]
+    paths: ["mobile52/**", ".github/workflows/mobile52.yml"]
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: 빌드 도구 설치
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential git zip unzip autoconf automake libtool pkg-config zlib1g-dev \
+            libncurses-dev cmake libffi-dev libssl-dev
+          pip install --upgrade pip
+          pip install buildozer "cython<3" setuptools
+      - name: 같은 서명 키 유지 (업데이트 설치용)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: whale52-debug-keystore-v1
+      - name: 빌드 캐시
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.buildozer
+            mobile52/.buildozer
+          key: whale52-buildozer-${{ hashFiles('mobile52/buildozer.spec') }}
+      - name: apk 빌드
+        working-directory: mobile52
+        run: yes | buildozer -v android debug 2>&1 | tail -n 400
+        shell: bash
+      - name: 결과 확인
+        run: |
+          ls -la mobile52/bin
+          cp mobile52/bin/*.apk 52Hz.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: 52hz-android, path: 52Hz.apk }
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "mobile52-${{ github.run_number }}"
+          name: "52Hz 모바일 ${{ github.run_number }}"
+          files: 52Hz.apk

@@ -1,0 +1,67 @@
+{
+  "_note": "제공된 노래 trueend.mp3(102.7초)의 가사 타이밍(초). 스펙트로그램에서 보컬이 새로 시작하는 지점(12.9, 19.3, 30.4, 37.3, 91.1 등 뚜렷한 지점)을 맞추고, 후렴은 약 6.3초 간격으로 배치했어요. 어긋나면 t/end만 고치거나 개발자 창 '가사 타이밍'으로 전체를 밀 수 있어요.",
+  "audio": "trueend.mp3",
+  "duration": 102.66,
+  "lines": [
+    {
+      "t": 12.9,
+      "end": 18.4,
+      "text": "Across the endless ocean blue"
+    },
+    {
+      "t": 19.3,
+      "end": 26.0,
+      "text": "My lonely song was calling you"
+    },
+    {
+      "t": 30.4,
+      "end": 36.9,
+      "text": "I heard your voice beyond the waves"
+    },
+    {
+      "t": 37.3,
+      "end": 44.6,
+      "text": "And followed where its echo played"
+    },
+    {
+      "t": 47.0,
+      "end": 52.9,
+      "text": "Now two hearts sing beneath the sky"
+    },
+    {
+      "t": 53.3,
+      "end": 59.2,
+      "text": "Two distant worlds have come alive"
+    },
+    {
+      "t": 59.6,
+      "end": 65.5,
+      "text": "As golden sunlight fades away"
+    },
+    {
+      "t": 65.9,
+      "end": 71.8,
+      "text": "We'll never be alone again"
+    },
+    {
+      "t": 72.2,
+      "end": 78.1,
+      "text": "And when the stars begin to shine"
+    },
+    {
+      "t": 78.5,
+      "end": 84.4,
+      "text": "Your song will always answer mine"
+    },
+    {
+      "t": 84.8,
+      "end": 90.6,
+      "text": "Across the sea, forever true"
+    },
+    {
+      "t": 91.1,
+      "end": 95.3,
+      "text": "I'll always find my way to you"
+    }
+  ]
+}
