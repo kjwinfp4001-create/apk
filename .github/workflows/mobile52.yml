@@ -43,6 +43,8 @@ jobs:
           for f in $ANDROID_HOME/cmdline-tools/latest/bin/*; do ln -sf "$f" $ANDROID_HOME/tools/bin/; done
           printf "\nandroid.sdk_path = %s\nandroid.skip_update = True\n" "$ANDROID_HOME" >> mobile52/buildozer.spec
           tail -3 mobile52/buildozer.spec
+      - name: 저장소 루트의 다른 앱 gradle 설정 치우기 (러너 안에서만)
+        run: rm -f settings.gradle.kts build.gradle.kts gradle.properties
       - name: apk 빌드
         working-directory: mobile52
         run: yes | buildozer -v android debug > ../build.log 2>&1
