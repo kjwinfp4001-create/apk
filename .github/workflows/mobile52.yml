@@ -20,7 +20,7 @@ jobs:
           sudo apt-get install -y build-essential git zip unzip autoconf automake libtool pkg-config zlib1g-dev \
             libncurses-dev cmake libffi-dev libssl-dev
           pip install --upgrade pip
-          pip install buildozer "cython<3" setuptools
+          pip install buildozer "cython>=3.0.11,<3.1" setuptools
       - name: 같은 서명 키 유지 (업데이트 설치용)
         uses: actions/cache@v4
         with:
