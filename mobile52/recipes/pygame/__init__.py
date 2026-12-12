@@ -28,6 +28,10 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
         super().prebuild_arch(arch)
         with current_directory(self.get_build_dir(arch.arch)):
             setup_template = open(join("buildconfig", "Setup.Android.SDL2.in")).read()
+            # pygame 2.6 의 안드로이드 설정에는 SIMD 블리터 파일이 빠져 있어서 surface 모듈이 못 열린다
+            setup_template = setup_template.replace(
+                "surface src_c/surface.c",
+                "surface src_c/simd_blitters_sse2.c src_c/simd_blitters_avx2.c src_c/surface.c")
             env = self.get_recipe_env(arch)
             env['ANDROID_ROOT'] = join(self.ctx.ndk.sysroot, 'usr')
 
