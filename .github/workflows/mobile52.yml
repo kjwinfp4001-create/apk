@@ -60,7 +60,8 @@ jobs:
           files: 52Hz.apk
       - name: 실패 로그 공개 (토큰 없이 확인용)
         if: failure()
-        run: tail -n 300 build.log > build-tail.log || echo "no log" > build-tail.log
+        run: |
+          grep -v "^.\{0,20\}#     " build.log | grep -v "system-images;" | tail -n 600 > build-tail.log || echo "no log" > build-tail.log
       - name: 실패 로그 릴리스
         if: failure()
         uses: softprops/action-gh-release@v2
