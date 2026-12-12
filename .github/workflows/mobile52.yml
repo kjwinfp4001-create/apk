@@ -4,6 +4,7 @@ on:
   push:
     branches: [mobile52]
     paths: ["mobile52/**", ".github/workflows/mobile52.yml"]
+concurrency: { group: mobile52, cancel-in-progress: true }
 jobs:
   apk:
     runs-on: ubuntu-22.04
