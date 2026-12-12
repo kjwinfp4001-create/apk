@@ -1,3 +1,7 @@
+[buildozer]
+log_level = 2
+warn_on_root = 0
+
 [app]
 title = 52Hz-외로운 바다위 고래
 package.name = whale52hz
@@ -20,7 +24,3 @@ android.accept_sdk_license = True
 android.allow_backup = True
 p4a.bootstrap = sdl2
 p4a.branch = master
-
-[buildozer]
-log_level = 2
-warn_on_root = 0
