@@ -149,6 +149,13 @@ class Game:
             self.canvas.blit(ov, (0, 0))
 
     def main(self):
+        if MOBILE:
+            try:
+                import emubench
+                if emubench.is_emulator():
+                    emubench.run(self.fonts)
+            except Exception as ex:
+                print("[bench] fail", ex, flush=True)
         clock = pygame.time.Clock()
         perf = [0.0, 0.0, 0.0, 0.0, 0, 0.0]       # 모바일 로그용: 업데이트/그리기/화면표시/전체, 프레임 수, 최대
         tp = time.perf_counter
