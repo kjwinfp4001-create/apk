@@ -258,13 +258,8 @@ class Display:
     def finger_to_internal(self, fx, fy):
         """손가락 좌표(창 기준 0~1)를 게임 내부 좌표로."""
         if self.gpu:
-            try:
-                ww, wh = pygame.display.get_window_size()
-            except Exception:
-                ww, wh = self.screen.get_size()
-            s = min(ww / W, wh / H)
-            ox, oy = (ww - W * s) / 2, (wh - H * s) / 2
-            return (int((fx * ww - ox) / s), int((fy * wh - oy) / s))
+            # SCALED 모드에서는 SDL 렌더러가 손가락 좌표를 이미 게임 화면(480x270) 기준 0~1로 바꿔서 준다
+            return (int(fx * W), int(fy * H))
         sw, sh = self.screen.get_size()
         return self.to_internal((fx * sw, fy * sh))
 
