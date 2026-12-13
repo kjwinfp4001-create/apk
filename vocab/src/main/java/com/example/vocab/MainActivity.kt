@@ -16,6 +16,10 @@ import android.provider.Settings
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -141,6 +145,7 @@ class MainActivity : Activity() {
             s.finished -> complete()
             tab == "review" -> review()
             tab == "quiz" -> if (queue.isEmpty()) quizStart() else quiz()
+            tab == "sents" && !BuildConfig.DEMO -> sents()
             tab == "stats" -> stats()
             tab == "settings" -> settings()
             else -> study()
@@ -150,7 +155,9 @@ class MainActivity : Activity() {
 
     private fun drawNav() {
         nav.removeAllViews()
-        listOf("study" to "학습", "quiz" to "퀴즈", "stats" to "기록", "settings" to "설정").forEach { (id, name) ->
+        val tabs = if (BuildConfig.DEMO) listOf("study" to "학습", "quiz" to "퀴즈", "stats" to "기록", "settings" to "설정")
+        else listOf("study" to "학습", "quiz" to "퀴즈", "sents" to "문장", "stats" to "기록", "settings" to "설정")
+        tabs.forEach { (id, name) ->
             val on = tab == id || (id == "quiz" && tab == "review")
             val t = tv(name, 15f, if (on) Color.WHITE else SUB, on).apply {
                 gravity = Gravity.CENTER; minHeight = dp(48)
@@ -278,6 +285,10 @@ class MainActivity : Activity() {
         chips.addView(pill("틀림 $bad", BAD, BAD_BG), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
         card.add(chips, 14, -2)
         card.add(btn("발음 듣기", false, 999) { say(w) }, 16, -2)
+        if (!BuildConfig.DEMO) {
+            val n = s.openCount(w)
+            for (i in n - 1 downTo 0) card.add(sentRow(w, i, i == n - 1 && s.isNewSentence(w), BG), 10)
+        }
         c.add(card, 16)
         val row = LinearLayout(this)
         row.addView(btn("이전", false) { if (idx > 0) { idx--; study() } }, LinearLayout.LayoutParams(0, -2, 1f).apply { rightMargin = dp(6) })
@@ -386,6 +397,57 @@ class MainActivity : Activity() {
             r.addView(pill("맞힘 $ok", OK, OK_BG))
             r.addView(pill("틀림 $bad", BAD, BAD_BG), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(6) })
             c.add(r, 8)
+        }
+    }
+
+    // ---------- 예문 ----------
+    private fun sayText(t: String) { tts?.speak(t, TextToSpeech.QUEUE_FLUSH, null, "s") }
+
+    private fun highlighted(text: String, w: Word): CharSequence {
+        val m = Data.highlight(w.en).find(text) ?: return text
+        return SpannableString(text).apply {
+            setSpan(ForegroundColorSpan(ACC), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(StyleSpan(Typeface.BOLD), m.range.first, m.range.last + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    private fun sentRow(w: Word, i: Int, isNew: Boolean, bg: Int): View {
+        val (en, ko) = Data.sentences(this)[w.key]?.get(i) ?: ("" to "")
+        val r = LinearLayout(this).apply {
+            background = round(bg, 14); setPadding(dp(12), dp(10), dp(12), dp(10)); gravity = Gravity.CENTER_VERTICAL
+        }
+        val l = col()
+        if (isNew) l.add(tv("새 문장", 11f, Color.WHITE, true).apply {
+            background = round(ACC, 999); setPadding(dp(8), dp(1), dp(8), dp(1))
+        }, 0, -2)
+        l.add(TextView(this).apply { text = highlighted(en, w); textSize = 16f; setTextColor(TEXT) }, if (isNew) 4 else 0)
+        l.add(tv(ko, 13f, SUB), 2)
+        r.addView(l, LinearLayout.LayoutParams(0, -2, 1f))
+        r.addView(tv("듣기", 13f, ACC, true).apply {
+            gravity = Gravity.CENTER; minHeight = dp(40); minWidth = dp(56)
+            background = round(SOFT, 999); contentDescription = "문장 듣기"
+            setOnClickListener { sayText(en) }
+        }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
+        return r
+    }
+
+    private fun sents() {
+        val c = page()
+        data class Row(val w: Word, val i: Int, val isNew: Boolean)
+        val rows = mutableListOf<Row>()
+        s.run.reversed().forEach { w ->
+            val n = s.openCount(w)
+            for (i in n - 1 downTo 0) rows.add(Row(w, i, i == n - 1 && s.isNewSentence(w)))
+        }
+        val sorted = rows.sortedByDescending { it.isNew }
+        c.add(tv("문장 모음", 24f, TEXT, true))
+        c.add(tv("지금까지 열린 문장 ${sorted.size}개 · 단어마다 하루에 1개씩, 3개까지 늘어나요", 14f, SUB), 4)
+        if (sorted.isEmpty()) { c.add(tv("아직 문장이 없어요", 15f, SUB), 16); return }
+        sorted.forEach { r ->
+            val box = col().apply { background = round(CARD, 14); setPadding(dp(4), dp(10), dp(4), dp(4)) }
+            box.add(tv("${r.w.en} · ${r.w.ko}", 13f, SUB).apply { setPadding(dp(12), 0, dp(12), 0) })
+            box.add(sentRow(r.w, r.i, r.isNew, CARD), 2)
+            c.add(box, 10)
         }
     }
 

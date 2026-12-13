@@ -9,8 +9,17 @@ android {
         applicationId = "com.example.vocab"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+    }
+    // 빌드마다 같은 서명을 써서 지우지 않고 업데이트되게
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
     buildFeatures { buildConfig = true }
     flavorDimensions += "kind"

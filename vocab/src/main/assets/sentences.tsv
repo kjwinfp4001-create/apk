@@ -1,0 +1,475 @@
+basic	-	apple	I eat an apple every morning.	나는 매일 아침 사과를 먹어요.	This apple is very sweet.	이 사과는 정말 달아요.	Can I have an apple?	사과 하나 먹어도 돼요?
+basic	-	book	I am reading a book.	나는 책을 읽고 있어요.	This book is very fun.	이 책은 정말 재미있어요.	Open your book, please.	책을 펴 주세요.
+basic	-	cat	I have a black cat.	나는 검은 고양이가 있어요.	The cat is sleeping on the sofa.	고양이가 소파에서 자고 있어요.	My cat likes fish.	우리 고양이는 생선을 좋아해요.
+basic	-	dog	My dog is very cute.	우리 개는 정말 귀여워요.	I walk my dog every day.	나는 매일 개를 산책시켜요.	The dog is barking.	개가 짖고 있어요.
+basic	-	egg	I want a fried egg.	달걀 프라이를 먹고 싶어요.	She bought a dozen eggs.	그녀는 달걀 열두 개를 샀어요.	Boil the egg for ten minutes.	달걀을 10분 동안 삶으세요.
+basic	-	fish	I like to eat fish.	나는 생선 먹는 걸 좋아해요.	There are many fish in the river.	강에 물고기가 많아요.	We went fishing on Sunday.	우리는 일요일에 낚시하러 갔어요.
+basic	-	girl	The girl is my sister.	그 소녀는 내 여동생이에요.	A little girl is singing.	어린 소녀가 노래하고 있어요.	Who is that girl?	저 소녀는 누구예요?
+basic	-	boy	The boy is playing soccer.	그 소년은 축구를 하고 있어요.	He is a kind boy.	그는 착한 소년이에요.	That boy is my friend.	저 소년은 내 친구예요.
+basic	-	house	My house is near the school.	우리 집은 학교 근처에 있어요.	Come to my house after school.	방과 후에 우리 집에 와.	This house is very big.	이 집은 정말 커요.
+basic	-	milk	I drink milk every day.	나는 매일 우유를 마셔요.	Do you want some milk?	우유 좀 마실래요?	The milk is cold.	우유가 차가워요.
+basic	-	water	Can I have some water?	물 좀 주시겠어요?	Drink a lot of water.	물을 많이 마셔요.	The water is too hot.	물이 너무 뜨거워요.
+basic	-	sun	The sun is very bright today.	오늘은 해가 정말 밝아요.	The sun rises in the east.	해는 동쪽에서 떠요.	Don't look at the sun.	해를 쳐다보지 마세요.
+basic	-	moon	The moon is beautiful tonight.	오늘 밤 달이 아름다워요.	Look at the full moon!	보름달 좀 봐!	The moon goes around the earth.	달은 지구 주위를 돌아요.
+basic	-	star	I can see a star in the sky.	하늘에 별 하나가 보여요.	There are many stars tonight.	오늘 밤 별이 많아요.	She wants to be a star.	그녀는 스타가 되고 싶어 해요.
+basic	-	tree	There is a big tree in the park.	공원에 큰 나무가 있어요.	Birds are sitting in the tree.	새들이 나무에 앉아 있어요.	We planted a tree.	우리는 나무를 심었어요.
+basic	-	flower	This flower smells good.	이 꽃은 향기가 좋아요.	I gave her a flower.	나는 그녀에게 꽃을 줬어요.	The flowers are red and yellow.	꽃들이 빨갛고 노래요.
+basic	-	car	My father has a new car.	아빠는 새 차가 있어요.	Get in the car.	차에 타.	The car is very fast.	그 차는 정말 빨라요.
+basic	-	bus	I go to school by bus.	나는 버스로 학교에 가요.	The bus is late again.	버스가 또 늦어요.	Where is the bus stop?	버스 정류장이 어디예요?
+basic	-	red	I like the red bag.	나는 빨간 가방이 좋아요.	Her face turned red.	그녀의 얼굴이 빨개졌어요.	Stop at the red light.	빨간불에서 멈춰요.
+basic	-	blue	The sky is blue.	하늘이 파래요.	He is wearing a blue shirt.	그는 파란 셔츠를 입고 있어요.	Blue is my favorite color.	파란색은 내가 가장 좋아하는 색이에요.
+basic	-	green	The leaves are green.	나뭇잎이 초록색이에요.	Go when the light is green.	초록불일 때 가세요.	I want a green apple.	초록 사과를 먹고 싶어요.
+basic	-	yellow	Bananas are yellow.	바나나는 노란색이에요.	She has a yellow umbrella.	그녀는 노란 우산이 있어요.	The yellow flower is pretty.	노란 꽃이 예뻐요.
+basic	-	one	I have one brother.	나는 남동생이 한 명 있어요.	Just one more minute.	딱 1분만 더요.	One of my friends is sick.	내 친구 중 한 명이 아파요.
+basic	-	two	I have two cats.	나는 고양이 두 마리가 있어요.	Two plus two is four.	2 더하기 2는 4예요.	We waited for two hours.	우리는 두 시간 동안 기다렸어요.
+basic	-	three	I eat three meals a day.	나는 하루에 세 끼를 먹어요.	She has three sisters.	그녀는 자매가 세 명 있어요.	The class starts at three.	수업은 3시에 시작해요.
+basic	-	four	A dog has four legs.	개는 다리가 네 개예요.	There are four seasons in Korea.	한국에는 사계절이 있어요.	I get up at four.	나는 4시에 일어나요.
+basic	-	five	I have five fingers.	손가락이 다섯 개 있어요.	Wait five minutes, please.	5분만 기다려 주세요.	My brother is five years old.	내 남동생은 다섯 살이에요.
+basic	-	mother	My mother is a nurse.	우리 엄마는 간호사예요.	I love my mother.	나는 엄마를 사랑해요.	Call your mother.	엄마한테 전화해.
+basic	-	father	My father cooks well.	우리 아빠는 요리를 잘해요.	I went fishing with my father.	아빠와 낚시하러 갔어요.	His father is a teacher.	그의 아빠는 선생님이에요.
+basic	-	friend	She is my best friend.	그녀는 내 가장 친한 친구예요.	I met a friend at the park.	공원에서 친구를 만났어요.	Can you be my friend?	내 친구가 되어 줄래?
+basic	-	school	I walk to school.	나는 걸어서 학교에 가요.	School starts at nine.	학교는 9시에 시작해요.	What school do you go to?	어느 학교에 다녀요?
+basic	-	teacher	My teacher is very kind.	우리 선생님은 정말 친절해요.	Ask your teacher.	선생님께 여쭤봐.	She wants to be a teacher.	그녀는 선생님이 되고 싶어 해요.
+basic	-	hand	Wash your hands.	손을 씻어요.	Raise your hand.	손을 들어요.	Can you give me a hand?	좀 도와줄래요?
+basic	-	eye	She has big eyes.	그녀는 눈이 커요.	Close your eyes.	눈을 감아요.	Something is in my eye.	눈에 뭐가 들어갔어요.
+basic	-	nose	My nose is running.	콧물이 나요.	Touch your nose.	코를 만져 봐.	The dog has a good nose.	그 개는 냄새를 잘 맡아요.
+basic	-	mouth	Open your mouth.	입을 벌려요.	Don't talk with your mouth full.	입에 음식이 있을 때 말하지 마.	He covered his mouth.	그는 입을 가렸어요.
+basic	-	head	My head hurts.	머리가 아파요.	Nod your head.	고개를 끄덕여요.	Put a hat on your head.	머리에 모자를 써.
+basic	-	foot	My foot hurts.	발이 아파요.	I go to school on foot.	나는 걸어서 학교에 가요.	He hurt his foot.	그는 발을 다쳤어요.
+basic	-	happy	I am very happy today.	나는 오늘 정말 행복해요.	Happy birthday!	생일 축하해!	She looks happy.	그녀는 행복해 보여요.
+basic	-	sad	Why are you sad?	왜 슬퍼요?	The movie was very sad.	그 영화는 정말 슬펐어요.	Don't be sad.	슬퍼하지 마.
+basic	-	big	This shirt is too big.	이 셔츠는 너무 커요.	He lives in a big city.	그는 큰 도시에 살아요.	That is a big problem.	그건 큰 문제예요.
+basic	-	small	My room is small.	내 방은 작아요.	I have a small dog.	나는 작은 개가 있어요.	This is a small gift.	이건 작은 선물이에요.
+basic	-	hot	It is very hot today.	오늘 정말 더워요.	Be careful, the soup is hot.	조심해, 국이 뜨거워.	I want a hot drink.	따뜻한 음료를 마시고 싶어요.
+basic	-	cold	It is cold outside.	밖이 추워요.	I have a cold.	나는 감기에 걸렸어요.	Do you want a cold drink?	차가운 음료 마실래요?
+basic	-	eat	What do you want to eat?	뭐 먹고 싶어요?	Let's eat lunch together.	같이 점심 먹자.	I don't eat meat.	나는 고기를 안 먹어요.
+basic	-	drink	I drink coffee every morning.	나는 매일 아침 커피를 마셔요.	Do you want a drink?	마실 것 좀 줄까요?	Drink some water.	물 좀 마셔.
+basic	-	run	I run every morning.	나는 매일 아침 달려요.	Don't run in the hall.	복도에서 뛰지 마.	He is running to the bus.	그는 버스를 향해 뛰고 있어요.
+basic	-	walk	Let's walk to the park.	공원까지 걸어가자.	I walk my dog every day.	나는 매일 개를 산책시켜요.	We took a walk after dinner.	우리는 저녁 먹고 산책했어요.
+basic	-	sleep	I sleep eight hours a day.	나는 하루에 8시간 자요.	Did you sleep well?	잘 잤어요?	I can't sleep at night.	밤에 잠을 못 자요.
+basic	-	read	I like to read books.	나는 책 읽는 걸 좋아해요.	Read this page, please.	이 페이지를 읽어 주세요.	Can you read this word?	이 단어 읽을 수 있어요?
+basic	-	write	Write your name here.	여기에 이름을 쓰세요.	I write in my diary every night.	나는 매일 밤 일기를 써요.	Please write it down.	그것을 적어 주세요.
+basic	-	go	Let's go home.	집에 가자.	I go to bed at ten.	나는 10시에 자러 가요.	Where do you want to go?	어디 가고 싶어요?
+basic	-	come	Come here, please.	이리 와 주세요.	Can you come to my party?	내 파티에 올 수 있어요?	Spring is coming.	봄이 오고 있어요.
+basic	-	see	I can see the sea.	바다가 보여요.	See you tomorrow!	내일 봐!	Let me see.	어디 보자.
+basic	-	love	I love you.	사랑해요.	I love pizza.	나는 피자를 정말 좋아해요.	She loves her family.	그녀는 가족을 사랑해요.
+basic	-	like	I like music.	나는 음악을 좋아해요.	Do you like cats?	고양이 좋아해요?	I would like some water.	물 좀 주세요.
+basic	-	day	Have a nice day!	좋은 하루 보내!	It was a long day.	긴 하루였어요.	I study English every day.	나는 매일 영어를 공부해요.
+basic	-	night	Good night!	잘 자!	I studied all night.	밤새 공부했어요.	It is cold at night.	밤에는 추워요.
+basic	-	door	Close the door, please.	문 좀 닫아 주세요.	Someone is at the door.	누가 문 앞에 왔어요.	Open the door.	문을 열어.
+basic	-	window	Open the window, please.	창문 좀 열어 주세요.	I sat by the window.	나는 창가에 앉았어요.	The window is dirty.	창문이 더러워요.
+elem	-	family	I love my family.	나는 우리 가족을 사랑해요.	There are four people in my family.	우리 가족은 네 명이에요.	We had dinner as a family.	우리는 가족끼리 저녁을 먹었어요.
+elem	-	bread	I eat bread for breakfast.	나는 아침으로 빵을 먹어요.	This bread is fresh.	이 빵은 신선해요.	Can you buy some bread?	빵 좀 사다 줄래요?
+elem	-	chair	Sit on the chair.	의자에 앉아요.	This chair is comfortable.	이 의자는 편해요.	Move your chair closer.	의자를 더 가까이 옮겨.
+elem	-	desk	My desk is messy.	내 책상은 지저분해요.	Put your bag on the desk.	가방을 책상 위에 놓아요.	I study at my desk.	나는 책상에서 공부해요.
+elem	-	pencil	Can I borrow a pencil?	연필 좀 빌릴 수 있어요?	Write with a pencil.	연필로 쓰세요.	My pencil is broken.	내 연필이 부러졌어요.
+elem	-	bag	Where is my bag?	내 가방 어디 있어요?	This bag is heavy.	이 가방은 무거워요.	Put it in your bag.	그거 가방에 넣어.
+elem	-	color	What color do you like?	무슨 색을 좋아해요?	I like the color of the sky.	나는 하늘 색이 좋아요.	Color the picture.	그림에 색칠해요.
+elem	-	animal	What is your favorite animal?	가장 좋아하는 동물이 뭐예요?	We saw many animals at the zoo.	동물원에서 동물을 많이 봤어요.	Don't feed the animals.	동물에게 먹이를 주지 마세요.
+elem	-	bird	A bird is singing.	새가 노래하고 있어요.	The bird can fly high.	그 새는 높이 날 수 있어요.	I heard birds this morning.	오늘 아침에 새소리를 들었어요.
+elem	-	horse	Can you ride a horse?	말 탈 줄 알아요?	The horse runs fast.	그 말은 빨리 달려요.	I saw a white horse.	하얀 말을 봤어요.
+elem	-	rabbit	The rabbit has long ears.	토끼는 귀가 길어요.	My rabbit eats carrots.	우리 토끼는 당근을 먹어요.	A rabbit jumped into the hole.	토끼가 구멍으로 뛰어들었어요.
+elem	-	rain	It will rain tomorrow.	내일 비가 올 거예요.	I like the sound of rain.	나는 빗소리가 좋아요.	Take an umbrella, it's raining.	비 오니까 우산 챙겨.
+elem	-	snow	It is snowing outside.	밖에 눈이 와요.	The snow is very deep.	눈이 정말 깊이 쌓였어요.	We had a lot of snow this year.	올해 눈이 많이 왔어요.
+elem	-	wind	The wind is very strong today.	오늘 바람이 정말 세요.	I like the cool wind.	시원한 바람이 좋아요.	The wind blew my hat away.	바람이 내 모자를 날려 버렸어요.
+elem	-	cloud	There is a cloud in the sky.	하늘에 구름이 하나 있어요.	The clouds are dark.	구름이 어두워요.	That cloud looks like a fish.	저 구름은 물고기처럼 생겼어요.
+elem	-	river	We swam in the river.	우리는 강에서 수영했어요.	The river is very long.	그 강은 정말 길어요.	There is a bridge over the river.	강 위에 다리가 있어요.
+elem	-	mountain	We climbed the mountain.	우리는 산에 올랐어요.	The mountain is covered with snow.	산이 눈으로 덮여 있어요.	I live near a mountain.	나는 산 근처에 살아요.
+elem	-	city	Seoul is a big city.	서울은 큰 도시예요.	I want to live in the city.	나는 도시에 살고 싶어요.	The city is busy at night.	도시는 밤에 붐벼요.
+elem	-	park	Let's go to the park.	공원에 가자.	Kids are playing in the park.	아이들이 공원에서 놀고 있어요.	Where can I park my car?	어디에 주차할 수 있어요?
+elem	-	store	I went to the store.	가게에 갔어요.	The store opens at nine.	그 가게는 9시에 열어요.	Is there a store near here?	근처에 가게 있어요?
+elem	-	money	I don't have much money.	돈이 별로 없어요.	Save your money.	돈을 모아요.	How much money do you need?	돈이 얼마나 필요해요?
+elem	-	time	What time is it?	몇 시예요?	I don't have time.	시간이 없어요.	We had a good time.	우리는 즐거운 시간을 보냈어요.
+elem	-	week	See you next week.	다음 주에 봐요.	I play soccer twice a week.	나는 일주일에 두 번 축구를 해요.	It was a busy week.	바쁜 한 주였어요.
+elem	-	month	My birthday is next month.	내 생일은 다음 달이에요.	I visit my grandma every month.	나는 매달 할머니를 찾아가요.	It took a month.	한 달이 걸렸어요.
+elem	-	year	Happy New Year!	새해 복 많이 받으세요!	I am twelve years old.	나는 열두 살이에요.	We moved here last year.	우리는 작년에 이곳으로 이사 왔어요.
+elem	-	morning	Good morning!	좋은 아침이에요!	I get up early in the morning.	나는 아침에 일찍 일어나요.	I have class this morning.	오늘 아침에 수업이 있어요.
+elem	-	lunch	What's for lunch?	점심 메뉴가 뭐예요?	Let's have lunch together.	같이 점심 먹어요.	I ate lunch at school.	학교에서 점심을 먹었어요.
+elem	-	dinner	Dinner is ready!	저녁 다 됐어요!	What do you want for dinner?	저녁으로 뭐 먹고 싶어요?	We ate dinner at home.	우리는 집에서 저녁을 먹었어요.
+elem	-	breakfast	I skipped breakfast today.	오늘 아침을 걸렀어요.	Breakfast is the most important meal.	아침은 가장 중요한 식사예요.	What did you eat for breakfast?	아침으로 뭐 먹었어요?
+elem	-	kitchen	Mom is in the kitchen.	엄마는 부엌에 계세요.	The kitchen smells good.	부엌에서 좋은 냄새가 나요.	Clean the kitchen, please.	부엌 좀 치워 주세요.
+elem	-	room	Clean your room.	방 좀 치워.	My room is on the second floor.	내 방은 2층에 있어요.	Is there room for one more?	한 명 더 들어갈 자리 있어요?
+elem	-	garden	We grow tomatoes in the garden.	우리는 정원에서 토마토를 키워요.	The garden is full of flowers.	정원이 꽃으로 가득해요.	Let's play in the garden.	정원에서 놀자.
+elem	-	picture	Can I take a picture?	사진 찍어도 돼요?	She drew a picture of a cat.	그녀는 고양이 그림을 그렸어요.	Look at this picture.	이 그림 좀 봐.
+elem	-	music	I listen to music every day.	나는 매일 음악을 들어요.	What kind of music do you like?	어떤 음악 좋아해요?	Turn down the music.	음악 소리 좀 줄여.
+elem	-	song	This is my favorite song.	이건 내가 가장 좋아하는 노래예요.	Let's sing a song.	노래 부르자.	I heard a new song.	새 노래를 들었어요.
+elem	-	game	Let's play a game.	게임하자.	We won the game!	우리가 경기에서 이겼어요!	This game is too hard.	이 게임은 너무 어려워요.
+elem	-	sport	What sport do you like?	무슨 운동 좋아해요?	Soccer is a popular sport.	축구는 인기 있는 운동이에요.	I'm not good at sports.	나는 운동을 잘 못해요.
+elem	-	ball	Throw the ball to me.	나한테 공 던져.	The ball is under the car.	공이 차 밑에 있어요.	Kick the ball hard.	공을 세게 차.
+elem	-	clean	Keep your room clean.	방을 깨끗하게 해.	These dishes are clean.	이 그릇들은 깨끗해요.	I cleaned the house.	나는 집을 청소했어요.
+elem	-	dirty	My shoes are dirty.	내 신발이 더러워요.	Don't touch it with dirty hands.	더러운 손으로 만지지 마.	The water looks dirty.	물이 더러워 보여요.
+elem	-	fast	He runs very fast.	그는 정말 빨리 달려요.	This train is fast.	이 기차는 빨라요.	Don't eat so fast.	그렇게 빨리 먹지 마.
+elem	-	slow	The bus is very slow.	버스가 정말 느려요.	Please speak slowly.	천천히 말해 주세요.	My computer is slow.	내 컴퓨터는 느려요.
+elem	-	tall	He is very tall.	그는 키가 정말 커요.	How tall are you?	키가 몇이에요?	There is a tall building.	높은 건물이 있어요.
+elem	-	short	My hair is short.	내 머리는 짧아요.	It was a short trip.	짧은 여행이었어요.	He is shorter than me.	그는 나보다 키가 작아요.
+elem	-	young	She is too young to drive.	그녀는 운전하기엔 너무 어려요.	When I was young, I lived in Busan.	어렸을 때 나는 부산에 살았어요.	He looks young.	그는 어려 보여요.
+elem	-	old	My grandfather is old.	우리 할아버지는 나이가 많으세요.	How old are you?	몇 살이에요?	This is an old house.	이건 오래된 집이에요.
+elem	-	open	Open the window, please.	창문 좀 열어 주세요.	The store is open now.	가게가 지금 열려 있어요.	Open your books to page ten.	책 10페이지를 펴세요.
+elem	-	close	Close the door, please.	문 좀 닫아 주세요.	The bank closes at four.	은행은 4시에 닫아요.	Close your eyes.	눈을 감아.
+elem	-	help	Can you help me?	좀 도와줄 수 있어요?	Thank you for your help.	도와줘서 고마워요.	I help my mom at home.	나는 집에서 엄마를 도와드려요.
+elem	-	play	Let's play outside.	밖에서 놀자.	I play the piano.	나는 피아노를 쳐요.	The kids are playing soccer.	아이들이 축구를 하고 있어요.
+elem	-	sing	I like to sing.	나는 노래하는 걸 좋아해요.	Can you sing this song?	이 노래 부를 수 있어요?	She sings very well.	그녀는 노래를 정말 잘해요.
+elem	-	dance	Let's dance together.	같이 춤추자.	She dances every weekend.	그녀는 주말마다 춤을 춰요.	I can't dance well.	나는 춤을 잘 못 춰요.
+elem	-	swim	Can you swim?	수영할 줄 알아요?	I swim in the pool every Saturday.	나는 토요일마다 수영장에서 수영해요.	Let's go swimming.	수영하러 가자.
+elem	-	jump	Can you jump high?	높이 뛸 수 있어요?	The cat jumped on the table.	고양이가 탁자 위로 뛰어올랐어요.	Don't jump on the bed.	침대에서 뛰지 마.
+elem	-	cook	My dad likes to cook.	우리 아빠는 요리하는 걸 좋아해요.	I cooked dinner for my family.	나는 가족을 위해 저녁을 요리했어요.	Can you cook rice?	밥 할 줄 알아요?
+elem	-	buy	I want to buy a new phone.	새 휴대폰을 사고 싶어요.	Where can I buy a ticket?	표는 어디서 살 수 있어요?	Let's buy some snacks.	과자 좀 사자.
+elem	-	sell	They sell fresh fruit here.	여기서 신선한 과일을 팔아요.	I want to sell my bike.	내 자전거를 팔고 싶어요.	Do you sell milk?	우유 팔아요?
+elem	-	think	I think you are right.	네 말이 맞는 것 같아.	What do you think?	어떻게 생각해요?	Let me think about it.	생각 좀 해 볼게요.
+elem	-	know	I know the answer.	나는 답을 알아요.	Do you know her?	그녀를 알아요?	I don't know.	모르겠어요.
+elem	-	want	I want some ice cream.	아이스크림 먹고 싶어요.	What do you want to do?	뭐 하고 싶어요?	She wants a new bag.	그녀는 새 가방을 원해요.
+mid	-	problem	What's the problem?	무슨 문제예요?	No problem!	문제없어요!	We need to solve this problem.	우리는 이 문제를 해결해야 해요.
+mid	-	answer	I know the answer.	나는 답을 알아요.	Please answer the question.	질문에 답해 주세요.	He didn't answer the phone.	그는 전화를 받지 않았어요.
+mid	-	question	Can I ask you a question?	질문 하나 해도 돼요?	That's a good question.	좋은 질문이에요.	Do you have any questions?	질문 있어요?
+mid	-	reason	What's the reason?	이유가 뭐예요?	There is a reason for everything.	모든 일에는 이유가 있어요.	Tell me the reason you were late.	늦은 이유를 말해 줘.
+mid	-	example	Can you give me an example?	예를 하나 들어 줄래요?	For example, I like apples and grapes.	예를 들면, 나는 사과와 포도를 좋아해요.	Look at the example below.	아래 예시를 보세요.
+mid	-	idea	That's a great idea!	좋은 생각이에요!	I have no idea.	전혀 모르겠어요.	Do you have any ideas?	좋은 생각 있어요?
+mid	-	history	I like history class.	나는 역사 수업이 좋아요.	This city has a long history.	이 도시는 역사가 길어요.	We learned about Korean history.	우리는 한국 역사에 대해 배웠어요.
+mid	-	science	Science is my favorite subject.	과학은 내가 가장 좋아하는 과목이에요.	We did a science experiment.	우리는 과학 실험을 했어요.	She wants to study science.	그녀는 과학을 공부하고 싶어 해요.
+mid	-	culture	I'm interested in Korean culture.	나는 한국 문화에 관심이 있어요.	Every country has its own culture.	모든 나라는 고유한 문화가 있어요.	Food is a big part of culture.	음식은 문화의 큰 부분이에요.
+mid	-	nature	I love being in nature.	나는 자연 속에 있는 게 좋아요.	We should protect nature.	우리는 자연을 보호해야 해요.	It's human nature.	그건 인간의 본성이에요.
+mid	-	energy	I have no energy today.	오늘 기운이 없어요.	We need to save energy.	에너지를 아껴야 해요.	Kids have so much energy.	아이들은 에너지가 넘쳐요.
+mid	-	health	Exercise is good for your health.	운동은 건강에 좋아요.	Health is more important than money.	건강이 돈보다 중요해요.	How is your health?	건강은 어때요?
+mid	-	habit	Reading is a good habit.	독서는 좋은 습관이에요.	It's hard to break a bad habit.	나쁜 습관을 고치는 건 어려워요.	I have a habit of biting my nails.	나는 손톱을 물어뜯는 습관이 있어요.
+mid	-	future	What do you want to be in the future?	미래에 뭐가 되고 싶어요?	Nobody knows the future.	아무도 미래를 몰라요.	Think about your future.	네 미래에 대해 생각해 봐.
+mid	-	dream	My dream is to be a doctor.	내 꿈은 의사가 되는 거예요.	I had a strange dream last night.	어젯밤 이상한 꿈을 꿨어요.	Never give up on your dreams.	꿈을 절대 포기하지 마.
+mid	-	choice	It's your choice.	그건 네 선택이야.	I had no choice.	선택의 여지가 없었어요.	You made a good choice.	좋은 선택을 했어요.
+mid	-	chance	Give me one more chance.	한 번만 더 기회를 주세요.	This is a good chance to learn.	배울 좋은 기회예요.	Is there any chance of rain?	비 올 가능성이 있어요?
+mid	-	plan	What's your plan for the weekend?	주말 계획이 뭐예요?	I plan to study tonight.	오늘 밤 공부할 계획이에요.	Let's make a plan.	계획을 세우자.
+mid	-	rule	Follow the rules.	규칙을 따르세요.	That's against the rules.	그건 규칙 위반이에요.	What are the rules of this game?	이 게임 규칙이 뭐예요?
+mid	-	society	We live in a busy society.	우리는 바쁜 사회에 살아요.	Everyone is a member of society.	모두가 사회의 구성원이에요.	Society is changing fast.	사회가 빠르게 변하고 있어요.
+mid	-	country	Which country are you from?	어느 나라에서 왔어요?	Korea is a beautiful country.	한국은 아름다운 나라예요.	I want to travel to many countries.	여러 나라를 여행하고 싶어요.
+mid	-	language	How many languages can you speak?	몇 개 언어를 할 수 있어요?	English is a global language.	영어는 세계 공용어예요.	Learning a language takes time.	언어를 배우는 데는 시간이 걸려요.
+mid	-	experience	It was a great experience.	정말 좋은 경험이었어요.	Do you have any work experience?	일해 본 경험 있어요?	I learned a lot from this experience.	이 경험에서 많이 배웠어요.
+mid	-	difference	What's the difference?	차이가 뭐예요?	There is a big difference between them.	둘 사이에 큰 차이가 있어요.	It makes no difference to me.	나한테는 상관없어요.
+mid	-	information	I need more information.	정보가 더 필요해요.	Where can I get information?	정보는 어디서 얻을 수 있어요?	Thank you for the information.	정보 고마워요.
+mid	-	environment	We must protect the environment.	우리는 환경을 보호해야 해요.	Plastic is bad for the environment.	플라스틱은 환경에 나빠요.	I want a quiet work environment.	조용한 작업 환경을 원해요.
+mid	-	pollution	Air pollution is a big problem.	대기 오염은 큰 문제예요.	Cars cause pollution.	자동차는 오염을 일으켜요.	We need to reduce pollution.	오염을 줄여야 해요.
+mid	-	volunteer	I volunteer at the library.	나는 도서관에서 봉사 활동을 해요.	We need more volunteers.	자원봉사자가 더 필요해요.	She volunteered to help.	그녀는 자진해서 도왔어요.
+mid	-	festival	Let's go to the music festival.	음악 축제에 가자.	The festival starts tomorrow.	축제는 내일 시작해요.	There are many festivals in autumn.	가을에는 축제가 많아요.
+mid	-	event	The event was a big success.	그 행사는 큰 성공이었어요.	We have a school event on Friday.	금요일에 학교 행사가 있어요.	It was an important event.	중요한 일이었어요.
+mid	-	member	He is a member of the team.	그는 팀의 일원이에요.	All members must come.	모든 회원은 와야 해요.	I became a member of the club.	나는 동아리 회원이 됐어요.
+mid	-	neighbor	My neighbor is very kind.	우리 이웃은 정말 친절해요.	We are neighbors.	우리는 이웃이에요.	I met my neighbor in the elevator.	엘리베이터에서 이웃을 만났어요.
+mid	-	journey	Have a safe journey!	안전한 여행 되세요!	Life is a long journey.	인생은 긴 여정이에요.	The journey took three hours.	그 여정은 세 시간이 걸렸어요.
+mid	-	weather	How is the weather today?	오늘 날씨 어때요?	The weather is nice.	날씨가 좋아요.	I'm feeling under the weather.	몸이 좀 안 좋아요.
+mid	-	temperature	The temperature is very low today.	오늘 기온이 정말 낮아요.	Let me check your temperature.	체온을 재 볼게요.	What's the temperature outside?	바깥 기온이 몇 도예요?
+mid	-	decide	I can't decide what to eat.	뭘 먹을지 못 정하겠어요.	You have to decide now.	지금 결정해야 해요.	We decided to go by train.	우리는 기차로 가기로 했어요.
+mid	-	explain	Can you explain it again?	다시 설명해 줄래요?	Let me explain.	내가 설명할게요.	It's hard to explain.	설명하기 어려워요.
+mid	-	believe	I believe you.	나는 너를 믿어.	I can't believe it!	믿을 수 없어요!	Believe in yourself.	너 자신을 믿어.
+mid	-	remember	Do you remember me?	나 기억해요?	I can't remember his name.	그의 이름이 기억나지 않아요.	Remember to lock the door.	문 잠그는 거 잊지 마.
+mid	-	forget	Don't forget your umbrella.	우산 잊지 마.	I will never forget you.	너를 절대 잊지 않을게.	I often forget my password.	나는 비밀번호를 자주 잊어버려요.
+mid	-	practice	Practice makes perfect.	연습하면 완벽해져요.	I practice the piano every day.	나는 매일 피아노를 연습해요.	We have soccer practice today.	오늘 축구 연습이 있어요.
+mid	-	protect	Wear a helmet to protect your head.	머리를 보호하려면 헬멧을 써요.	We must protect animals.	우리는 동물을 보호해야 해요.	Parents protect their children.	부모는 자녀를 보호해요.
+mid	-	prepare	I need to prepare for the test.	시험 준비를 해야 해요.	Mom is preparing dinner.	엄마가 저녁을 준비하고 계세요.	Are you prepared?	준비됐어요?
+mid	-	improve	I want to improve my English.	영어 실력을 늘리고 싶어요.	Your grades have improved.	네 성적이 올랐구나.	How can I improve my skills?	실력을 어떻게 키울 수 있을까요?
+mid	-	compare	Don't compare yourself to others.	자신을 남과 비교하지 마.	Let's compare the prices.	가격을 비교해 보자.	Compared to yesterday, it's warm.	어제와 비교하면 따뜻해요.
+mid	-	develop	This app was developed by students.	이 앱은 학생들이 개발했어요.	Reading develops your mind.	독서는 생각을 키워 줘요.	The city developed quickly.	그 도시는 빠르게 발전했어요.
+mid	-	discover	I discovered a new cafe.	새 카페를 발견했어요.	Who discovered America?	누가 아메리카를 발견했어요?	Scientists discovered a new star.	과학자들이 새 별을 발견했어요.
+mid	-	invite	I want to invite you to my party.	너를 내 파티에 초대하고 싶어.	Thank you for inviting me.	초대해 줘서 고마워요.	Who did you invite?	누구를 초대했어요?
+mid	-	borrow	Can I borrow your pen?	펜 좀 빌려도 돼요?	I borrowed a book from the library.	도서관에서 책을 빌렸어요.	You can borrow my umbrella.	내 우산 빌려 가도 돼.
+mid	-	return	I need to return this book.	이 책을 반납해야 해요.	When will you return?	언제 돌아와요?	Please return it by Friday.	금요일까지 돌려주세요.
+mid	-	important	This is very important.	이건 정말 중요해요.	Sleep is important for health.	잠은 건강에 중요해요.	I have an important test tomorrow.	내일 중요한 시험이 있어요.
+mid	-	different	We are different.	우리는 달라요.	Try a different way.	다른 방법을 시도해 봐.	This one is different from that one.	이건 저것과 달라요.
+mid	-	popular	This song is very popular.	이 노래는 정말 인기 있어요.	He is popular at school.	그는 학교에서 인기가 많아요.	Soccer is popular in Korea.	축구는 한국에서 인기 있어요.
+mid	-	famous	He is a famous singer.	그는 유명한 가수예요.	Paris is famous for the Eiffel Tower.	파리는 에펠탑으로 유명해요.	She wants to be famous.	그녀는 유명해지고 싶어 해요.
+mid	-	useful	This app is very useful.	이 앱은 정말 유용해요.	Thanks for the useful tips.	유용한 팁 고마워요.	English is useful for travel.	영어는 여행할 때 유용해요.
+mid	-	dangerous	It's dangerous to swim here.	여기서 수영하는 건 위험해요.	Driving fast is dangerous.	빨리 운전하는 건 위험해요.	That dog looks dangerous.	저 개는 위험해 보여요.
+mid	-	possible	Is it possible?	그게 가능해요?	Come as soon as possible.	가능한 한 빨리 와요.	Anything is possible.	뭐든 가능해요.
+mid	-	special	Today is a special day.	오늘은 특별한 날이에요.	You are special to me.	너는 나에게 특별해.	Is there anything special?	특별한 거 있어요?
+mid	-	careful	Be careful!	조심해!	Be careful when you cross the street.	길 건널 때 조심해.	He is a careful driver.	그는 조심스러운 운전자예요.
+mid	-	honest	Please be honest with me.	나한테 솔직해 줘.	He is an honest boy.	그는 정직한 소년이에요.	To be honest, I don't like it.	솔직히 말하면, 그거 별로예요.
+high	-	achieve	You can achieve your goals.	너는 목표를 이룰 수 있어.	She achieved a lot this year.	그녀는 올해 많은 것을 이뤘어요.	Hard work helps you achieve success.	노력은 성공을 이루는 데 도움이 돼요.
+high	-	acquire	He acquired new skills at work.	그는 직장에서 새로운 기술을 익혔어요.	Children acquire language quickly.	아이들은 언어를 빨리 습득해요.	The company acquired a small startup.	그 회사는 작은 스타트업을 인수했어요.
+high	-	adapt	Animals adapt to their environment.	동물은 환경에 적응해요.	It took time to adapt to the new school.	새 학교에 적응하는 데 시간이 걸렸어요.	You need to adapt quickly.	빨리 적응해야 해요.
+high	-	analyze	We need to analyze the data.	우리는 데이터를 분석해야 해요.	Scientists analyze the results.	과학자들은 결과를 분석해요.	Let's analyze the problem first.	먼저 문제를 분석해 보자.
+high	-	assume	I assume you are right.	네가 맞다고 생각할게.	Don't assume anything.	아무것도 섣불리 단정하지 마.	Let's assume it will rain.	비가 온다고 가정해 보자.
+high	-	attitude	She has a positive attitude.	그녀는 긍정적인 태도를 가졌어요.	Your attitude is important.	너의 태도가 중요해.	Change your attitude.	태도를 바꿔 봐.
+high	-	available	Is this seat available?	이 자리 비어 있어요?	The book is available online.	그 책은 온라인으로 구할 수 있어요.	Tickets are no longer available.	표가 더 이상 없어요.
+high	-	benefit	Exercise has many benefits.	운동은 이점이 많아요.	This will benefit everyone.	이건 모두에게 도움이 될 거예요.	What are the benefits of reading?	독서의 장점은 뭐예요?
+high	-	capacity	The room has a capacity of fifty people.	그 방은 50명을 수용할 수 있어요.	The stadium was filled to capacity.	경기장이 꽉 찼어요.	She has a great capacity for learning.	그녀는 배우는 능력이 뛰어나요.
+high	-	consequence	Every action has a consequence.	모든 행동에는 결과가 따라요.	Think about the consequences.	결과를 생각해 봐.	As a consequence, he lost his job.	그 결과, 그는 일자리를 잃었어요.
+high	-	consider	Please consider my idea.	제 생각을 고려해 주세요.	I'm considering a new job.	새 직장을 고려하고 있어요.	Consider the weather before you go.	가기 전에 날씨를 고려해.
+high	-	contribute	Everyone can contribute to the team.	모두가 팀에 기여할 수 있어요.	She contributed a lot to the project.	그녀는 프로젝트에 많이 기여했어요.	Stress contributes to health problems.	스트레스는 건강 문제의 원인이 돼요.
+high	-	crucial	Sleep is crucial for students.	잠은 학생들에게 매우 중요해요.	This is a crucial moment.	지금이 결정적인 순간이에요.	Water is crucial for life.	물은 생명에 꼭 필요해요.
+high	-	decline	Sales declined last year.	작년에 판매량이 줄었어요.	The number of students is declining.	학생 수가 줄고 있어요.	He declined the offer.	그는 제안을 거절했어요.
+high	-	demand	There is a high demand for this product.	이 제품은 수요가 많아요.	They demanded an answer.	그들은 답을 요구했어요.	Supply and demand.	공급과 수요.
+high	-	efficient	This car is very efficient.	이 차는 연비가 정말 좋아요.	We need a more efficient way.	더 효율적인 방법이 필요해요.	She is an efficient worker.	그녀는 일을 효율적으로 해요.
+high	-	emphasize	The teacher emphasized this point.	선생님은 이 부분을 강조했어요.	I want to emphasize safety.	안전을 강조하고 싶어요.	He emphasized the importance of sleep.	그는 잠의 중요성을 강조했어요.
+high	-	encourage	My parents always encourage me.	부모님은 항상 나를 격려해 주세요.	We encourage students to read.	우리는 학생들에게 독서를 권해요.	Thank you for encouraging me.	격려해 줘서 고마워요.
+high	-	establish	The school was established in 1950.	그 학교는 1950년에 세워졌어요.	We need to establish clear rules.	분명한 규칙을 세워야 해요.	He established his own company.	그는 자기 회사를 세웠어요.
+high	-	evidence	There is no evidence.	증거가 없어요.	The police found new evidence.	경찰이 새로운 증거를 찾았어요.	Show me the evidence.	증거를 보여 줘.
+high	-	evaluate	Teachers evaluate students' work.	선생님은 학생들의 과제를 평가해요.	We need to evaluate the results.	결과를 평가해야 해요.	How do you evaluate this plan?	이 계획을 어떻게 평가해요?
+high	-	expand	The company plans to expand.	그 회사는 확장할 계획이에요.	Reading expands your world.	독서는 세상을 넓혀 줘요.	The city expanded quickly.	그 도시는 빠르게 커졌어요.
+high	-	factor	Price is an important factor.	가격은 중요한 요인이에요.	Many factors affect your health.	많은 요인이 건강에 영향을 줘요.	Luck was a big factor.	운이 큰 요인이었어요.
+high	-	function	What is the function of this button?	이 버튼의 기능이 뭐예요?	The heart's function is to pump blood.	심장의 기능은 피를 보내는 거예요.	The machine is not functioning.	그 기계가 작동하지 않아요.
+high	-	generate	Solar panels generate electricity.	태양광 패널은 전기를 만들어요.	The event generated a lot of interest.	그 행사는 많은 관심을 불러일으켰어요.	This app generates reports.	이 앱은 보고서를 만들어 줘요.
+high	-	identify	Can you identify this bird?	이 새가 뭔지 알아볼 수 있어요?	Police identified the man.	경찰이 그 남자의 신원을 확인했어요.	First, identify the problem.	먼저 문제를 찾아내세요.
+high	-	impact	Social media has a big impact on teens.	SNS는 십 대에게 큰 영향을 줘요.	What is the impact of this change?	이 변화의 영향은 뭐예요?	The book had an impact on me.	그 책은 나에게 영향을 줬어요.
+high	-	indicate	The sign indicates the exit.	그 표지판은 출구를 가리켜요.	Studies indicate that sleep is important.	연구에 따르면 잠은 중요해요.	The red light indicates danger.	빨간 불은 위험을 나타내요.
+high	-	influence	My father influenced me a lot.	아빠는 나에게 많은 영향을 주셨어요.	Friends influence your choices.	친구들은 너의 선택에 영향을 줘.	He has a lot of influence.	그는 영향력이 커요.
+high	-	maintain	It's hard to maintain a diet.	식단을 유지하는 건 어려워요.	We maintain the machines every week.	우리는 매주 기계를 관리해요.	Maintain a good relationship.	좋은 관계를 유지해.
+high	-	method	This is a new teaching method.	이건 새로운 교수법이에요.	Which method is better?	어느 방법이 더 나아요?	Try a different method.	다른 방법을 써 봐.
+high	-	obtain	You need to obtain permission first.	먼저 허가를 받아야 해요.	Where did you obtain this information?	이 정보는 어디서 얻었어요?	He obtained a driver's license.	그는 운전면허를 땄어요.
+high	-	obvious	The answer is obvious.	답은 뻔해요.	It's obvious that he is tired.	그가 피곤한 게 분명해요.	Isn't it obvious?	뻔하지 않아요?
+high	-	occur	The accident occurred at night.	사고는 밤에 일어났어요.	It didn't occur to me.	그 생각이 떠오르지 않았어요.	Earthquakes occur often in Japan.	일본에서는 지진이 자주 일어나요.
+high	-	participate	Everyone should participate in class.	모두 수업에 참여해야 해요.	I participated in a contest.	나는 대회에 참가했어요.	Do you want to participate?	참여하고 싶어요?
+high	-	perspective	Try to see it from my perspective.	내 입장에서 봐 줘.	Travel gives you a new perspective.	여행은 새로운 관점을 줘요.	From my perspective, it's fine.	내 관점에서는 괜찮아요.
+high	-	potential	You have great potential.	너는 큰 잠재력이 있어.	This is a potential problem.	이건 잠재적인 문제예요.	The idea has potential.	그 아이디어는 가능성이 있어요.
+high	-	previous	My previous school was smaller.	내 예전 학교는 더 작았어요.	Look at the previous page.	이전 페이지를 보세요.	I met him on a previous trip.	이전 여행에서 그를 만났어요.
+high	-	principle	It's against my principles.	그건 내 원칙에 어긋나요.	The basic principle is simple.	기본 원리는 간단해요.	He is a man of principle.	그는 원칙을 지키는 사람이에요.
+high	-	process	Learning is a slow process.	배움은 느린 과정이에요.	Can you explain the process?	과정을 설명해 줄래요?	The computer is processing data.	컴퓨터가 데이터를 처리하고 있어요.
+high	-	purpose	What is the purpose of your visit?	방문 목적이 뭐예요?	He did it on purpose.	그는 일부러 그랬어요.	Life needs a purpose.	삶에는 목적이 필요해요.
+high	-	reduce	We need to reduce waste.	쓰레기를 줄여야 해요.	Exercise reduces stress.	운동은 스트레스를 줄여 줘요.	The price was reduced.	가격이 내려갔어요.
+high	-	reflect	The lake reflects the mountains.	호수에 산이 비쳐요.	Take time to reflect on your day.	하루를 돌아보는 시간을 가져요.	His words reflect his feelings.	그의 말은 그의 감정을 보여 줘요.
+high	-	region	This region is famous for apples.	이 지역은 사과로 유명해요.	It rains a lot in this region.	이 지역은 비가 많이 와요.	Each region has its own food.	지역마다 고유한 음식이 있어요.
+high	-	relevant	This is not relevant to the topic.	이건 주제와 관련이 없어요.	Please give relevant examples.	관련 있는 예를 들어 주세요.	Is this information relevant?	이 정보가 관련이 있어요?
+high	-	require	This job requires experience.	이 일은 경험이 필요해요.	All students are required to attend.	모든 학생은 참석해야 해요.	What documents are required?	어떤 서류가 필요해요?
+high	-	resource	Water is a precious resource.	물은 소중한 자원이에요.	The library has many resources.	도서관에는 자료가 많아요.	We have limited resources.	우리는 자원이 한정되어 있어요.
+high	-	respond	Please respond by Friday.	금요일까지 답해 주세요.	He didn't respond to my message.	그는 내 메시지에 답하지 않았어요.	How did she respond?	그녀는 어떻게 반응했어요?
+high	-	significant	There is a significant difference.	상당한 차이가 있어요.	This is a significant day for us.	오늘은 우리에게 중요한 날이에요.	Prices rose significantly.	가격이 크게 올랐어요.
+high	-	strategy	We need a new strategy.	새로운 전략이 필요해요.	What is your study strategy?	너의 공부 전략은 뭐야?	The strategy worked well.	그 전략은 잘 통했어요.
+high	-	structure	The structure of the building is strong.	그 건물의 구조는 튼튼해요.	Look at the sentence structure.	문장 구조를 보세요.	The company changed its structure.	그 회사는 조직 구조를 바꿨어요.
+high	-	sufficient	We have sufficient time.	시간은 충분해요.	Is the money sufficient?	돈이 충분해요?	Sleep is not sufficient for him.	그에게는 잠이 부족해요.
+high	-	survive	Plants can't survive without water.	식물은 물 없이 살 수 없어요.	Only one person survived the crash.	그 사고에서 한 명만 살아남았어요.	How did you survive the exam week?	시험 기간을 어떻게 버텼어요?
+high	-	tendency	He has a tendency to be late.	그는 늦는 경향이 있어요.	There is a tendency to eat more in winter.	겨울에는 더 많이 먹는 경향이 있어요.	She has a tendency to worry.	그녀는 걱정하는 경향이 있어요.
+high	-	theory	That's just a theory.	그건 그냥 이론일 뿐이에요.	In theory, it should work.	이론상으로는 될 거예요.	Darwin's theory of evolution.	다윈의 진화론.
+high	-	tradition	It's a family tradition.	그건 우리 집 전통이에요.	Korea has many old traditions.	한국에는 오래된 전통이 많아요.	We keep this tradition every year.	우리는 매년 이 전통을 지켜요.
+high	-	transform	The caterpillar transforms into a butterfly.	애벌레는 나비로 변해요.	Technology has transformed our lives.	기술은 우리 삶을 바꿔 놓았어요.	The room was transformed.	그 방은 완전히 바뀌었어요.
+high	-	unique	Everyone is unique.	모든 사람은 특별해요.	This design is unique.	이 디자인은 독특해요.	She has a unique voice.	그녀는 독특한 목소리를 가졌어요.
+high	-	various	There are various kinds of flowers.	여러 종류의 꽃이 있어요.	I tried various methods.	여러 방법을 시도했어요.	People came from various countries.	사람들이 여러 나라에서 왔어요.
+high	-	whereas	I like tea, whereas my sister likes coffee.	나는 차를 좋아하는 반면, 언니는 커피를 좋아해요.	He is tall, whereas his brother is short.	그는 키가 큰 반면, 그의 형은 작아요.	Some people like summer, whereas others like winter.	어떤 사람은 여름을 좋아하는 반면, 다른 사람은 겨울을 좋아해요.
+suneung	-	abandon	They had to abandon the car.	그들은 차를 버려야 했어요.	Don't abandon your dreams.	꿈을 포기하지 마.	The village was abandoned.	그 마을은 버려졌어요.
+suneung	-	abundant	Water is abundant here.	여기는 물이 풍부해요.	The forest has abundant wildlife.	그 숲에는 야생 동물이 풍부해요.	We had an abundant harvest.	풍성한 수확을 거뒀어요.
+suneung	-	accommodate	The hotel can accommodate 200 guests.	그 호텔은 손님 200명을 수용할 수 있어요.	We will accommodate your request.	요청을 들어 드릴게요.	The bus can accommodate wheelchairs.	그 버스는 휠체어를 태울 수 있어요.
+suneung	-	accumulate	Dust accumulated on the shelf.	선반에 먼지가 쌓였어요.	Knowledge accumulates over time.	지식은 시간이 지나며 쌓여요.	He accumulated a lot of money.	그는 많은 돈을 모았어요.
+suneung	-	advocate	She advocates for animal rights.	그녀는 동물의 권리를 옹호해요.	He is an advocate of free education.	그는 무상 교육을 지지하는 사람이에요.	Doctors advocate regular exercise.	의사들은 꾸준한 운동을 권해요.
+suneung	-	allocate	We allocated money for the trip.	우리는 여행에 돈을 배정했어요.	Allocate time for rest.	쉬는 시간을 따로 정해 둬.	Each team was allocated a room.	각 팀에 방이 하나씩 배정됐어요.
+suneung	-	ambiguous	The question was ambiguous.	그 질문은 모호했어요.	His answer was ambiguous.	그의 대답은 애매했어요.	Avoid ambiguous words.	애매한 단어는 피하세요.
+suneung	-	anticipate	We anticipate a large crowd.	많은 사람이 올 것으로 예상해요.	I didn't anticipate this problem.	이 문제는 예상하지 못했어요.	Good players anticipate the next move.	잘하는 선수는 다음 움직임을 예상해요.
+suneung	-	arbitrary	The rules seem arbitrary.	그 규칙은 제멋대로인 것 같아요.	Pick an arbitrary number.	아무 숫자나 하나 고르세요.	It was an arbitrary decision.	그건 임의적인 결정이었어요.
+suneung	-	attribute	He attributes his success to hard work.	그는 성공을 노력 덕분으로 돌려요.	Patience is an important attribute.	인내는 중요한 자질이에요.	The accident was attributed to fog.	그 사고는 안개 탓으로 여겨졌어요.
+suneung	-	bias	The article shows a clear bias.	그 기사는 분명한 편견을 보여요.	We all have some bias.	우리는 모두 어느 정도 편견이 있어요.	Try to judge without bias.	편견 없이 판단하려고 해 봐.
+suneung	-	coherent	Write a coherent essay.	일관된 글을 쓰세요.	His story was not coherent.	그의 이야기는 앞뒤가 맞지 않았어요.	We need a coherent plan.	일관성 있는 계획이 필요해요.
+suneung	-	compensate	The company will compensate you.	회사가 보상해 줄 거예요.	Nothing can compensate for lost time.	잃어버린 시간은 무엇으로도 보상할 수 없어요.	He works hard to compensate for his mistake.	그는 실수를 만회하려고 열심히 일해요.
+suneung	-	comprehensive	This is a comprehensive guide.	이건 종합적인 안내서예요.	We need a comprehensive plan.	포괄적인 계획이 필요해요.	The test was comprehensive.	그 시험은 전 범위였어요.
+suneung	-	conceive	I can't conceive of life without music.	음악 없는 삶은 상상할 수 없어요.	He conceived a new idea.	그는 새로운 아이디어를 생각해 냈어요.	The plan was conceived last year.	그 계획은 작년에 구상됐어요.
+suneung	-	constrain	Money constrains our choices.	돈이 우리 선택을 제약해요.	We are constrained by time.	우리는 시간에 쫓겨요.	Don't let fear constrain you.	두려움에 얽매이지 마.
+suneung	-	contradict	His actions contradict his words.	그의 행동은 말과 모순돼요.	Don't contradict your teacher.	선생님 말씀에 반박하지 마.	The two reports contradict each other.	두 보고서가 서로 모순돼요.
+suneung	-	conventional	He has conventional ideas.	그는 관습적인 생각을 가졌어요.	This is not a conventional design.	이건 흔한 디자인이 아니에요.	Conventional methods didn't work.	기존 방법은 효과가 없었어요.
+suneung	-	deliberate	It was a deliberate mistake.	그건 일부러 한 실수였어요.	She spoke in a deliberate way.	그녀는 신중하게 말했어요.	He deliberately ignored me.	그는 일부러 나를 무시했어요.
+suneung	-	deprive	Don't deprive yourself of sleep.	잠을 줄이지 마.	The children were deprived of food.	아이들은 음식을 빼앗겼어요.	Lack of sleep deprives you of energy.	잠이 부족하면 기운이 빠져요.
+suneung	-	derive	Many English words derive from Latin.	많은 영어 단어는 라틴어에서 왔어요.	She derives joy from helping others.	그녀는 남을 돕는 데서 기쁨을 얻어요.	This data was derived from a survey.	이 자료는 설문 조사에서 나왔어요.
+suneung	-	diminish	The pain diminished over time.	통증이 시간이 지나며 줄었어요.	His interest began to diminish.	그의 관심이 줄어들기 시작했어요.	Don't diminish your own efforts.	네 노력을 깎아내리지 마.
+suneung	-	distinguish	Can you distinguish the twins?	그 쌍둥이를 구별할 수 있어요?	It's hard to distinguish right from wrong.	옳고 그름을 구별하기 어려워요.	What distinguishes humans from animals?	무엇이 인간을 동물과 구별 짓나요?
+suneung	-	diverse	Our class is very diverse.	우리 반은 정말 다양해요.	Korea has diverse food.	한국에는 다양한 음식이 있어요.	We need diverse opinions.	다양한 의견이 필요해요.
+suneung	-	dominant	Red is the dominant color here.	여기서는 빨간색이 주된 색이에요.	He is the dominant player on the team.	그는 팀에서 가장 압도적인 선수예요.	English is the dominant language online.	영어는 인터넷에서 가장 많이 쓰이는 언어예요.
+suneung	-	elaborate	Can you elaborate on that?	그것에 대해 자세히 설명해 줄래요?	She made an elaborate plan.	그녀는 정교한 계획을 세웠어요.	The dress has an elaborate design.	그 드레스는 디자인이 정교해요.
+suneung	-	eliminate	We must eliminate mistakes.	실수를 없애야 해요.	Our team was eliminated.	우리 팀은 탈락했어요.	Exercise helps eliminate stress.	운동은 스트레스를 없애는 데 도움이 돼요.
+suneung	-	enhance	Music can enhance your mood.	음악은 기분을 좋게 해 줄 수 있어요.	This app enhances photos.	이 앱은 사진을 보정해 줘요.	Reading enhances your vocabulary.	독서는 어휘력을 높여 줘요.
+suneung	-	exaggerate	Don't exaggerate.	과장하지 마.	He always exaggerates his stories.	그는 항상 이야기를 부풀려요.	The news exaggerated the problem.	뉴스는 그 문제를 과장했어요.
+suneung	-	exploit	They exploited the workers.	그들은 노동자들을 착취했어요.	We should exploit this chance.	이 기회를 잘 활용해야 해요.	Hackers exploit weak passwords.	해커는 약한 비밀번호를 악용해요.
+suneung	-	facilitate	Technology facilitates learning.	기술은 학습을 쉽게 해 줘요.	The teacher facilitated the discussion.	선생님이 토론을 진행했어요.	Good roads facilitate trade.	좋은 도로는 무역을 촉진해요.
+suneung	-	fundamental	This is a fundamental rule.	이건 기본 규칙이에요.	Education is a fundamental right.	교육은 기본적인 권리예요.	There is a fundamental problem.	근본적인 문제가 있어요.
+suneung	-	hypothesis	We tested the hypothesis.	우리는 가설을 검증했어요.	His hypothesis was wrong.	그의 가설은 틀렸어요.	Make a hypothesis first.	먼저 가설을 세우세요.
+suneung	-	implicit	There was an implicit agreement.	암묵적인 합의가 있었어요.	His message was implicit.	그의 메시지는 함축적이었어요.	I have implicit trust in her.	나는 그녀를 무조건 믿어요.
+suneung	-	inevitable	Change is inevitable.	변화는 피할 수 없어요.	Mistakes are inevitable.	실수는 피할 수 없어요.	It was an inevitable result.	그건 불가피한 결과였어요.
+suneung	-	inherent	There are inherent risks in this job.	이 일에는 본래 위험이 있어요.	Curiosity is inherent in children.	호기심은 아이들에게 타고난 거예요.	The problem is inherent in the system.	그 문제는 시스템 자체에 있어요.
+suneung	-	innate	She has an innate talent for music.	그녀는 음악에 타고난 재능이 있어요.	Is language ability innate?	언어 능력은 타고나는 건가요?	Babies have an innate fear of falling.	아기는 떨어지는 것을 본능적으로 무서워해요.
+suneung	-	interpret	How do you interpret this poem?	이 시를 어떻게 해석해요?	She interpreted for the guests.	그녀는 손님들을 위해 통역했어요.	Don't interpret it the wrong way.	그걸 잘못 해석하지 마.
+suneung	-	intrinsic	Learning has intrinsic value.	배움은 그 자체로 가치가 있어요.	Intrinsic motivation is powerful.	내적 동기는 강력해요.	The intrinsic beauty of nature.	자연 본연의 아름다움.
+suneung	-	manipulate	Don't let others manipulate you.	다른 사람에게 조종당하지 마.	The photo was manipulated.	그 사진은 조작됐어요.	He can manipulate data easily.	그는 데이터를 쉽게 다뤄요.
+suneung	-	mediate	The teacher mediated the fight.	선생님이 싸움을 중재했어요.	Can you mediate between them?	그들 사이를 중재해 줄 수 있어요?	A third party will mediate.	제3자가 중재할 거예요.
+suneung	-	modify	You can modify the settings.	설정을 바꿀 수 있어요.	We modified the plan.	우리는 계획을 수정했어요.	Don't modify the original file.	원본 파일은 수정하지 마.
+suneung	-	neglect	Don't neglect your health.	건강을 소홀히 하지 마.	The garden was neglected.	그 정원은 방치되었어요.	He neglected his homework.	그는 숙제를 소홀히 했어요.
+suneung	-	paradox	It's a paradox.	그건 역설이에요.	Life is full of paradoxes.	인생은 역설로 가득해요.	The paradox is hard to explain.	그 역설은 설명하기 어려워요.
+suneung	-	perceive	How do others perceive you?	다른 사람들은 너를 어떻게 봐?	Dogs perceive sounds we can't hear.	개는 우리가 못 듣는 소리를 알아채요.	I perceived a change in her voice.	그녀 목소리의 변화를 느꼈어요.
+suneung	-	prevail	Justice will prevail.	정의는 승리할 거예요.	Calm finally prevailed.	마침내 평온이 찾아왔어요.	This custom still prevails in the village.	이 관습은 아직 그 마을에 남아 있어요.
+suneung	-	prohibit	Smoking is prohibited here.	여기서는 흡연이 금지돼요.	The law prohibits child labor.	법은 아동 노동을 금지해요.	Phones are prohibited during the test.	시험 중에는 휴대폰이 금지돼요.
+suneung	-	pursue	Pursue your dreams.	꿈을 좇아요.	She wants to pursue a career in science.	그녀는 과학 분야의 직업을 갖고 싶어 해요.	The police pursued the thief.	경찰은 도둑을 뒤쫓았어요.
+suneung	-	reinforce	Practice reinforces learning.	연습은 배운 것을 굳혀 줘요.	They reinforced the wall.	그들은 벽을 보강했어요.	This reinforces my opinion.	이건 내 생각을 더 확실하게 해 줘요.
+suneung	-	reluctant	He was reluctant to talk.	그는 말하기를 꺼렸어요.	I'm reluctant to leave.	떠나고 싶지 않아요.	She gave a reluctant smile.	그녀는 마지못해 웃었어요.
+suneung	-	scrutinize	The teacher scrutinized my essay.	선생님은 내 글을 꼼꼼히 살펴봤어요.	We need to scrutinize the data.	자료를 면밀히 검토해야 해요.	Every detail was scrutinized.	모든 세부 사항이 면밀히 검토됐어요.
+suneung	-	simultaneous	There were two simultaneous events.	두 행사가 동시에 열렸어요.	Simultaneous translation is difficult.	동시통역은 어려워요.	They spoke simultaneously.	그들은 동시에 말했어요.
+suneung	-	skeptical	I'm skeptical about the plan.	그 계획에 대해 회의적이에요.	Scientists are skeptical of the claim.	과학자들은 그 주장을 의심해요.	Don't be so skeptical.	너무 의심하지 마.
+suneung	-	subsequent	Subsequent tests showed the same result.	이후의 실험도 같은 결과를 보였어요.	In subsequent years, the town grew.	그 후 몇 년 동안 마을이 커졌어요.	We will discuss it at a subsequent meeting.	다음 회의에서 그것을 논의할 거예요.
+suneung	-	substitute	You can substitute honey for sugar.	설탕 대신 꿀을 써도 돼요.	We had a substitute teacher today.	오늘 대신 오신 선생님이 계셨어요.	There is no substitute for hard work.	노력을 대신할 것은 없어요.
+suneung	-	sustain	We can't sustain this speed.	이 속도를 유지할 수 없어요.	Food sustains life.	음식은 생명을 유지시켜요.	He sustained a serious injury.	그는 심각한 부상을 입었어요.
+suneung	-	trigger	Stress can trigger headaches.	스트레스는 두통을 일으킬 수 있어요.	What triggered the fight?	무엇 때문에 싸움이 시작됐어요?	Don't pull the trigger.	방아쇠를 당기지 마.
+suneung	-	undermine	Lies undermine trust.	거짓말은 신뢰를 무너뜨려요.	Don't undermine your teammates.	팀원들을 깎아내리지 마.	Lack of sleep undermines your health.	잠이 부족하면 건강이 나빠져요.
+suneung	-	vulnerable	Children are vulnerable to disease.	아이들은 질병에 약해요.	I felt vulnerable.	나는 마음이 약해졌어요.	Old computers are vulnerable to attacks.	오래된 컴퓨터는 공격에 취약해요.
+suneung	-	yield	The farm yields a lot of rice.	그 농장은 쌀을 많이 생산해요.	The research yielded good results.	그 연구는 좋은 결과를 냈어요.	Yield to pedestrians.	보행자에게 양보하세요.
+dojae	computer	computer	Turn on the computer.	컴퓨터를 켜세요.	My computer is very slow.	내 컴퓨터가 정말 느려요.	I use a computer at work.	나는 직장에서 컴퓨터를 써요.
+dojae	computer	keyboard	The keyboard is not working.	키보드가 작동하지 않아요.	Clean your keyboard.	키보드를 청소하세요.	I bought a new keyboard.	새 키보드를 샀어요.
+dojae	computer	mouse	Click with the left mouse button.	마우스 왼쪽 버튼을 클릭하세요.	My mouse is broken.	마우스가 고장 났어요.	Move the mouse to the top.	마우스를 위쪽으로 옮기세요.
+dojae	computer	monitor	Turn off the monitor.	모니터를 끄세요.	I use two monitors.	나는 모니터 두 대를 써요.	The monitor screen is too dark.	모니터 화면이 너무 어두워요.
+dojae	computer	screen	The screen is frozen.	화면이 멈췄어요.	Look at the screen.	화면을 보세요.	Clean the screen with a soft cloth.	부드러운 천으로 화면을 닦으세요.
+dojae	computer	file	Save the file.	파일을 저장하세요.	I can't open this file.	이 파일을 열 수 없어요.	Send me the file by email.	이메일로 파일을 보내 주세요.
+dojae	computer	folder	Make a new folder.	새 폴더를 만드세요.	Put the files in this folder.	파일을 이 폴더에 넣으세요.	Which folder is it in?	어느 폴더에 있어요?
+dojae	computer	download	Download the app.	앱을 내려받으세요.	The download is slow.	다운로드가 느려요.	I downloaded the file.	파일을 내려받았어요.
+dojae	computer	upload	Upload your photo here.	여기에 사진을 올리세요.	The upload failed.	업로드가 실패했어요.	I uploaded the report.	보고서를 올렸어요.
+dojae	computer	install	Install the program first.	먼저 프로그램을 설치하세요.	How do I install this?	이거 어떻게 설치해요?	The installation is complete.	설치가 끝났어요.
+dojae	computer	update	Update your software.	소프트웨어를 업데이트하세요.	The update takes ten minutes.	업데이트는 10분 걸려요.	My phone is updating now.	내 휴대폰이 지금 업데이트 중이에요.
+dojae	computer	network	The network is down.	네트워크가 끊겼어요.	Connect to the Wi-Fi network.	와이파이 네트워크에 연결하세요.	Check the network settings.	네트워크 설정을 확인하세요.
+dojae	computer	password	Enter your password.	비밀번호를 입력하세요.	I forgot my password.	비밀번호를 잊어버렸어요.	Use a strong password.	강력한 비밀번호를 쓰세요.
+dojae	computer	account	Create a new account.	새 계정을 만드세요.	Log in to your account.	계정에 로그인하세요.	My account was locked.	내 계정이 잠겼어요.
+dojae	computer	storage	The storage is full.	저장 공간이 가득 찼어요.	I need more storage.	저장 공간이 더 필요해요.	Check your phone storage.	휴대폰 저장 공간을 확인하세요.
+dojae	computer	memory	This computer has 16 GB of memory.	이 컴퓨터는 메모리가 16GB예요.	The program uses too much memory.	그 프로그램은 메모리를 너무 많이 써요.	Add more memory to the PC.	PC에 메모리를 추가하세요.
+dojae	computer	printer	The printer is out of paper.	프린터에 종이가 없어요.	Is the printer on?	프린터 켜져 있어요?	Send it to the printer.	그걸 프린터로 보내세요.
+dojae	computer	server	The server is down.	서버가 다운됐어요.	Restart the server.	서버를 다시 시작하세요.	The data is on the server.	자료는 서버에 있어요.
+dojae	computer	backup	Make a backup of your files.	파일을 백업하세요.	Do you have a backup?	백업 있어요?	The backup is on the server.	백업은 서버에 있어요.
+dojae	computer	security	Security is very important.	보안은 정말 중요해요.	Check the security settings.	보안 설정을 확인하세요.	Install security updates.	보안 업데이트를 설치하세요.
+dojae	computer	browser	Open your web browser.	웹 브라우저를 여세요.	Which browser do you use?	어떤 브라우저를 써요?	Clear your browser history.	브라우저 기록을 지우세요.
+dojae	computer	click	Click the button.	버튼을 클릭하세요.	Double-click the icon.	아이콘을 더블클릭하세요.	Click here to start.	시작하려면 여기를 클릭하세요.
+dojae	computer	delete	Don't delete that file.	그 파일 지우지 마세요.	I deleted the message.	메시지를 삭제했어요.	Press the delete key.	삭제 키를 누르세요.
+dojae	computer	save	Save your work often.	작업을 자주 저장하세요.	Did you save the file?	파일 저장했어요?	Click save before you close it.	닫기 전에 저장을 누르세요.
+dojae	computer	restart	Restart your computer.	컴퓨터를 다시 시작하세요.	The phone restarted by itself.	휴대폰이 저절로 다시 켜졌어요.	You need to restart the app.	앱을 다시 시작해야 해요.
+dojae	coding	code	I write code every day.	나는 매일 코드를 짜요.	There is a bug in the code.	코드에 버그가 있어요.	Can you check my code?	내 코드 좀 봐 줄래요?
+dojae	coding	variable	Declare a variable first.	먼저 변수를 선언하세요.	The variable name is wrong.	변수 이름이 틀렸어요.	Store the result in a variable.	결과를 변수에 저장하세요.
+dojae	coding	function	Write a function to add two numbers.	두 수를 더하는 함수를 작성하세요.	Call the function.	함수를 호출하세요.	This function returns a string.	이 함수는 문자열을 돌려줘요.
+dojae	coding	loop	Use a for loop.	for 반복문을 쓰세요.	The loop never ends.	반복문이 끝나지 않아요.	Break out of the loop.	반복문을 빠져나오세요.
+dojae	coding	condition	Check the condition first.	먼저 조건을 확인하세요.	If the condition is true, print yes.	조건이 참이면 yes를 출력하세요.	This condition is always false.	이 조건은 항상 거짓이에요.
+dojae	coding	array	Create an array of numbers.	숫자 배열을 만드세요.	The array has five items.	그 배열에는 항목이 다섯 개 있어요.	Sort the array.	배열을 정렬하세요.
+dojae	coding	string	This is a string.	이건 문자열이에요.	Convert the number to a string.	숫자를 문자열로 바꾸세요.	The string is empty.	문자열이 비어 있어요.
+dojae	coding	integer	Enter an integer.	정수를 입력하세요.	Five is an integer.	5는 정수예요.	Change the string to an integer.	문자열을 정수로 바꾸세요.
+dojae	coding	boolean	A boolean is true or false.	불리언은 참 아니면 거짓이에요.	Return a boolean value.	불리언 값을 돌려주세요.	Use a boolean to check it.	불리언으로 확인하세요.
+dojae	coding	class	Make a new class.	새 클래스를 만드세요.	This class has two methods.	이 클래스는 메서드가 두 개 있어요.	The class name starts with a capital.	클래스 이름은 대문자로 시작해요.
+dojae	coding	object	Create an object from the class.	클래스로 객체를 만드세요.	Every object has properties.	모든 객체는 속성이 있어요.	Pass the object to the function.	객체를 함수에 넘기세요.
+dojae	coding	method	Call the method on the object.	객체의 메서드를 호출하세요.	This method is too long.	이 메서드는 너무 길어요.	Add a new method.	새 메서드를 추가하세요.
+dojae	coding	library	Import the library.	라이브러리를 불러오세요.	This library is very useful.	이 라이브러리는 정말 유용해요.	Which library do you use?	어떤 라이브러리를 써요?
+dojae	coding	compile	Compile the code first.	먼저 코드를 컴파일하세요.	The code didn't compile.	코드가 컴파일되지 않았어요.	It takes a minute to compile.	컴파일하는 데 1분 걸려요.
+dojae	coding	debug	I spent all day debugging.	하루 종일 디버깅했어요.	Let's debug this together.	이거 같이 디버그하자.	Use the debugger to find the bug.	디버거로 버그를 찾으세요.
+dojae	coding	error	There is an error on line ten.	10번째 줄에 오류가 있어요.	Read the error message.	오류 메시지를 읽어 보세요.	I fixed the error.	오류를 고쳤어요.
+dojae	coding	syntax	Check your syntax.	문법을 확인하세요.	There is a syntax error.	문법 오류가 있어요.	Python syntax is simple.	파이썬 문법은 간단해요.
+dojae	coding	input	Get input from the user.	사용자에게 입력을 받으세요.	The input is wrong.	입력이 잘못됐어요.	Check the input data.	입력 데이터를 확인하세요.
+dojae	coding	output	Print the output.	결과를 출력하세요.	The output is correct.	출력이 맞아요.	What is the output of this code?	이 코드의 출력은 뭐예요?
+dojae	coding	return	Return the result.	결과를 돌려주세요.	This function returns nothing.	이 함수는 아무것도 돌려주지 않아요.	Add a return statement.	return 문을 추가하세요.
+dojae	coding	parameter	This function takes two parameters.	이 함수는 매개변수를 두 개 받아요.	Pass the parameter by name.	매개변수를 이름으로 넘기세요.	The parameter is missing.	매개변수가 빠졌어요.
+dojae	coding	algorithm	This algorithm is fast.	이 알고리즘은 빨라요.	Learn sorting algorithms.	정렬 알고리즘을 배우세요.	Write a simple algorithm.	간단한 알고리즘을 작성하세요.
+dojae	coding	database	Save the data in the database.	데이터를 데이터베이스에 저장하세요.	Connect to the database.	데이터베이스에 연결하세요.	The database is too big.	데이터베이스가 너무 커요.
+dojae	coding	repository	Clone the repository.	저장소를 복제하세요.	Push your code to the repository.	코드를 저장소에 올리세요.	This repository is public.	이 저장소는 공개예요.
+dojae	coding	deploy	We deploy every Friday.	우리는 매주 금요일에 배포해요.	Deploy the app to the server.	앱을 서버에 배포하세요.	The deployment failed.	배포가 실패했어요.
+dojae	talk	greet	Greet the customers with a smile.	웃으며 손님을 맞이하세요.	He greeted me warmly.	그는 나를 반갑게 맞았어요.	Always greet your coworkers.	동료에게 늘 인사하세요.
+dojae	talk	introduce	Let me introduce myself.	제 소개를 할게요.	Can I introduce my friend?	제 친구를 소개해도 될까요?	She introduced me to the manager.	그녀는 나를 관리자에게 소개했어요.
+dojae	talk	schedule	What's your schedule today?	오늘 일정이 어떻게 돼요?	I'm on a tight schedule.	일정이 빠듯해요.	Let's schedule a meeting.	회의 일정을 잡아요.
+dojae	talk	meeting	I have a meeting at two.	2시에 회의가 있어요.	The meeting was canceled.	회의가 취소됐어요.	Let's start the meeting.	회의를 시작합시다.
+dojae	talk	report	I'll report it to my boss.	상사에게 보고할게요.	Please send me the report.	보고서를 보내 주세요.	I finished the report.	보고서를 끝냈어요.
+dojae	talk	request	I have a request.	부탁이 하나 있어요.	Can I request a day off?	하루 휴가를 신청해도 될까요?	We received your request.	요청을 받았어요.
+dojae	talk	confirm	Can you confirm the time?	시간 확인해 줄 수 있어요?	I'll confirm and call you back.	확인하고 다시 전화 드릴게요.	Your order is confirmed.	주문이 확정됐어요.
+dojae	talk	reply	Please reply by tomorrow.	내일까지 답장해 주세요.	Thanks for your quick reply.	빠른 답장 감사해요.	I'll reply soon.	곧 답장할게요.
+dojae	talk	attach	I attached the file.	파일을 첨부했어요.	Please attach your resume.	이력서를 첨부해 주세요.	See the attached document.	첨부된 문서를 보세요.
+dojae	talk	call back	Can I call back later?	나중에 다시 전화해도 될까요?	I'll call back in ten minutes.	10분 뒤에 다시 전화할게요.	Please ask him to call back.	그에게 다시 전화해 달라고 전해 주세요.
+dojae	talk	available	Are you available tomorrow?	내일 시간 돼요?	He is not available right now.	그는 지금 자리에 없어요.	I'm available after three.	3시 이후에 시간 돼요.
+dojae	talk	appointment	I have an appointment at ten.	10시에 약속이 있어요.	Can I make an appointment?	예약할 수 있을까요?	I need to cancel my appointment.	약속을 취소해야 해요.
+dojae	talk	deadline	The deadline is Friday.	마감은 금요일이에요.	We missed the deadline.	마감을 놓쳤어요.	Can we extend the deadline?	마감을 연장할 수 있을까요?
+dojae	talk	colleague	She is my colleague.	그녀는 내 동료예요.	I had lunch with my colleagues.	동료들과 점심을 먹었어요.	Ask a colleague for help.	동료에게 도움을 요청하세요.
+dojae	talk	manager	I need to talk to the manager.	관리자와 이야기해야 해요.	My manager is very busy.	우리 관리자는 정말 바빠요.	The manager approved it.	관리자가 승인했어요.
+dojae	talk	customer	The customer is always right.	손님은 항상 옳아요.	We have a lot of customers today.	오늘 손님이 많아요.	Please help this customer.	이 손님을 도와 드리세요.
+dojae	talk	apologize	I apologize for being late.	늦어서 죄송합니다.	You should apologize to her.	그녀에게 사과해야 해요.	We apologize for the delay.	지연되어 죄송합니다.
+dojae	talk	thank	Thank you for your help.	도와주셔서 감사합니다.	I want to thank everyone.	모두에게 감사하고 싶어요.	Thanks a lot!	정말 고마워요!
+dojae	talk	excuse	Excuse me, can I ask something?	실례합니다, 뭐 좀 물어봐도 될까요?	Excuse me for a moment.	잠시 실례할게요.	That's no excuse.	그건 핑계가 안 돼요.
+dojae	talk	explain	Let me explain the plan.	계획을 설명해 드릴게요.	Could you explain that again?	다시 설명해 주실래요?	He explained the problem clearly.	그는 문제를 분명하게 설명했어요.
+dojae	talk	suggest	I suggest we take a break.	잠깐 쉬는 게 좋겠어요.	What do you suggest?	어떻게 하면 좋을까요?	She suggested a new idea.	그녀는 새로운 아이디어를 제안했어요.
+dojae	talk	agree	I agree with you.	당신 말에 동의해요.	We agreed on the price.	가격에 합의했어요.	I don't agree.	동의하지 않아요.
+dojae	talk	postpone	Can we postpone the meeting?	회의를 미룰 수 있을까요?	The event was postponed.	행사가 연기됐어요.	Let's postpone it until Monday.	월요일까지 미루죠.
+dojae	talk	receipt	Can I have a receipt?	영수증 주시겠어요?	Keep the receipt.	영수증을 보관하세요.	I lost the receipt.	영수증을 잃어버렸어요.
+dojae	talk	direction	Can you give me directions?	길 좀 알려 주시겠어요?	We are going in the wrong direction.	우리는 잘못된 방향으로 가고 있어요.	Follow the directions.	지시를 따르세요.
+dojae	elec	electricity	Save electricity.	전기를 아껴요.	The electricity went out.	전기가 나갔어요.	This machine uses a lot of electricity.	이 기계는 전기를 많이 써요.
+dojae	elec	current	Measure the current.	전류를 측정하세요.	The current is too high.	전류가 너무 높아요.	Turn off the current before repair.	수리 전에 전류를 끊으세요.
+dojae	elec	voltage	Check the voltage first.	먼저 전압을 확인하세요.	This is a high voltage area.	여기는 고전압 구역이에요.	The voltage is 220 volts.	전압은 220볼트예요.
+dojae	elec	resistance	Measure the resistance.	저항을 측정하세요.	The resistance is too low.	저항이 너무 낮아요.	Add a resistor to increase resistance.	저항을 높이려면 저항기를 추가하세요.
+dojae	elec	circuit	Draw the circuit.	회로를 그리세요.	The circuit is broken.	회로가 끊겼어요.	Check the circuit board.	회로 기판을 확인하세요.
+dojae	elec	wire	Connect the red wire.	빨간 전선을 연결하세요.	Don't touch the wire.	전선을 만지지 마세요.	The wire is too short.	전선이 너무 짧아요.
+dojae	elec	switch	Turn off the switch.	스위치를 끄세요.	Where is the light switch?	전등 스위치가 어디 있어요?	The switch is broken.	스위치가 고장 났어요.
+dojae	elec	battery	The battery is low.	배터리가 얼마 없어요.	Charge the battery.	배터리를 충전하세요.	Replace the old battery.	오래된 배터리를 교체하세요.
+dojae	elec	plug	Plug in the charger.	충전기를 꽂으세요.	Pull out the plug.	플러그를 뽑으세요.	The plug doesn't fit.	플러그가 맞지 않아요.
+dojae	elec	outlet	Where is the outlet?	콘센트가 어디 있어요?	Don't overload the outlet.	콘센트에 너무 많이 꽂지 마세요.	This outlet is not working.	이 콘센트는 안 돼요.
+dojae	elec	fuse	The fuse blew.	퓨즈가 나갔어요.	Replace the fuse.	퓨즈를 교체하세요.	Check the fuse box.	퓨즈 박스를 확인하세요.
+dojae	elec	ground	Connect the ground wire.	접지선을 연결하세요.	The machine must be grounded.	기계는 접지되어야 해요.	Check the ground connection.	접지 연결을 확인하세요.
+dojae	elec	sensor	The sensor detects heat.	센서가 열을 감지해요.	Clean the sensor.	센서를 청소하세요.	The sensor is not working.	센서가 작동하지 않아요.
+dojae	elec	motor	The motor is too hot.	모터가 너무 뜨거워요.	Start the motor.	모터를 돌리세요.	The motor makes a strange noise.	모터에서 이상한 소리가 나요.
+dojae	elec	transformer	The transformer lowers the voltage.	변압기는 전압을 낮춰요.	Don't go near the transformer.	변압기 가까이 가지 마세요.	The transformer is broken.	변압기가 고장 났어요.
+dojae	elec	capacitor	The capacitor stores energy.	축전기는 에너지를 저장해요.	Replace the capacitor.	축전기를 교체하세요.	Be careful, the capacitor is charged.	조심하세요, 축전기가 충전되어 있어요.
+dojae	elec	conductor	Copper is a good conductor.	구리는 좋은 도체예요.	Water is a conductor of electricity.	물은 전기를 통해요.	Use a thick conductor.	굵은 도체를 쓰세요.
+dojae	elec	insulator	Rubber is a good insulator.	고무는 좋은 절연체예요.	Wrap the wire with an insulator.	전선을 절연체로 감으세요.	Glass is an insulator.	유리는 절연체예요.
+dojae	elec	solder	Solder the wires together.	전선을 서로 납땜하세요.	I learned to solder in class.	수업에서 납땜하는 법을 배웠어요.	The solder joint is weak.	납땜 부분이 약해요.
+dojae	elec	meter	Check the reading on the meter.	계측기 수치를 확인하세요.	Use a meter to measure voltage.	전압은 계측기로 측정하세요.	The meter shows zero.	계측기가 0을 가리켜요.
+dojae	elec	power	Turn off the power.	전원을 끄세요.	The power went out.	정전이 됐어요.	This machine needs more power.	이 기계는 전력이 더 필요해요.
+dojae	elec	charge	Charge your phone.	휴대폰을 충전하세요.	It takes two hours to charge.	충전하는 데 두 시간 걸려요.	The battery is fully charged.	배터리가 완전히 충전됐어요.
+dojae	elec	signal	The signal is weak.	신호가 약해요.	Check the signal on the screen.	화면에서 신호를 확인하세요.	Send a signal to the motor.	모터에 신호를 보내세요.
+dojae	elec	panel	Open the control panel.	제어판을 여세요.	Solar panels make electricity.	태양광 패널은 전기를 만들어요.	Don't touch the panel.	패널을 만지지 마세요.
+dojae	elec	short circuit	A short circuit caused the fire.	합선이 화재를 일으켰어요.	Check for a short circuit.	합선이 있는지 확인하세요.	Water can cause a short circuit.	물은 합선을 일으킬 수 있어요.
+dojae	mech	machine	Turn off the machine.	기계를 끄세요.	The machine is broken.	기계가 고장 났어요.	Learn how to use this machine.	이 기계 사용법을 배우세요.
+dojae	mech	engine	Start the engine.	엔진을 켜세요.	The engine is overheating.	엔진이 과열되고 있어요.	Check the engine oil.	엔진 오일을 확인하세요.
+dojae	mech	gear	Change the gear.	기어를 바꾸세요.	The gear is worn out.	톱니바퀴가 닳았어요.	The gears turn together.	톱니바퀴들이 함께 돌아요.
+dojae	mech	bolt	Tighten the bolt.	볼트를 조이세요.	One bolt is missing.	볼트 하나가 없어요.	Use a longer bolt.	더 긴 볼트를 쓰세요.
+dojae	mech	nut	Put the nut on the bolt.	볼트에 너트를 끼우세요.	The nut is loose.	너트가 헐거워요.	Turn the nut to the right.	너트를 오른쪽으로 돌리세요.
+dojae	mech	screw	Turn the screw.	나사를 돌리세요.	I need a small screw.	작은 나사가 필요해요.	The screw fell out.	나사가 빠졌어요.
+dojae	mech	wrench	Hand me the wrench.	렌치 좀 건네주세요.	Use a wrench to loosen it.	렌치로 풀어 주세요.	This wrench is too big.	이 렌치는 너무 커요.
+dojae	mech	hammer	Use a hammer.	망치를 쓰세요.	Be careful with the hammer.	망치 조심하세요.	Hammer the nail in.	못을 망치로 박으세요.
+dojae	mech	drill	Drill a hole here.	여기에 구멍을 뚫으세요.	The drill is very loud.	드릴 소리가 정말 커요.	Charge the drill battery.	드릴 배터리를 충전하세요.
+dojae	mech	pipe	The pipe is leaking.	관에서 물이 새요.	Connect the two pipes.	두 관을 연결하세요.	Cut the pipe to this length.	관을 이 길이로 자르세요.
+dojae	mech	valve	Close the valve.	밸브를 잠그세요.	Open the valve slowly.	밸브를 천천히 여세요.	The valve is stuck.	밸브가 꽉 끼었어요.
+dojae	mech	pressure	Check the pressure.	압력을 확인하세요.	The pressure is too high.	압력이 너무 높아요.	Lower the air pressure.	공기 압력을 낮추세요.
+dojae	mech	lubricate	Lubricate the chain.	체인에 기름을 치세요.	Lubricate the parts every month.	매달 부품에 윤활유를 바르세요.	The machine needs to be lubricated.	기계에 기름을 쳐야 해요.
+dojae	mech	assemble	Assemble the parts.	부품을 조립하세요.	We assembled the desk together.	우리는 함께 책상을 조립했어요.	It's easy to assemble.	조립하기 쉬워요.
+dojae	mech	disassemble	Disassemble the engine carefully.	엔진을 조심해서 분해하세요.	We disassembled the machine.	우리는 기계를 분해했어요.	Don't disassemble it alone.	혼자 분해하지 마세요.
+dojae	mech	measure	Measure the length.	길이를 재세요.	Measure twice, cut once.	두 번 재고 한 번 자르세요.	Use a ruler to measure it.	자로 재세요.
+dojae	mech	tolerance	The tolerance is 0.1 mm.	허용 오차는 0.1mm예요.	It's within tolerance.	허용 오차 안에 있어요.	Check the tolerance on the drawing.	도면에서 허용 오차를 확인하세요.
+dojae	mech	weld	Weld the two pieces.	두 조각을 용접하세요.	Wear a mask when you weld.	용접할 때 마스크를 쓰세요.	The weld is strong.	용접 부분이 튼튼해요.
+dojae	mech	lathe	Use the lathe to shape the metal.	선반으로 금속을 깎으세요.	The lathe is spinning.	선반이 돌고 있어요.	Stop the lathe before you measure.	재기 전에 선반을 멈추세요.
+dojae	mech	blade	The blade is very sharp.	날이 정말 날카로워요.	Change the saw blade.	톱날을 바꾸세요.	Don't touch the blade.	날을 만지지 마세요.
+dojae	mech	spring	The spring is broken.	용수철이 부러졌어요.	Put the spring back.	용수철을 다시 끼우세요.	This spring is too strong.	이 용수철은 너무 세요.
+dojae	mech	bearing	The bearing is making noise.	베어링에서 소리가 나요.	Replace the bearing.	베어링을 교체하세요.	Grease the bearings.	베어링에 그리스를 바르세요.
+dojae	mech	shaft	The shaft is bent.	축이 휘었어요.	The shaft turns the wheel.	축이 바퀴를 돌려요.	Check the shaft for damage.	축에 손상이 있는지 확인하세요.
+dojae	mech	cylinder	The engine has four cylinders.	그 엔진은 실린더가 네 개예요.	Fill the cylinder with gas.	원통에 가스를 채우세요.	The cylinder is leaking.	원통에서 새고 있어요.
+dojae	mech	maintenance	The machine is under maintenance.	기계는 정비 중이에요.	Regular maintenance is important.	정기 정비가 중요해요.	Call maintenance.	정비팀에 연락하세요.
+dojae	safety	safety	Safety comes first.	안전이 먼저예요.	Wear safety glasses.	보안경을 쓰세요.	Follow the safety rules.	안전 수칙을 지키세요.
+dojae	safety	helmet	Wear a helmet at all times.	항상 안전모를 쓰세요.	Where is my helmet?	내 안전모 어디 있어요?	The helmet protected his head.	안전모가 그의 머리를 지켜 줬어요.
+dojae	safety	gloves	Put on your gloves.	장갑을 끼세요.	These gloves are too big.	이 장갑은 너무 커요.	Wear rubber gloves.	고무장갑을 끼세요.
+dojae	safety	goggles	Wear goggles when you cut metal.	금속을 자를 때 보안경을 쓰세요.	My goggles are dirty.	보안경이 더러워요.	Put your goggles on.	보안경을 쓰세요.
+dojae	safety	mask	Wear a mask in the dust.	먼지 속에서는 마스크를 쓰세요.	Change your mask every day.	마스크를 매일 바꾸세요.	Where are the masks?	마스크는 어디 있어요?
+dojae	safety	warning	Read the warning sign.	경고 표지판을 읽으세요.	This is your last warning.	이건 마지막 경고예요.	Don't ignore the warning.	경고를 무시하지 마세요.
+dojae	safety	caution	Caution: wet floor.	주의: 바닥이 젖어 있어요.	Use caution with this tool.	이 도구는 주의해서 쓰세요.	Drive with caution.	조심해서 운전하세요.
+dojae	safety	emergency	Call 119 in an emergency.	긴급 상황에는 119에 전화하세요.	Where is the emergency exit?	비상구가 어디예요?	This is an emergency!	긴급 상황이에요!
+dojae	safety	exit	Use the nearest exit.	가장 가까운 출구를 이용하세요.	Don't block the exit.	출구를 막지 마세요.	Exit the building now.	지금 건물에서 나가세요.
+dojae	safety	fire	Fire! Get out!	불이야! 나가!	Don't play with fire.	불장난하지 마.	The fire alarm went off.	화재경보기가 울렸어요.
+dojae	safety	extinguisher	Where is the fire extinguisher?	소화기가 어디 있어요?	Learn how to use an extinguisher.	소화기 사용법을 배우세요.	Check the extinguisher every month.	매달 소화기를 점검하세요.
+dojae	safety	first aid	I learned first aid.	응급 처치를 배웠어요.	Where is the first aid kit?	구급상자가 어디 있어요?	Give him first aid.	그에게 응급 처치를 하세요.
+dojae	safety	injury	Report any injury.	부상은 모두 보고하세요.	He had a minor injury.	그는 가벼운 부상을 입었어요.	Wear gloves to prevent injury.	부상을 막으려면 장갑을 끼세요.
+dojae	safety	accident	There was an accident at work.	직장에서 사고가 있었어요.	It was an accident.	일부러 그런 게 아니에요.	Be careful to avoid accidents.	사고가 나지 않게 조심하세요.
+dojae	safety	hazard	This is a fire hazard.	이건 화재 위험이 있어요.	Report any hazards.	위험 요소는 모두 보고하세요.	Wet floors are a hazard.	젖은 바닥은 위험해요.
+dojae	safety	inspect	Inspect the machine before use.	사용 전에 기계를 점검하세요.	We inspect the site every day.	우리는 매일 현장을 점검해요.	The inspector came today.	오늘 점검관이 왔어요.
+dojae	safety	prevent	Prevent accidents by being careful.	조심해서 사고를 예방하세요.	Wash your hands to prevent illness.	병을 막으려면 손을 씻으세요.	How can we prevent this?	이걸 어떻게 막을 수 있을까요?
+dojae	safety	evacuate	Evacuate the building now.	지금 건물에서 대피하세요.	Everyone was evacuated safely.	모두 안전하게 대피했어요.	We practice how to evacuate.	우리는 대피 훈련을 해요.
+dojae	safety	slippery	The floor is slippery.	바닥이 미끄러워요.	Be careful, it's slippery.	조심해요, 미끄러워요.	The road is slippery after rain.	비 온 뒤에는 길이 미끄러워요.
+dojae	safety	flammable	This liquid is flammable.	이 액체는 불이 잘 붙어요.	Keep flammable items away from fire.	불에 잘 타는 물건은 불에서 멀리 두세요.	Gas is highly flammable.	가스는 불이 매우 잘 붙어요.
+dojae	safety	toxic	This gas is toxic.	이 가스는 유독해요.	Don't breathe toxic fumes.	유독한 연기를 마시지 마세요.	Store toxic chemicals safely.	유독 화학 물질을 안전하게 보관하세요.
+dojae	safety	protective	Wear protective clothing.	보호복을 입으세요.	Use protective gear.	보호 장비를 쓰세요.	The protective cover is broken.	보호 덮개가 부서졌어요.
+dojae	safety	ladder	Hold the ladder for me.	사다리 좀 잡아 주세요.	Don't stand on the top of the ladder.	사다리 맨 위에 서지 마세요.	Check the ladder before you climb.	올라가기 전에 사다리를 확인하세요.
+dojae	safety	lock	Lock the door when you leave.	나갈 때 문을 잠그세요.	Lock the machine before repair.	수리 전에 기계를 잠그세요.	The lock is broken.	자물쇠가 고장 났어요.
+dojae	safety	alarm	The alarm is ringing.	경보가 울리고 있어요.	Set off the fire alarm.	화재경보기를 울리세요.	Check the alarm system.	경보 장치를 점검하세요.
+dojae	work	company	I work for a big company.	나는 큰 회사에서 일해요.	The company is growing fast.	그 회사는 빠르게 성장하고 있어요.	What company do you work for?	어느 회사에서 일해요?
+dojae	work	office	I'm in the office now.	지금 사무실에 있어요.	The office opens at nine.	사무실은 9시에 열어요.	Come to my office.	내 사무실로 와요.
+dojae	work	salary	The salary is paid monthly.	월급은 매달 나와요.	I got a higher salary.	월급이 올랐어요.	What is the starting salary?	초봉이 얼마예요?
+dojae	work	contract	Sign the contract here.	여기에 계약서 서명하세요.	My contract ends next month.	내 계약은 다음 달에 끝나요.	Read the contract carefully.	계약서를 꼼꼼히 읽으세요.
+dojae	work	interview	I have a job interview tomorrow.	내일 면접이 있어요.	How did the interview go?	면접 어땠어요?	Prepare for the interview.	면접을 준비하세요.
+dojae	work	resume	Send me your resume.	이력서를 보내 주세요.	Update your resume.	이력서를 새로 쓰세요.	Her resume is impressive.	그녀의 이력서는 인상적이에요.
+dojae	work	department	Which department are you in?	어느 부서에 있어요?	I moved to the sales department.	영업부로 옮겼어요.	Call the IT department.	IT 부서에 전화하세요.
+dojae	work	team	Our team works well together.	우리 팀은 함께 일을 잘해요.	I joined a new team.	새 팀에 들어갔어요.	Team meeting at three.	3시에 팀 회의가 있어요.
+dojae	work	task	Finish this task today.	이 업무를 오늘 끝내세요.	I have many tasks.	할 일이 많아요.	This task is easy.	이 업무는 쉬워요.
+dojae	work	shift	I work the night shift.	나는 야간 근무를 해요.	My shift starts at seven.	내 근무는 7시에 시작해요.	Can you take my shift?	내 근무 바꿔 줄 수 있어요?
+dojae	work	overtime	I worked overtime yesterday.	어제 초과 근무를 했어요.	Do you get paid for overtime?	초과 근무 수당 받아요?	No overtime this week.	이번 주에는 초과 근무가 없어요.
+dojae	work	vacation	I'm on vacation next week.	다음 주에 휴가예요.	Where did you go on vacation?	휴가 때 어디 갔어요?	I need a vacation.	휴가가 필요해요.
+dojae	work	promotion	She got a promotion.	그녀는 승진했어요.	I'm hoping for a promotion.	승진을 바라고 있어요.	Congratulations on your promotion!	승진 축하해요!
+dojae	work	training	New workers get training.	신입은 교육을 받아요.	The training starts on Monday.	교육은 월요일에 시작해요.	I finished safety training.	안전 교육을 마쳤어요.
+dojae	work	skill	This job needs computer skills.	이 일은 컴퓨터 기술이 필요해요.	Learn a new skill.	새 기술을 배우세요.	She has great skills.	그녀는 기술이 뛰어나요.
+dojae	work	career	I want a career in IT.	IT 분야에서 일하고 싶어요.	He started his career here.	그는 여기서 경력을 시작했어요.	Think about your career.	네 진로를 생각해 봐.
+dojae	work	goal	What is your goal?	목표가 뭐예요?	We reached our goal.	우리는 목표를 달성했어요.	Set a goal for this year.	올해 목표를 세우세요.
+dojae	work	feedback	Thanks for the feedback.	의견 고마워요.	Can I get some feedback?	피드백 좀 받을 수 있을까요?	The feedback was positive.	반응이 좋았어요.
+dojae	work	responsible	Who is responsible for this?	이건 누구 책임이에요?	She is a responsible worker.	그녀는 책임감 있는 직원이에요.	I'm responsible for the project.	내가 그 프로젝트를 맡고 있어요.
+dojae	work	punctual	Please be punctual.	시간을 지켜 주세요.	He is always punctual.	그는 항상 시간을 잘 지켜요.	Being punctual is important at work.	직장에서는 시간 약속을 지키는 게 중요해요.
+dojae	work	cooperate	Let's cooperate with each other.	서로 협력합시다.	Thank you for your cooperation.	협조해 주셔서 감사합니다.	The teams cooperated well.	팀들이 잘 협력했어요.
+dojae	work	uniform	Wear your uniform at work.	직장에서 유니폼을 입으세요.	The uniform is blue.	유니폼은 파란색이에요.	I forgot my uniform.	유니폼을 깜빡했어요.
+dojae	work	factory	I work in a car factory.	나는 자동차 공장에서 일해요.	The factory runs 24 hours.	그 공장은 24시간 돌아가요.	We visited a factory.	우리는 공장을 견학했어요.
+dojae	work	product	This is our new product.	이건 우리 신제품이에요.	Check the product before shipping.	출고 전에 제품을 확인하세요.	The product sells well.	그 제품은 잘 팔려요.
+dojae	work	quality	Quality is more important than speed.	품질이 속도보다 중요해요.	Check the quality.	품질을 확인하세요.	This is high quality.	이건 품질이 좋아요.

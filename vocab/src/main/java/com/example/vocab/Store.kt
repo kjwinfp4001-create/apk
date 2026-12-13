@@ -24,6 +24,26 @@ object Data {
             val p = it.split("\t"); Word(p[0], p[1], p[2], p[3], p[4])
         }.also { cache = it }
 
+    private var sentCache: Map<String, List<Pair<String, String>>>? = null
+    /** 단어마다 예문 3개 (영어, 한글 해석) */
+    fun sentences(ctx: Context): Map<String, List<Pair<String, String>>> = sentCache
+        ?: ctx.assets.open("sentences.tsv").bufferedReader(Charsets.UTF_8).readLines()
+            .filter { it.isNotBlank() }.associate {
+                val p = it.split("\t")
+                "${p[0]}|${p[1]}|${p[2]}" to listOf(p[3] to p[4], p[5] to p[6], p[7] to p[8])
+            }.also { sentCache = it }
+
+    /** 예문에서 단어(변형 포함)를 찾는 규칙 — 웹판과 같음 */
+    fun highlight(word: String): Regex {
+        val w = word.lowercase()
+        val stem = if (w.length > 3 && (w.endsWith("e") || w.endsWith("y"))) w.dropLast(1) else w
+        val last = Regex.escape(stem.takeLast(1))
+        return Regex(
+            "\\b(" + Regex.escape(stem) + "(?:" + last + ")?(?:e|y|i)?(?:s|es|d|ed|ing|er|ers|or|ly|ion|ions|ation|ment|ies|ied|ive|ous|al|ally|ance|ence)?)\\b",
+            RegexOption.IGNORE_CASE
+        )
+    }
+
     fun levelName(id: String) = levels.firstOrNull { it.first == id }?.second ?: id
     fun subName(id: String) = subs.firstOrNull { it.first == id }?.second ?: id
 }
@@ -82,12 +102,12 @@ class Store(private val ctx: Context) {
 
     fun start(level: String, subs: List<String>, goal: Int) {
         p.edit().putBoolean("active", true).putString("level", level).putString("subs", subs.joinToString(","))
-            .putInt("goal", goal).putInt("day", 1).putInt("learned", 0).putString("run", "").apply()
+            .putInt("goal", goal).putInt("day", 1).also { ld.edit().clear().apply() }.putInt("learned", 0).putString("run", "").apply()
         pickToday()
     }
 
     /** 시연용 '처음부터': 진도·배운 단어·기록·시간 설정 전부 지우기 */
-    fun wipeAll() { p.edit().clear().commit(); st.edit().clear().commit() }
+    fun wipeAll() { p.edit().clear().commit(); st.edit().clear().commit(); ld.edit().clear().commit() }
 
     fun stop() = p.edit().putBoolean("active", false).apply()
 
@@ -99,6 +119,7 @@ class Store(private val ctx: Context) {
         val chosen = pool(level, subs).shuffled().take(n)
         val keys = chosen.map { it.key }
         val run = list("run") + keys
+        ld.edit().apply { keys.forEach { putInt(it, day) } }.apply()
         p.edit().putString("today", run.joinToString("\n"))
             .putString("fresh", keys.joinToString("\n"))
             .putString("run", run.joinToString("\n"))
@@ -122,6 +143,18 @@ class Store(private val ctx: Context) {
         val s = st.getString(w.key, "0,0")!!.split(",")
         return s[0].toInt() to s[1].toInt()
     }
+
+    // ---------- 예문: 단어를 배운 날부터 하루에 1개씩, 3개까지 ----------
+    private val ld = ctx.getSharedPreferences("learnDay", Context.MODE_PRIVATE)
+    private fun learnDay(key: String): Int? {
+        if (!ld.contains(key)) {
+            if (key !in list("run")) return null
+            ld.edit().putInt(key, day).apply() // 예전에 배운 단어는 오늘부터 시작
+        }
+        return ld.getInt(key, day)
+    }
+    fun openCount(w: Word): Int = learnDay(w.key)?.let { minOf(3, day - it + 1) } ?: 0
+    fun isNewSentence(w: Word): Boolean = learnDay(w.key)?.let { day - it + 1 <= 3 } ?: false
 
     fun record(w: Word, ok: Boolean) {
         val (c, x) = stat(w)
