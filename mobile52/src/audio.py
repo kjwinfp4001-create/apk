@@ -251,7 +251,10 @@ class Audio:
             print("[audio] numpy가 없어 소리가 꺼집니다. (pip install numpy)")
             return
         try:
-            pygame.mixer.pre_init(SR, -16, 2, 512)
+            from touch import MOBILE
+            if MOBILE and pygame.mixer.get_init():
+                pygame.mixer.quit()     # 큰 버퍼로 다시 열어 소리 끊김을 줄인다
+            pygame.mixer.pre_init(SR, -16, 2, 2048 if MOBILE else 512)
             if not pygame.mixer.get_init():
                 pygame.mixer.init()
             freq = pygame.mixer.get_init()[0]

@@ -151,8 +151,7 @@ class Input:
         self.pad = None                     # touch.TouchPad (모바일 화면 버튼)
 
     def _finger_pos(self, e, display):
-        sw, sh = display.screen.get_size()
-        return display.to_internal((e.x * sw, e.y * sh))
+        return display.finger_to_internal(e.x, e.y)
 
     def handle(self, e, display):
         if e.type == pygame.FINGERDOWN:
@@ -225,7 +224,19 @@ class Display:
         except Exception:
             dw, dh = 1920, 1080
         from touch import MOBILE
-        if (st["fullscreen"] or MOBILE) and not self.headless:
+        self.gpu = False
+        if MOBILE and not self.headless:
+            # 모바일: 늘리기는 폰 GPU(SDL 렌더러)가 한다. 비율 유지, 화면 높이에 꽉 차게
+            try:
+                self.screen = pygame.display.set_mode((W, H), pygame.FULLSCREEN | pygame.SCALED, vsync=1)
+            except Exception:
+                self.screen = pygame.display.set_mode((W, H), pygame.FULLSCREEN | pygame.SCALED)
+            self.gpu = True
+            self.scale, self.ox, self.oy = 1, 0, 0
+            self.tmp = None
+            self.screen.fill((0, 0, 0))
+            return
+        if st["fullscreen"] and not self.headless:
             self.screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
         else:
             sc = self.RES_SCALE[st["resolution"]]
@@ -244,7 +255,24 @@ class Display:
     def to_internal(self, pos):
         return ((pos[0] - self.ox) // self.scale, (pos[1] - self.oy) // self.scale)
 
+    def finger_to_internal(self, fx, fy):
+        """손가락 좌표(창 기준 0~1)를 게임 내부 좌표로."""
+        if self.gpu:
+            try:
+                ww, wh = pygame.display.get_window_size()
+            except Exception:
+                ww, wh = self.screen.get_size()
+            s = min(ww / W, wh / H)
+            ox, oy = (ww - W * s) / 2, (wh - H * s) / 2
+            return (int((fx * ww - ox) / s), int((fy * wh - oy) / s))
+        sw, sh = self.screen.get_size()
+        return self.to_internal((fx * sw, fy * sh))
+
     def present(self, surf):
+        if self.gpu:
+            self.screen.blit(surf, (0, 0))
+            pygame.display.flip()
+            return
         pygame.transform.scale(surf, self.tmp.get_size(), self.tmp)   # 정수 배율, 최근접
         self.screen.blit(self.tmp, (self.ox, self.oy))
         pygame.display.flip()
@@ -295,6 +323,8 @@ class Fonts:
         self.path = path
         self.s, self.m, self.l, self.xl, self.title = mk(11), mk(13), mk(17), mk(30), mk(58)
         self._cache = {}
+        self._size = {}
+        self._wrap = {}
 
     def render(self, font, s, color, aa=True):
         s = tr(s)
@@ -316,9 +346,25 @@ class Fonts:
         return r
 
     def size(self, font, s):
-        return font.size(tr(s))
+        s = tr(s)
+        key = (id(font), s)
+        r = self._size.get(key)
+        if r is None:
+            if len(self._size) > 2000:
+                self._size.clear()
+            r = self._size[key] = font.size(s)
+        return r
 
     def wrap(self, font, s, maxw):
+        key = (id(font), tr(s), maxw)
+        r = self._wrap.get(key)
+        if r is None:
+            if len(self._wrap) > 500:
+                self._wrap.clear()
+            r = self._wrap[key] = self._wrap_raw(font, s, maxw)
+        return list(r)
+
+    def _wrap_raw(self, font, s, maxw):
         s = tr(s)
         lines, cur = [], ""
         for ch in s:
