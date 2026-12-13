@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_desc">화면의 숫자를 읽고, 목표 숫자가 되면 저장한 터치·드래그·꾹누르기를 대신 실행합니다.</string>
+</resources>
