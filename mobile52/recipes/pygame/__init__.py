@@ -71,6 +71,9 @@ class Pygame2Recipe(CompiledComponentsPythonRecipe):
         env['USE_SDL2'] = '1'
         env["PYGAME_CROSS_COMPILE"] = "TRUE"
         env["PYGAME_ANDROID"] = "TRUE"
+        # 최적화 없이(-O0) 컴파일되면 그림 그리기(알파 블릿·확대)가 수십 배 느려진다 → -O3 강제
+        env["CFLAGS"] = env.get("CFLAGS", "") + " -O3 -DNDEBUG"
+        env["OPT"] = "-O3 -DNDEBUG"
         return env
 
 
