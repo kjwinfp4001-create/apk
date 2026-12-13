@@ -49,7 +49,7 @@ class MacroService : AccessibilityService() {
         instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         store = Store(this)
-        showPanel()
+        showPanel(); showFrame()
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
@@ -89,50 +89,79 @@ class MacroService : AccessibilityService() {
     }
 
     // ───────── 떠 있는 패널 ─────────
+    private var mini = false
+    private lateinit var headRow: LinearLayout
+    private lateinit var btnBox: LinearLayout
+
     @SuppressLint("ClickableViewAccessibility")
     fun showPanel() {
         if (panel != null) return
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = bg(INK, 14, 2, YELLOW)
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(6), dp(4), dp(6), dp(6))
         }
         numText = TextView(this).apply {
             text = "–"; setTextColor(YELLOW); textSize = 20f; typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER; setPadding(0, dp(2), 0, dp(4))
         }
+        headRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val grip = TextView(this).apply {
-            text = "≡ 숫자"; setTextColor(Color.LTGRAY); textSize = 10f; gravity = Gravity.CENTER
+            text = "≡ 숫자"; setTextColor(Color.LTGRAY); textSize = 10f; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(4), 0, dp(4))
         }
-        root.addView(grip); root.addView(numText)
+        val minBtn = TextView(this).apply {
+            text = "—"; setTextColor(YELLOW); textSize = 14f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+            setOnClickListener { setMini(true) }
+        }
+        headRow.addView(grip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        headRow.addView(minBtn, LinearLayout.LayoutParams(dp(26), dp(24)))
+        root.addView(headRow, LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(numText)
+        btnBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         runBtn = pill("▶ 시작", YELLOW, INK) { toggleRun() }
         val lpBtn = { LinearLayout.LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(5) } }
-        root.addView(runBtn, lpBtn())
-        root.addView(pill("범위", Color.WHITE, INK) { if (!running) startRangeEdit() }, lpBtn())
-        root.addView(pill("행동", Color.WHITE, INK) { if (!running) startRecord() }, lpBtn())
-        root.addView(pill("설정", Color.rgb(60, 60, 60), Color.WHITE) {
+        btnBox.addView(runBtn, lpBtn())
+        btnBox.addView(pill("범위", Color.WHITE, INK) { if (!running) startRangeEdit() }, lpBtn())
+        btnBox.addView(pill("행동", Color.WHITE, INK) { if (!running) startRecord() }, lpBtn())
+        btnBox.addView(pill("설정", Color.rgb(60, 60, 60), Color.WHITE) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }, lpBtn())
+        root.addView(btnBox)
 
-        val lp = overlayLp(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+        val lp = panelLp ?: overlayLp(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
             x = dp(8); y = dp(120)
         }
-        // 위쪽(≡ 숫자 부분)을 끌어서 옮기기
-        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
+        // 끌어서 옮기기 · 작게 만든 상태에서는 숫자를 톡 누르면 다시 커짐
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0; var moved = false
         val drag = View.OnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y }
+                MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y; moved = false }
                 MotionEvent.ACTION_MOVE -> {
+                    if (hypot(e.rawX - sx, e.rawY - sy) > dp(6)) moved = true
                     lp.x = ox + (e.rawX - sx).toInt(); lp.y = oy + (e.rawY - sy).toInt()
                     panel?.let { wm.updateViewLayout(it, lp) }
                 }
+                MotionEvent.ACTION_UP -> if (!moved && mini) setMini(false)
             }
             true
         }
         grip.setOnTouchListener(drag); numText.setOnTouchListener(drag)
         wm.addView(root, lp)
         panel = root; panelLp = lp
+        setMini(mini)
         refreshPanel()
+    }
+
+    private fun setMini(on: Boolean) {
+        mini = on
+        if (panel == null) return
+        headRow.visibility = if (on) View.GONE else View.VISIBLE
+        btnBox.visibility = if (on) View.GONE else View.VISIBLE
+        numText.textSize = if (on) 16f else 20f
+        numText.setPadding(dp(if (on) 8 else 0), dp(if (on) 6 else 2), dp(if (on) 8 else 0), dp(if (on) 6 else 4))
+        panel?.background = if (on) bg(if (running) YELLOW else INK, 22, 2, YELLOW) else bg(INK, 14, 2, YELLOW)
+        numText.setTextColor(if (on && running) INK else YELLOW)
     }
 
     fun hidePanel() {
@@ -155,6 +184,7 @@ class MacroService : AccessibilityService() {
         numText.text = lastRead?.toString() ?: "–"
         runBtn.text = if (running) "■ 정지" else "▶ 시작"
         runBtn.background = bg(if (running) Color.WHITE else YELLOW, 10)
+        if (mini) setMini(true)
     }
 
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
@@ -165,12 +195,12 @@ class MacroService : AccessibilityService() {
         fullView?.let { runCatching { wm.removeView(it) } }; fullView = null
     }
 
-    // ───────── 인식 범위 표시(테두리, 터치 안 막음) ─────────
+    // ───────── 인식 범위 표시(항상 보임, 터치 안 막음) ─────────
     private fun showFrame() {
         frameView?.let { runCatching { wm.removeView(it) } }; frameView = null
         val r = store.range ?: return
         val pad = dp(3)
-        val v = View(this).apply { background = bg(Color.TRANSPARENT, 4, 2, YELLOW) }
+        val v = View(this).apply { background = bg(Color.TRANSPARENT, 4, 2, if (running) YELLOW else Color.argb(170, 250, 204, 21)) }
         val lp = overlayLp(r[2] - r[0] + pad * 2, r[3] - r[1] + pad * 2, touchable = false).apply {
             x = r[0] - pad; y = r[1] - pad
         }
@@ -183,46 +213,71 @@ class MacroService : AccessibilityService() {
     @SuppressLint("ClickableViewAccessibility")
     private fun startRangeEdit() {
         if (fullView != null) return
-        hidePanel()
+        hidePanel(); hideFrame()
         var rect: RectF? = store.range?.let { RectF(it[0].toFloat(), it[1].toFloat(), it[2].toFloat(), it[3].toFloat()) }
         val paintFill = Paint().apply { color = Color.argb(60, 250, 204, 21) }
         val paintLine = Paint().apply { color = YELLOW; style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat(); pathEffect = DashPathEffect(floatArrayOf(18f, 10f), 0f) }
+        val paintHandle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = YELLOW }
+        val paintHandleIn = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK; strokeWidth = dp(2).toFloat() }
+        val hs = dp(13).toFloat()   // 손잡이 반 크기
         val canvasView = object : View(this) {
-            var sx = 0f; var sy = 0f
+            var sx = 0f; var sy = 0f; var moving = false; var ox = 0f; var oy = 0f
             override fun onDraw(c: Canvas) {
                 c.drawColor(Color.argb(70, 0, 0, 0))
                 val loc = IntArray(2); getLocationOnScreen(loc)
-                rect?.let { val rr = RectF(it); rr.offset(-loc[0].toFloat(), -loc[1].toFloat()); c.drawRect(rr, paintFill); c.drawRect(rr, paintLine) }
+                rect?.let {
+                    val rr = RectF(it); rr.offset(-loc[0].toFloat(), -loc[1].toFloat())
+                    c.drawRect(rr, paintFill); c.drawRect(rr, paintLine)
+                    // 왼쪽 위 이동 손잡이 (✥)
+                    c.drawRoundRect(RectF(rr.left - hs, rr.top - hs, rr.left + hs, rr.top + hs), dp(4).toFloat(), dp(4).toFloat(), paintHandle)
+                    val a = hs * 0.6f
+                    c.drawLine(rr.left - a, rr.top, rr.left + a, rr.top, paintHandleIn)
+                    c.drawLine(rr.left, rr.top - a, rr.left, rr.top + a, paintHandleIn)
+                }
             }
             override fun onTouchEvent(e: MotionEvent): Boolean {
                 when (e.action) {
-                    MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; rect = RectF(sx, sy, sx, sy) }
-                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP ->
-                        rect = RectF(min(sx, e.rawX), min(sy, e.rawY), max(sx, e.rawX), max(sy, e.rawY))
+                    MotionEvent.ACTION_DOWN -> {
+                        sx = e.rawX; sy = e.rawY
+                        val r = rect
+                        val grab = hs * 1.8f
+                        moving = r != null && kotlin.math.abs(sx - r.left) < grab && kotlin.math.abs(sy - r.top) < grab
+                        if (moving) { ox = r!!.left; oy = r.top } else rect = RectF(sx, sy, sx, sy)
+                    }
+                    MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP -> {
+                        if (moving) {
+                            val r = rect!!; val w = r.width(); val hh = r.height()
+                            val nl = ox + (e.rawX - sx); val nt = oy + (e.rawY - sy)
+                            rect = RectF(nl, nt, nl + w, nt + hh)
+                        } else rect = RectF(min(sx, e.rawX), min(sy, e.rawY), max(sx, e.rawX), max(sy, e.rawY))
+                    }
                 }
                 invalidate(); return true
             }
         }
         val root = FrameLayout(this)
         root.addView(canvasView)
-        val bar = bottomBar(
-            "숫자가 있는 곳을 끌어서 네모를 그리세요",
-            listOf(
-                "취소" to { closeFull() },
-                "저장" to {
-                    val r = rect
-                    if (r == null || r.width() < 10 || r.height() < 10) toast("네모를 더 크게 그려 주세요")
-                    else {
-                        store.range = intArrayOf(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
-                        toast("인식 범위 저장"); closeFull()
-                        readOnce()
-                    }
-                }
-            )
-        )
-        root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        // 오른쪽 위 작은 버튼
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        fun small(label: String, fill: Int, fg: Int, fn: () -> Unit) = pill(label, fill, fg, fn).apply {
+            textSize = 12f; setPadding(dp(10), dp(5), dp(10), dp(5)); background = bg(fill, 8, 2, YELLOW)
+        }
+        row.addView(small("취소", INK, Color.WHITE) { closeFull() })
+        row.addView(small("확인", YELLOW, INK) {
+            val r = rect
+            if (r == null || r.width() < 10 || r.height() < 10) toast("네모를 더 크게 그려 주세요")
+            else {
+                store.range = intArrayOf(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
+                toast("인식 범위 저장"); closeFull()
+                readOnce()
+            }
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
+        root.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(36); marginEnd = dp(10)
+        })
         wm.addView(root, overlayLp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
         fullView = root
+        toast(if (rect == null) "끌어서 네모 그리기" else "새로 끌면 다시 그리기 · 왼쪽 위 손잡이로 옮기기")
     }
 
     private fun bottomBar(msg: String, buttons: List<Pair<String, () -> Unit>>): LinearLayout {
@@ -244,14 +299,14 @@ class MacroService : AccessibilityService() {
 
     private fun closeFull() {
         fullView?.let { runCatching { wm.removeView(it) } }; fullView = null
-        showPanel()
+        showPanel(); showFrame()
     }
 
     // ───────── 행동 기록 화면 ─────────
     @SuppressLint("ClickableViewAccessibility")
     private fun startRecord() {
         if (fullView != null) return
-        hidePanel()
+        hidePanel(); hideFrame()
         val list = store.acts.toMutableList()
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(150, 250, 204, 21) }
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = YELLOW; strokeWidth = dp(4).toFloat(); strokeCap = Paint.Cap.ROUND }
@@ -319,7 +374,7 @@ class MacroService : AccessibilityService() {
 
     fun stop() {
         running = false; playing = false
-        hideFrame(); setPanelTouchable(true); refreshPanel()
+        setPanelTouchable(true); refreshPanel(); showFrame()
     }
 
     private fun readOnce() { if (!running) capture { } }
