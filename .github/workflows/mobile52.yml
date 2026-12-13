@@ -33,7 +33,7 @@ jobs:
           path: |
             ~/.buildozer
             mobile52/.buildozer
-          key: whale52-buildozer-${{ hashFiles('mobile52/buildozer.spec') }}
+          key: whale52-buildozer-${{ hashFiles('mobile52/buildozer.spec', 'mobile52/recipes/**') }}
       - name: 러너에 있는 안드로이드 SDK 쓰기 (rc 빌드툴 문제 피하기)
         run: |
           SM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
