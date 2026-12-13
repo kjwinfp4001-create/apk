@@ -2,6 +2,8 @@
 import os
 import sys
 
+import time
+
 import pygame
 
 from core import W, H, SaveData, Display, Fonts, Input, FX, new_progress
@@ -148,8 +150,12 @@ class Game:
 
     def main(self):
         clock = pygame.time.Clock()
+        perf = [0.0, 0.0, 0.0, 0.0, 0, 0.0]       # 모바일 로그용: 업데이트/그리기/화면표시/전체, 프레임 수, 최대
+        tp = time.perf_counter
         while self.running:
+            t0 = tp()
             frame = min(clock.tick(60) / 1000.0, 0.1)
+            t_wait = tp()
             self.dev.poll(frame)
             if self.dev.paused:
                 frame = 0.0
@@ -186,8 +192,20 @@ class Game:
                 n += 1
             if frame <= 0:
                 self.inp.consume()
+            t1 = tp()
             self.draw()
+            t2 = tp()
             self.display.present(self.canvas)
+            t3 = tp()
+            if MOBILE:
+                perf[0] += t1 - t_wait; perf[1] += t2 - t1; perf[2] += t3 - t2; perf[3] += t3 - t0
+                perf[4] += 1; perf[5] = max(perf[5], t3 - t0)
+                if perf[3] >= 3.0:
+                    n = perf[4]
+                    print("[perf] fps %.1f  update %.1fms draw %.1fms present %.1fms  worst %.0fms  scene %s" % (
+                        n / perf[3], perf[0] / n * 1000, perf[1] / n * 1000, perf[2] / n * 1000, perf[5] * 1000,
+                        type(self.scene).__name__), flush=True)
+                    perf[:] = [0.0, 0.0, 0.0, 0.0, 0, 0.0]
         self.dev.close()
         self.save.save()
         pygame.quit()
