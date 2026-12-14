@@ -17,6 +17,7 @@ if IS_WIN:
 
 import numpy as np
 import mss
+from shatter import Shatter, build_scene, OWN
 
 os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -24,6 +25,7 @@ import pygame
 
 # ---------------------------------------------------------------- 타임라인(초)
 T_LIFT, T_PEEL, T_HOLD, T_SNAP, T_SNAP_END, T_GLITCH_END, T_END = 0.4, 0.9, 3.3, 6.5, 7.25, 7.8, 8.1
+T_BREAK = 3.2          # 깨지는 장면 최대 길이
 T_TENT = 5.2          # 촉수가 나오기 시작
 
 SR = 22050
@@ -530,6 +532,12 @@ def main():
     pygame.display.set_caption("dont_open")
     desk = pygame.image.frombytes(shot.rgb, (W, H), "RGB").convert()
     screen.blit(desk, (0, 0)); pygame.display.flip()
+    # 배경화면 파일·아이콘·창을 따로 읽어서 장면 다시 만들기 (창 목록은 우리 창 빼고)
+    try:
+        OWN["hwnd"] = pygame.display.get_wm_info().get("window")
+    except Exception:
+        pass
+    scene = build_scene(desk, mon, W, H)
     if IS_WIN:
         try:
             hwnd = pygame.display.get_wm_info()["window"]
@@ -538,6 +546,9 @@ def main():
         except Exception:
             pass
 
+    shat = Shatter(scene, W, H, SR)
+    comp = pygame.Surface((W, H))
+    played = 0
     back = Back(W, H)
     paper = Paper(W, H)
     track = build_track()
@@ -551,9 +562,6 @@ def main():
 
     rec = None
     if RECORD:
-        with wave.open(RECORD + ".wav", "wb") as wf:
-            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(SR)
-            wf.writeframes(track.tobytes())
         rec = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                                 "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "veryfast",
                                 "-pix_fmt", "yuv420p", RECORD + ".video.mp4"], stdin=subprocess.PIPE)
@@ -582,8 +590,9 @@ def main():
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 quit_now = True
-        if quit_now or t >= T_END:
+        if quit_now or t >= T_SNAP_END + T_BREAK or (t > T_SNAP_END + 1.2 and shat.finished()):
             break
+        dt = 1 / 30.0 if RECORD else min(0.05, clock.get_time() / 1000.0 or 1 / 60)
 
         # 벗겨진 정도
         fmax = diag * 0.33
@@ -606,7 +615,20 @@ def main():
         ang = math.radians(40 - 7 * prog + 1.5 * math.sin(t * 1.7) * prog)
         d = (-math.cos(ang), math.sin(ang))
 
-        screen.blit(desk, (0, 0))
+        if t >= T_SNAP_END:
+            off = shat.update_draw(comp, t, T_SNAP_END, dt)
+            if off != (0, 0):
+                screen.fill((0, 0, 0))
+            screen.blit(comp, off)
+            if not RECORD:
+                while played < len(shat.events):
+                    try:
+                        pygame.sndarray.make_sound(shat.events[played][1]).play()
+                    except Exception:
+                        pass
+                    played += 1
+        else:
+            screen.blit(desk, (0, 0))
         if f > 1:
             removed = clip_half(rect_poly, C, d, f, True)
             kept = clip_half(rect_poly, C, d, f, False)
@@ -668,6 +690,17 @@ def main():
             clock.tick(60)
         frame_i += 1
 
+    final_bg = screen.copy()
+    if RECORD:     # 소리 합쳐서 저장
+        n_end = int(SR * (frame_i / 30.0 + 4))
+        mix = np.zeros((max(n_end, len(track)), 2), np.int32)
+        mix[:len(track)] += track
+        for te, snd in shat.events:
+            i = int(te * SR); j = min(len(mix), i + len(snd))
+            mix[i:j] += snd[:j - i]
+        with wave.open(RECORD + ".wav", "wb") as wf:
+            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(SR)
+            wf.writeframes(np.clip(mix, -32767, 32767).astype(np.int16).tobytes())
     if quit_now:
         if rec:
             rec.stdin.close(); rec.wait()
@@ -676,12 +709,16 @@ def main():
 
     # ------------------------------------------------ 오류창
     if IS_WIN and not RECORD:
-        pygame.quit()
         try:
-            ctypes.windll.user32.MessageBoxW(0, "DO NOT LOOK BEHIND THE WALLPAPER.\n\n— With love, Verity",
+            owner = pygame.display.get_wm_info()["window"]
+        except Exception:
+            owner = 0
+        try:
+            ctypes.windll.user32.MessageBoxW(owner, "DO NOT LOOK BEHIND THE WALLPAPER.\n\n— With love, Verity",
                                              "Windows Explorer", 0x10 | 0x1000 | 0x40000)
         except Exception:
             pass
+        pygame.quit()            # 창이 닫히면 원래 화면 그대로
         return
 
     try:
@@ -697,7 +734,7 @@ def main():
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key in (pygame.K_ESCAPE, pygame.K_RETURN)):
                 done = True
-        screen.blit(desk, (0, 0))
+        screen.blit(final_bg, (0, 0))
         okr = draw_dialog(screen, W, H)
         if RECORD:
             m = ease((k - 0.8) / 1.2)
