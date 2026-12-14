@@ -22,6 +22,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var a11yBtn: TextView
     private lateinit var panelBtn: TextView
+    private lateinit var stopBtn: TextView
     private lateinit var rangeInfo: TextView
     private lateinit var actList: LinearLayout
 
@@ -95,9 +96,13 @@ class MainActivity : Activity() {
             addView(a11yBtn, gapTop(this))
             panelBtn = btn("떠 있는 패널 숨기기", Color.WHITE) {
                 val s = MacroService.instance ?: return@btn
-                if (s.panelShown()) s.hidePanel() else s.showPanel(); refresh()
+                if (s.panelShown()) s.hidePanel() else s.wake(); refresh()
             }
             addView(panelBtn, gapTop(this, 8))
+            stopBtn = btn("작동 멈추기", Color.rgb(178, 34, 34), Color.WHITE) {
+                MacroService.instance?.shutdown(); refresh()
+            }
+            addView(stopBtn, gapTop(this, 8))
         })
 
         // 1. 범위
@@ -151,7 +156,8 @@ class MainActivity : Activity() {
         a11yBtn.text = if (s == null) "접근성 켜기" else "접근성 켜짐 ✓"
         a11yBtn.background = bg(if (s == null) Y else Color.WHITE, 10, 2)
         panelBtn.alpha = if (s == null) 0.4f else 1f
-        panelBtn.text = if (s?.panelShown() == false) "떠 있는 패널 보이기" else "떠 있는 패널 숨기기"
+        panelBtn.text = if (s?.panelShown() == false) "떠 있는 패널 보이기 (다시 켜기)" else "떠 있는 패널 숨기기"
+        stopBtn.alpha = if (s == null) 0.4f else 1f
 
         val r = store.range
         rangeInfo.text = if (r == null) "아직 없음 — 패널의 [범위]를 누르고 숫자 위를 끌어서 정하세요."

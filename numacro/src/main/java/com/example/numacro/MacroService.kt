@@ -124,6 +124,7 @@ class MacroService : AccessibilityService() {
         btnBox.addView(runBtn, lpBtn())
         btnBox.addView(pill("범위", Color.WHITE, INK) { if (!running) startRangeEdit() }, lpBtn())
         btnBox.addView(pill("행동", Color.WHITE, INK) { if (!running) startRecord() }, lpBtn())
+        btnBox.addView(pill("작동 멈추기", Color.rgb(178, 34, 34), Color.WHITE) { shutdown() }.apply { textSize = 11f }, lpBtn())
         btnBox.addView(pill("설정", Color.rgb(60, 60, 60), Color.WHITE) {
             startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }, lpBtn())
@@ -170,6 +171,17 @@ class MacroService : AccessibilityService() {
     }
 
     fun panelShown() = panel != null
+
+    /** 작동 멈추기: 감시·행동 멈추고 패널·범위 표시도 숨김 (앱에서 다시 켤 수 있음) */
+    fun shutdown() {
+        stop()
+        fullView?.let { runCatching { wm.removeView(it) } }; fullView = null
+        hidePanel(); hideFrame()
+        toast("작동 멈춤 — 앱에서 다시 켤 수 있어요")
+    }
+
+    /** 다시 켜기 */
+    fun wake() { showPanel(); showFrame() }
 
     private fun setPanelTouchable(on: Boolean) {
         val p = panel ?: return; val lp = panelLp ?: return
