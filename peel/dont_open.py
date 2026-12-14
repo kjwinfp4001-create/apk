@@ -18,15 +18,16 @@ if IS_WIN:
 import numpy as np
 import mss
 from shatter import Shatter, build_scene, OWN
+from bossfight import BossGame, Music, Bot
 
 os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
 import pygame
 
 # ---------------------------------------------------------------- 타임라인(초)
-T_LIFT, T_PEEL, T_HOLD, T_SNAP, T_SNAP_END, T_GLITCH_END, T_END = 0.4, 0.9, 3.3, 6.5, 7.25, 7.8, 8.1
+T_LIFT, T_PEEL, T_HOLD, T_SNAP, T_SNAP_END, T_GLITCH_END, T_END = 0.4, 0.9, 3.3, 8.5, 9.25, 9.8, 10.1
 T_BREAK = 3.2          # 깨지는 장면 최대 길이
-T_TENT = 5.2          # 촉수가 나오기 시작
+T_TENT = 7.2          # 촉수가 나오기 시작
 
 SR = 22050
 CURL = 0.6
@@ -729,9 +730,38 @@ class Script:
         for a, b in zip(k, k[1:]):
             if a[0] <= t < b[0]:
                 m = (t - a[0]) / (b[0] - a[0])
-                m = m * m * (3 - 2 * m)
+                if len(b) < 5:
+                    m = m * m * (3 - 2 * m)
                 return (a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m), bool(a[3])
         return (k[-1][1], k[-1][2]), bool(k[-1][3])
+
+
+# ---------------------------------------------------------------- 녹화 소리 합치기
+def mix_audio(audio_ev, frame_i):
+    n_end = int(SR * (frame_i / 30.0 + 1))
+    mix = np.zeros((n_end, 2), np.float32)
+    for ev in audio_ev:
+        te, snd, vol, stop, fade = ev
+        i = int(te * SR)
+        j = min(n_end, i + len(snd))
+        if stop is not None:
+            j = min(j, int((stop + 0.6) * SR))
+        if j <= i:
+            continue
+        seg = snd[:j - i].astype(np.float32) * vol
+        if seg.ndim == 1:
+            seg = np.stack([seg, seg], 1)
+        g = np.ones(len(seg), np.float32)
+        if fade:
+            fn = min(len(g), int(fade * SR)); g[:fn] = np.linspace(0, 1, fn)
+        if stop is not None:
+            si = max(0, int(stop * SR) - i)
+            if si < len(g):
+                fo = np.linspace(1, 0, len(g) - si); g[si:] *= fo
+        mix[i:j] += seg * g[:, None]
+    with wave.open(RECORD + ".wav", "wb") as wf:
+        wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(SR)
+        wf.writeframes(np.clip(mix, -32767, 32767).astype(np.int16).tobytes())
 
 
 # ---------------------------------------------------------------- 메인
@@ -792,16 +822,75 @@ def main():
             (4.6, tip0[0], tip0[1], 0), (4.8, tip0[0], tip0[1], 1), (6.0, far[0], far[1], 1), (6.1, far[0], far[1], 0),
         ])
 
-    audio_ev = []       # (녹화 시각, 소리)
+    audio_ev = []       # [녹화 시각, 소리, 크기, 멈춘 시각, 페이드인]
 
     def play(snd, now):
         if RECORD:
-            audio_ev.append((now, snd))
-        else:
-            try:
-                pygame.sndarray.make_sound(snd).play()
-            except Exception:
-                pass
+            ev = [now, snd, 1.0, None, 0]
+            audio_ev.append(ev)
+            return ev
+        try:
+            return pygame.sndarray.make_sound(snd).play()
+        except Exception:
+            return None
+
+    music = Music(audio_ev if RECORD else None)
+    game = None
+    track_ch = None
+    bot = Bot(W, H, lose=os.environ.get("PEEL_BOT") == "lose") if RECORD else None
+
+    def toys_step(now, dt, mouse, down, pressed, released, allow_fold):
+        nonlocal held, hist, fold_target, fold_t, flap_drag
+        # --- 잡기
+        if pressed:
+            tip, _ = P.tip(fold, now)
+            if allow_fold and fold > 5 and (math.hypot(mouse[0] - tip[0], mouse[1] - tip[1]) < P.diag * 0.06):
+                flap_drag = True
+                play(pull_snd, now)
+            else:
+                for t in reversed(toys):
+                    if t.hit(mouse):
+                        held = t; t.held = True; t.ret = None
+                        t.gx, t.gy = mouse[0] - t.x, mouse[1] - t.y
+                        toys.remove(t); toys.append(t)      # 맨 위로
+                        hist = [(now, mouse)]
+                        break
+        if held:
+            held.x, held.y = mouse[0] - held.gx, mouse[1] - held.gy
+            hist.append((now, mouse)); hist = [h for h in hist if now - h[0] < 0.1]
+            if released or not down:
+                if len(hist) >= 2 and hist[-1][0] > hist[0][0]:
+                    span = hist[-1][0] - hist[0][0]
+                    held.vx = (hist[-1][1][0] - hist[0][1][0]) / span
+                    held.vy = (hist[-1][1][1] - hist[0][1][1]) / span
+                held.va = -held.vx * 0.05 + random.uniform(-40, 40)
+                held.held = False; held = None
+        # --- 움직임
+        for t in toys:
+            if t.held:
+                continue
+            if t.ret:
+                sx, sy, sa, t0 = t.ret
+                m = ease((now - t0) / 0.5)
+                t.x = sx + (t.hx - sx) * m; t.y = sy + (t.hy - sy) * m; t.a = sa * (1 - m)
+                if m >= 1:
+                    t.ret = None
+                continue
+            if abs(t.vx) + abs(t.vy) + abs(t.va) < 1:
+                continue
+            t.x += t.vx * dt; t.y += t.vy * dt; t.a += t.va * dt
+            fr = math.exp(-dt * 2.0)
+            t.vx *= fr; t.vy *= fr; t.va *= math.exp(-dt * 3.0)
+            im = t.image(); hw, hh = im.get_width() / 2, im.get_height() / 2
+            hit_top = hit_right = False
+            if t.x - hw < 0: t.x = hw; t.vx = abs(t.vx) * 0.6
+            if t.x + hw > W: t.x = W - hw; t.vx = -abs(t.vx) * 0.6; hit_right = True
+            if t.y - hh < 0: t.y = hh; t.vy = abs(t.vy) * 0.6; hit_top = True
+            if t.y + hh > floor: t.y = floor - hh; t.vy = -abs(t.vy) * 0.6
+            speed = math.hypot(t.vx, t.vy) / 0.6
+            if allow_fold and fold_target == 0 and speed > 250 and ((hit_top and t.x > W - corner_r - hw) or (hit_right and t.y < corner_r + hh)):
+                fold_target = P.diag * 0.07; fold_t = now
+                play(fold_snd, now)
 
     clock = pygame.time.Clock()
     start = pygame.time.get_ticks()
@@ -819,6 +908,8 @@ def main():
     shat = None
     played = 0
     quit_now = False
+    boss_lost = False; won = False; bot_prev = False
+    cine_bot = None
 
     while True:
         now = frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0
@@ -826,7 +917,23 @@ def main():
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 quit_now = True
-        if script:
+        if script and phase == "cine" and RECORD and os.environ.get("PEEL_BOT") != "skip":
+            if cine_bot is None:
+                tw = cine_t0 + (5.3 - cine_start)
+                cands = [tt for tt in toys if tt.kind == "icon" and tt.x < W * 0.4 and not any(w.kind == "win" and abs(w.x - tt.x) < w.w / 2 and abs(w.y - tt.y) < w.h / 2 for w in toys)]
+                ic = cands[0] if cands else toys[0]
+                # 아이콘 그림이 있는 점 찾기
+                im = ic.image(); x0, y0 = ic.topleft(); gp = (ic.x, ic.y)
+                for yy in range(im.get_height()):
+                    row = [xx for xx in range(im.get_width()) if im.get_at((xx, yy))[3] > 60]
+                    if row:
+                        gp = (x0 + row[len(row) // 2], y0 + yy + 8); break
+                ex, ey = P.back.eye_pos[0] + P.back.eye_S / 2, P.back.eye_pos[1] + P.back.eye_S / 2
+                r_ = (gp[0] + (ex - ic.x) * 0.3, gp[1] + (ey - ic.y) * 0.3)
+                cine_bot = Script([(now, *script.at(now)[0], 0), (tw, gp[0], gp[1], 0), (tw + 0.1, gp[0], gp[1], 1), (tw + 0.2, gp[0], gp[1], 1),
+                                   (tw + 0.32, r_[0], r_[1], 1, "lin"), (tw + 0.33, r_[0], r_[1], 0)])
+            mouse, down = cine_bot.at(now)
+        elif script:
             mouse, down = script.at(now)
         else:
             mouse, down = pygame.mouse.get_pos(), pygame.mouse.get_pressed()[0]
@@ -846,56 +953,7 @@ def main():
                     t.ret = (t.x, t.y, t.a, now); t.vx = t.vy = t.va = 0
                 fold_target = 0.0
                 pressed = False
-            # --- 잡기
-            if pressed:
-                tip, _ = P.tip(fold, now)
-                if fold > 5 and (math.hypot(mouse[0] - tip[0], mouse[1] - tip[1]) < P.diag * 0.06):
-                    flap_drag = True
-                    play(pull_snd, now)
-                else:
-                    for t in reversed(toys):
-                        if t.hit(mouse):
-                            held = t; t.held = True; t.ret = None
-                            t.gx, t.gy = mouse[0] - t.x, mouse[1] - t.y
-                            toys.remove(t); toys.append(t)      # 맨 위로
-                            hist = [(now, mouse)]
-                            break
-            if held:
-                held.x, held.y = mouse[0] - held.gx, mouse[1] - held.gy
-                hist.append((now, mouse)); hist = [h for h in hist if now - h[0] < 0.1]
-                if released or not down:
-                    if len(hist) >= 2 and hist[-1][0] > hist[0][0]:
-                        span = hist[-1][0] - hist[0][0]
-                        held.vx = (hist[-1][1][0] - hist[0][1][0]) / span
-                        held.vy = (hist[-1][1][1] - hist[0][1][1]) / span
-                    held.va = -held.vx * 0.05 + random.uniform(-40, 40)
-                    held.held = False; held = None
-            # --- 움직임
-            for t in toys:
-                if t.held:
-                    continue
-                if t.ret:
-                    sx, sy, sa, t0 = t.ret
-                    m = ease((now - t0) / 0.5)
-                    t.x = sx + (t.hx - sx) * m; t.y = sy + (t.hy - sy) * m; t.a = sa * (1 - m)
-                    if m >= 1:
-                        t.ret = None
-                    continue
-                if abs(t.vx) + abs(t.vy) + abs(t.va) < 1:
-                    continue
-                t.x += t.vx * dt; t.y += t.vy * dt; t.a += t.va * dt
-                fr = math.exp(-dt * 2.0)
-                t.vx *= fr; t.vy *= fr; t.va *= math.exp(-dt * 3.0)
-                im = t.image(); hw, hh = im.get_width() / 2, im.get_height() / 2
-                hit_top = hit_right = False
-                if t.x - hw < 0: t.x = hw; t.vx = abs(t.vx) * 0.6
-                if t.x + hw > W: t.x = W - hw; t.vx = -abs(t.vx) * 0.6; hit_right = True
-                if t.y - hh < 0: t.y = hh; t.vy = abs(t.vy) * 0.6; hit_top = True
-                if t.y + hh > floor: t.y = floor - hh; t.vy = -abs(t.vy) * 0.6
-                speed = math.hypot(t.vx, t.vy) / 0.6
-                if fold_target == 0 and speed > 250 and ((hit_top and t.x > W - corner_r - hw) or (hit_right and t.y < corner_r + hh)):
-                    fold_target = P.diag * 0.07; fold_t = now
-                    play(fold_snd, now)
+            toys_step(now, dt, mouse, down, pressed, released, True)
             # --- 모서리
             if flap_drag:
                 _, d = P.tip(fold, now)
@@ -915,7 +973,7 @@ def main():
                     phase = "cine"
                     held = None; flap_drag = False
                     compose(base, scene["wall"], toys, bar)
-                    play(track[int(cine_start * SR):], now)
+                    track_ch = play(track[int(cine_start * SR):], now)
             else:
                 wob = 1 + 0.25 * math.sin((now - fold_t) * 18) * math.exp(-(now - fold_t) * 4) if fold_target else 1
                 fold += (fold_target * wob - fold) * min(1.0, dt * 12)
@@ -929,11 +987,34 @@ def main():
         if phase == "cine":
             t = cine_start + (now - cine_t0)
             if t < T_SNAP_END:
-                screen.blit(base, (0, 0))
+                if not boss_lost:
+                    toys_step(now, dt, mouse, down, pressed, released, False)
+                active = [tt for tt in toys if tt.held or abs(tt.vx) + abs(tt.vy) > 5]
+                compose(screen, scene["wall"], [tt for tt in toys if tt not in active], bar)
                 f = cine_f(t, P)
                 eye_a = ease((t - 1.6) / 1.2) if t > 1.6 else 0
                 grow = ease((t - T_TENT) / (T_SNAP - T_TENT - 0.15)) if t > T_TENT else 0
                 P.draw(screen, t, f, eye_a, eye_open(t), grow)
+                for tt in active:
+                    screen.blit(tt.image(), tt.topleft())
+                # 눈을 뜬 동안 눈에 맞히면 → 보스전
+                ex, ey = P.back.eye_pos[0] + P.back.eye_S / 2, P.back.eye_pos[1] + P.back.eye_S / 2
+                if 4.95 < t < T_SNAP and not boss_lost:
+                    dpos, _ = P.dir(f, t)
+                    for tt in toys:
+                        if tt.held or math.hypot(tt.vx, tt.vy) < 200:
+                            continue
+                        inside = (tt.x - P.C[0]) * dpos[0] + (tt.y - P.C[1]) * dpos[1] < f
+                        if inside and math.hypot(tt.x - ex, tt.y - ey) < P.back.eye_S * 0.3:
+                            tt.vx = -tt.vx * 0.3; tt.vy = abs(tt.vy) * 0.3 + 200
+                            if RECORD:
+                                if track_ch: track_ch[3] = now
+                            elif track_ch:
+                                track_ch.stop()
+                            game = BossGame(W, H, P, scene["wall"], toys, bar, compose, lambda snd: play(snd, frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0),
+                                            music, now, t, f, easy=bool(RECORD))
+                            phase = "boss"
+                            break
             else:
                 if shat is None:
                     sc = {"wall": scene["wall"], "bar": bar,
@@ -959,8 +1040,34 @@ def main():
                 red = pygame.Surface((W, H)); red.fill((rnd.randint(30, 80), 0, 0))
                 screen.blit(red, (0, 0), special_flags=pygame.BLEND_ADD)
 
-        if script and phase == "play":
+        if phase == "boss":
+            if bot:
+                mouse, down = bot.step(game, dt)
+                pressed = down and not bot_prev; released = bot_prev and not down; bot_prev = down
+            if not RECORD:
+                pygame.mouse.set_visible(game.state in ("intro", "lose"))
+            res = game.step(screen, now, dt, mouse, down, pressed, released)
+            if RECORD and frame_i % 150 == 0:
+                print("boss", round(now, 1), game.state, "hp", game.hp, "boss", round(game.boss, 2), flush=True)
+            if RECORD and now > 240:
+                res = "lose"
+            if res == "lose":
+                pygame.mouse.set_visible(True)
+                music.stop(now, 0.3)
+                phase = "cine"; boss_lost = True
+                cine_start = T_SNAP_END - 0.01; cine_t0 = now
+                for tt in toys:
+                    tt.vx = tt.vy = tt.va = 0; tt.held = False
+                held = None
+            elif res == "win":
+                pygame.mouse.set_visible(True)
+                won = True
+                break
+
+        if script and phase in ("play", "cine") and (phase == "play" or cine_bot is not None):
             draw_cursor(screen, int(mouse[0]), int(mouse[1]))
+        if bot and phase == "boss" and game.state in ("intro", "lose", "win"):
+            pass
         pygame.display.flip()
         if rec:
             rec.stdin.write(pygame.image.tobytes(screen, "RGB"))
@@ -969,7 +1076,15 @@ def main():
         frame_i += 1
 
     final_bg = screen.copy()
+    if won and rec:
+        # 녹화: 끝 정리 (소리 합치기)
+        quit_now = True
     if quit_now:
+        if rec and won:
+            rec.stdin.close(); rec.wait()
+            mix_audio(audio_ev, frame_i)
+            pygame.quit()
+            return
         if rec:
             rec.stdin.close(); rec.wait()
         pygame.quit()
@@ -1028,15 +1143,7 @@ def main():
             rec.stdin.write(pygame.image.tobytes(screen, "RGB"))
         frame_i += 20
         rec.stdin.close(); rec.wait()
-        n_end = int(SR * (frame_i / 30.0 + 1))
-        mix = np.zeros((n_end, 2), np.int32)
-        for te, snd in audio_ev:
-            i = int(te * SR); j = min(n_end, i + len(snd))
-            if j > i:
-                mix[i:j] += snd[:j - i]
-        with wave.open(RECORD + ".wav", "wb") as wf:
-            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(SR)
-            wf.writeframes(np.clip(mix, -32767, 32767).astype(np.int16).tobytes())
+        mix_audio(audio_ev, frame_i)
     pygame.quit()
 
 
