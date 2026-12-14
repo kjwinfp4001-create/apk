@@ -390,7 +390,7 @@ class MacroService : AccessibilityService() {
                         if (live) {
                             // 기록 창을 잠깐 통과시키고 게임에 같은 동작 실행
                             replaying = true; setTouch(false)
-                            h.postDelayed({ perform(act) { replaying = false; setTouch(true) } }, 30)
+                            h.postDelayed({ perform(act) { h.postDelayed({ replaying = false; setTouch(true) }, 80) } }, 150)
                         }
                     }
                     MotionEvent.ACTION_CANCEL -> down = false
@@ -535,8 +535,10 @@ class MacroService : AccessibilityService() {
         fun pt(v: Float) = v.coerceAtLeast(0f)
         val segs = ArrayList<Pair<Path, Long>>()
         when (a.type) {
-            0, 2 -> segs += Path().apply { moveTo(pt(a.x), pt(a.y)) } to (if (a.type == 0) 60L else a.ms)
+            0, 2 -> segs += Path().apply { moveTo(pt(a.x), pt(a.y)) } to (if (a.type == 0) store.tapMs.coerceAtLeast(30) else a.ms)
             else -> {
+                // 드래그 시작 전에 잠깐 눌러서 게임이 "눌렀다"를 먼저 알게 함
+                segs += Path().apply { moveTo(pt(a.x), pt(a.y)) } to 60L
                 for ((pts, d) in Logic.segments(a)) {
                     segs += Path().apply {
                         moveTo(pt(pts[0][0]), pt(pts[0][1]))

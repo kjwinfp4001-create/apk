@@ -126,6 +126,10 @@ class Store(ctx: Context) {
     var gapMs: Long
         get() = sp.getLong("gap", 300)
         set(v) = sp.edit().putLong("gap", v).apply()
+    /** 터치 누르는 시간 (너무 짧으면 게임이 못 알아챔) */
+    var tapMs: Long
+        get() = sp.getLong("tap", 120)
+        set(v) = sp.edit().putLong("tap", v).apply()
     /** 감시 간격 */
     var scanMs: Long
         get() = sp.getLong("scan", 500)

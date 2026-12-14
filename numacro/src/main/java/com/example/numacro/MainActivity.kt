@@ -127,6 +127,11 @@ class MainActivity : Activity() {
             row.addView(txt("행동 사이 간격(ms)  ", 14f))
             row.addView(numInput(store.gapMs) { store.gapMs = it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(row, gapTop(this))
+            val row2 = LinearLayout(this@MainActivity).apply { gravity = Gravity.CENTER_VERTICAL }
+            row2.addView(txt("터치 누르는 시간(ms)  ", 14f))
+            row2.addView(numInput(store.tapMs) { store.tapMs = it }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(row2, gapTop(this, 8))
+            addView(txt("게임이 터치를 가끔 못 알아채면 150~200으로 올려 보세요.", 12f, color = Color.GRAY), gapTop(this, 4))
         }, gapTop(col, 12))
 
         // 4. 실행 후
