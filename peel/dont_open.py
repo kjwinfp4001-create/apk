@@ -520,6 +520,220 @@ def draw_cursor(screen, x, y):
     pygame.draw.polygon(screen, (0, 0, 0), pts, 1)
 
 
+# ---------------------------------------------------------------- 벗겨짐 그리기 (한 곳에 모음)
+class Peeler:
+    def __init__(self, W, H):
+        self.W, self.H = W, H
+        self.C = (float(W), 0.0)
+        self.diag = math.hypot(W, H)
+        self.fmax = self.diag * 0.33
+        self.back = Back(W, H)
+        self.paper = Paper(W, H)
+        self.rect_poly = [(0.0, 0.0), (float(W), 0.0), (float(W), float(H)), (0.0, float(H))]
+        self.shadow_lo = pygame.Surface((W // 8, H // 8), pygame.SRCALPHA)
+        self.tent_layer = pygame.Surface((W, H), pygame.SRCALPHA)
+        self.tent_mask = pygame.Surface((W, H), pygame.SRCALPHA)
+        self.tent_rim = pygame.Surface((W, H), pygame.SRCALPHA)
+        dstep = max(5, H // 140)
+        self.dot_pat = pygame.Surface((W, H), pygame.SRCALPHA)
+        for yy in range(0, H, dstep):
+            for xx in range((yy // dstep % 2) * dstep // 2, W, dstep):
+                rr = dstep * (0.22 + 0.2 * math.sin(xx / 9.0) ** 2)
+                pygame.draw.circle(self.dot_pat, (210, 25, 18, 255), (xx, yy), max(1, rr))
+
+    def dir(self, f, t):
+        prog = min(1, f / self.fmax)
+        ang = math.radians(40 - 7 * prog + 1.5 * math.sin(t * 1.7) * prog)
+        return (-math.cos(ang), math.sin(ang)), prog
+
+    def tip(self, f, t):
+        d, _ = self.dir(f, t)
+        return reflect(self.C, self.C, d, f), d
+
+    def flap_poly(self, f, t):
+        d, _ = self.dir(f, t)
+        removed = clip_half(self.rect_poly, self.C, d, f, True)
+        return [reflect(p, self.C, d, f) for p in removed]
+
+    def draw(self, screen, t, f, eye_a=0.0, op=0.0, grow=0.0):
+        if f <= 1:
+            return
+        W, H, C = self.W, self.H, self.C
+        d, prog = self.dir(f, t)
+        removed = clip_half(self.rect_poly, C, d, f, True)
+        kept = clip_half(self.rect_poly, C, d, f, False)
+        flap = [reflect(p, C, d, f) for p in removed]
+        bf = self.back.render(t, eye_a, op)
+        rb = bbox(removed, W, H)
+        tmp = None
+        if rb:
+            tmp = pygame.Surface(rb.size)
+            tmp.blit(bf, (0, 0), area=rb)
+            if len(kept) >= 3:
+                pygame.draw.polygon(tmp, (255, 0, 255), [(p[0] - rb.x, p[1] - rb.y) for p in kept])
+            tmp.set_colorkey((255, 0, 255))
+        self.shadow_lo.fill((0, 0, 0, 0))
+        off = 3 + 10 * prog
+        pygame.draw.polygon(self.shadow_lo, (0, 0, 0, 120), [((p[0] - off * 0.6) / 8, (p[1] + off) / 8) for p in flap])
+        big = pygame.transform.smoothscale(pygame.transform.smoothscale(self.shadow_lo, (W // 16, H // 16)), (W, H))
+        screen.blit(big, (0, 0))
+        if tmp:
+            screen.blit(tmp, rb.topleft)
+        self.paper.draw(screen, C, d, f, removed, flap)
+        if grow > 0:
+            self.tent_mask.fill((0, 0, 0, 0)); self.tent_rim.fill((0, 0, 0, 0))
+            draw_tentacles(self.tent_mask, self.tent_rim, t, C, d, f, grow, W, H)
+            screen.blit(blur(self.tent_rim, 4), (0, 0), special_flags=pygame.BLEND_ADD)
+            L = self.tent_layer
+            L.fill((0, 0, 0, 0))
+            L.blit(self.tent_mask, (0, 0))
+            L.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            dots = self.dot_pat.copy()
+            dots.blit(self.tent_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+            L.blit(dots, (0, 0))
+            L.blit(self.tent_rim, (0, 0))
+            glitch_blit(screen, L, t, W, H)
+
+
+def cine_f(t, P):
+    """영상 장면에서 벗겨진 정도"""
+    diag, fmax = P.diag, P.fmax
+    lift = diag * 0.025
+    if t < T_HOLD:
+        return lift + (fmax - lift) * ease((t - T_PEEL) / (T_HOLD - T_PEEL))
+    if t < T_SNAP:
+        return fmax * (1 + 0.025 * math.sin(t * 2.3) + 0.01 * math.sin(t * 7.1))
+    if t < T_SNAP_END:
+        x = (t - T_SNAP) / (T_SNAP_END - T_SNAP)
+        return max(0.0, fmax * (1 - (0.12 * math.sin(x * 20) * (1 - x) * x + x ** 2.6)))
+    return 0.0
+
+
+def eye_open(t):
+    if t < 4.3:
+        return 0.0
+    if t < 4.6:
+        return 0.33 * ease((t - 4.3) / 0.3)
+    if t < 4.95:
+        return 0.33 + 0.03 * math.sin(t * 40)
+    return 0.33 + 0.67 * ease((t - 4.95) / 0.15)
+
+
+def crinkle(sec, seed=3, vol=0.3):
+    rng = np.random.default_rng(seed)
+    n = int(SR * sec)
+    nz = rng.standard_normal(n)
+    hp = nz - np.concatenate([[0], nz[:-1]])
+    pul = np.zeros(n)
+    for _ in range(int(40 * sec)):
+        i = rng.integers(0, n); L = int(rng.uniform(0.004, 0.03) * SR)
+        pul[i:i + L] += rng.uniform(0.3, 1) * np.exp(-np.arange(min(L, n - i)) / (L / 4))
+    s = np.clip(hp * pul * vol, -1, 1)
+    return (np.stack([s, s], 1) * 30000).astype(np.int16)
+
+
+# ---------------------------------------------------------------- 던질 수 있는 아이콘·창
+class Toy:
+    def __init__(self, img, rect, kind):
+        self.img = img if img.get_flags() & pygame.SRCALPHA else img.convert_alpha()
+        self.w, self.h = rect[2], rect[3]
+        self.hx = rect[0] + self.w / 2; self.hy = rect[1] + self.h / 2       # 원래 자리(가운데)
+        self.x, self.y = self.hx, self.hy
+        self.vx = self.vy = 0.0
+        self.a = 0.0; self.va = 0.0
+        self.kind = kind
+        self.held = False
+        self.ret = None            # 리셋 중: (시작 x, y, a, 시작 시각)
+        self._rot = None; self._rot_a = None
+
+    def image(self):
+        if abs(self.a) < 0.2:
+            return self.img
+        if self._rot_a is None or abs(self._rot_a - self.a) > 0.4:
+            self._rot = pygame.transform.rotate(self.img, self.a); self._rot_a = self.a
+        return self._rot
+
+    def topleft(self):
+        im = self.image()
+        return self.x - im.get_width() / 2, self.y - im.get_height() / 2
+
+    def hit(self, p):
+        im = self.image()
+        x0, y0 = self.topleft()
+        ix, iy = int(p[0] - x0), int(p[1] - y0)
+        if 0 <= ix < im.get_width() and 0 <= iy < im.get_height():
+            return im.get_at((ix, iy))[3] > 20
+        return False
+
+    def moved(self):
+        return abs(self.x - self.hx) > 1 or abs(self.y - self.hy) > 1 or abs(self.a) > 0.5
+
+
+def compose(out, wall, toys, bar):
+    out.blit(wall, (0, 0))
+    for t in toys:
+        out.blit(t.image(), t.topleft())
+    for img, r in bar:
+        out.blit(img, r[:2])
+
+
+# ---------------------------------------------------------------- 버튼 (시안 C)
+KR_FONT = "malgungothic,notosanscjkkr,notosanscjk,nanumgothic,dejavusans"
+
+
+class Buttons:
+    def __init__(self, H, floor):
+        k = max(1.0, H / 900)
+        self.k = k
+        self.font = pygame.font.SysFont(KR_FONT, int(14 * k), bold=True)
+        self.reset = pygame.Rect(int(16 * k), int(floor - 116 * k), int(132 * k), int(46 * k))
+        self.off = pygame.Rect(self.reset.x, self.reset.bottom + int(10 * k), int(46 * k), int(46 * k))
+
+    def _shadow(self, s, r, rad):
+        n = 8
+        sh = pygame.Surface((r.w + n * 2, r.h + n * 2), pygame.SRCALPHA)
+        for i in range(n):
+            pygame.draw.rect(sh, (0, 0, 0, 12), sh.get_rect().inflate(-i * 2, -i * 2), border_radius=rad + n - i)
+        s.blit(sh, (r.x - n, r.y - n + 4))
+
+    def draw(self, s, mouse):
+        k = self.k
+        b1, b2 = self.reset, self.off
+        self._shadow(s, b1, b1.h // 2); self._shadow(s, b2, b2.h // 2)
+        h1 = b1.collidepoint(mouse); h2 = b2.collidepoint(mouse)
+        pygame.draw.rect(s, (52, 52, 58) if h1 else (32, 32, 36), b1, border_radius=b1.h // 2)
+        pygame.draw.rect(s, (80, 80, 90), b1, 1, border_radius=b1.h // 2)
+        cx, cy = b1.x + int(24 * k), b1.centery
+        R = int(8 * k)
+        col = (120, 200, 255)
+        pygame.draw.arc(s, col, (cx - R, cy - R, R * 2, R * 2), math.radians(40), math.radians(330), max(2, int(2 * k)))
+        a = math.radians(40); tx, ty = cx + math.cos(a) * R, cy - math.sin(a) * R
+        pygame.draw.polygon(s, col, [(tx + 4 * k, ty - 1 * k), (tx - 3 * k, ty - 4 * k), (tx - 1 * k, ty + 4 * k)])
+        txt = self.font.render("파일 리셋", True, (240, 240, 240))
+        s.blit(txt, (b1.x + int(42 * k), b1.centery - txt.get_height() // 2))
+        pygame.draw.circle(s, (230, 60, 60) if h2 else (205, 45, 45), b2.center, b2.w // 2)
+        cx, cy = b2.center
+        pygame.draw.arc(s, (255, 255, 255), (cx - R, cy - R, R * 2, R * 2), math.radians(-230), math.radians(50), max(2, int(2 * k)))
+        pygame.draw.line(s, (255, 255, 255), (cx, cy - R - 2), (cx, cy - 1), max(2, int(2 * k)))
+
+
+# ---------------------------------------------------------------- 녹화용 마우스 대본
+class Script:
+    def __init__(self, keys):
+        self.k = keys
+
+    def at(self, t):
+        k = self.k
+        if t <= k[0][0]:
+            return (k[0][1], k[0][2]), bool(k[0][3])
+        for a, b in zip(k, k[1:]):
+            if a[0] <= t < b[0]:
+                m = (t - a[0]) / (b[0] - a[0])
+                m = m * m * (3 - 2 * m)
+                return (a[1] + (b[1] - a[1]) * m, a[2] + (b[2] - a[2]) * m), bool(a[3])
+        return (k[-1][1], k[-1][2]), bool(k[-1][3])
+
+
 # ---------------------------------------------------------------- 메인
 def main():
     with (mss.MSS() if hasattr(mss, 'MSS') else mss.mss()) as sct:
@@ -532,12 +746,10 @@ def main():
     pygame.display.set_caption("dont_open")
     desk = pygame.image.frombytes(shot.rgb, (W, H), "RGB").convert()
     screen.blit(desk, (0, 0)); pygame.display.flip()
-    # 배경화면 파일·아이콘·창을 따로 읽어서 장면 다시 만들기 (창 목록은 우리 창 빼고)
     try:
         OWN["hwnd"] = pygame.display.get_wm_info().get("window")
     except Exception:
         pass
-    scene = build_scene(desk, mon, W, H)
     if IS_WIN:
         try:
             hwnd = pygame.display.get_wm_info()["window"]
@@ -546,143 +758,209 @@ def main():
         except Exception:
             pass
 
-    shat = Shatter(scene, W, H, SR)
-    comp = pygame.Surface((W, H))
-    played = 0
-    back = Back(W, H)
-    paper = Paper(W, H)
+    # 배경화면 파일·아이콘·창을 따로 읽어서 장면 다시 만들기
+    scene = build_scene(desk, mon, W, H)
+    toys = [Toy(img, r, "icon") for img, r in scene["icons"]] + [Toy(img, r, "win") for img, r in scene["wins"]]
+    bar = scene["bar"]
+    floor = min([r[1] for _, r in bar] + [H])
+    btn = Buttons(H, floor)
+    P = Peeler(W, H)
     track = build_track()
-    audio_ok = False
-    try:
-        if not RECORD:
-            pygame.sndarray.make_sound(track).play()
-            audio_ok = True
-    except Exception:
-        pass
+    fold_snd = crinkle(0.5, 4, 0.35)
+    pull_snd = crinkle(1.2, 5, 0.25)
 
     rec = None
+    script = None
     if RECORD:
         rec = subprocess.Popen(["ffmpeg", "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
                                 "-s", f"{W}x{H}", "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "veryfast",
                                 "-pix_fmt", "yuv420p", RECORD + ".video.mp4"], stdin=subprocess.PIPE)
+        # 대본: 창 던지기 → 리셋 → 아이콘을 오른쪽 위로 던지기 → 접힌 모서리 당기기
+        icon = toys[1] if len(toys) > 1 else toys[0]
+        win = next((t for t in toys if t.kind == "win"), toys[-1])
+        wt_ = (win.hx, win.hy - win.h / 2 + 15)
+        tip0, d0 = P.tip(P.diag * 0.07, 0)
+        far = (P.C[0] + d0[0] * P.diag * 0.42, P.C[1] + d0[1] * P.diag * 0.42)
+        rc = btn.reset.center
+        script = Script([
+            (0.0, W * 0.5, H * 0.7, 0), (0.6, wt_[0], wt_[1], 0), (0.7, wt_[0], wt_[1], 1),
+            (1.2, wt_[0] - W * 0.11, wt_[1] + H * 0.28, 1), (1.3, wt_[0] - W * 0.2, wt_[1] + H * 0.4, 1),
+            (1.32, wt_[0] - W * 0.2, wt_[1] + H * 0.4, 0),
+            (2.2, rc[0], rc[1], 0), (2.3, rc[0], rc[1], 1), (2.4, rc[0], rc[1], 0),
+            (2.9, icon.hx, icon.hy, 0), (3.0, icon.hx, icon.hy, 1),
+            (3.25, W * 0.25, icon.hy, 1), (3.35, W * 0.44, H * 0.06, 1), (3.36, W * 0.44, H * 0.06, 0),
+            (4.6, tip0[0], tip0[1], 0), (4.8, tip0[0], tip0[1], 1), (6.0, far[0], far[1], 1), (6.1, far[0], far[1], 0),
+        ])
 
-    C = (float(W), 0.0)
-    diag = math.hypot(W, H)
-    shadow_lo = pygame.Surface((W // 8, H // 8), pygame.SRCALPHA)
-    tent_layer = pygame.Surface((W, H), pygame.SRCALPHA)
-    tent_mask = pygame.Surface((W, H), pygame.SRCALPHA)
-    tent_rim = pygame.Surface((W, H), pygame.SRCALPHA)
-    dstep = max(5, H // 140)
-    dot_pat = pygame.Surface((W, H), pygame.SRCALPHA)
-    for yy in range(0, H, dstep):
-        for xx in range((yy // dstep % 2) * dstep // 2, W, dstep):
-            rr = dstep * (0.22 + 0.2 * math.sin(xx / 9.0) ** 2)
-            pygame.draw.circle(dot_pat, (210, 25, 18, 255), (xx, yy), max(1, rr))
+    audio_ev = []       # (녹화 시각, 소리)
+
+    def play(snd, now):
+        if RECORD:
+            audio_ev.append((now, snd))
+        else:
+            try:
+                pygame.sndarray.make_sound(snd).play()
+            except Exception:
+                pass
+
     clock = pygame.time.Clock()
     start = pygame.time.get_ticks()
     frame_i = 0
     rnd = random.Random(1)
-    rect_poly = [(0.0, 0.0), (float(W), 0.0), (float(W), float(H)), (0.0, float(H))]
+    base = pygame.Surface((W, H))
+    comp = pygame.Surface((W, H))
+    phase = "play"
+    held = None; hist = []
+    fold = 0.0; fold_target = 0.0; fold_t = -9.0
+    flap_drag = False
+    prev_down = False
+    corner_r = min(W, H) * 0.2
+    cine_t0 = cine_start = 0.0
+    shat = None
+    played = 0
     quit_now = False
 
     while True:
-        t = frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0
+        now = frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0
+        dt = 1 / 30.0 if RECORD else min(0.05, clock.get_time() / 1000.0 or 1 / 60)
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 quit_now = True
-        if quit_now or t >= T_SNAP_END + T_BREAK or (t > T_SNAP_END + 1.2 and shat.finished()):
+        if script:
+            mouse, down = script.at(now)
+        else:
+            mouse, down = pygame.mouse.get_pos(), pygame.mouse.get_pressed()[0]
+        pressed = down and not prev_down
+        released = prev_down and not down
+        prev_down = down
+        if quit_now:
             break
-        dt = 1 / 30.0 if RECORD else min(0.05, clock.get_time() / 1000.0 or 1 / 60)
 
-        # 벗겨진 정도
-        fmax = diag * 0.33
-        if t < T_LIFT:
-            f = 0
-        elif t < T_PEEL:
-            f = diag * 0.025 * ease((t - T_LIFT) / (T_PEEL - T_LIFT)) * (1 + 0.3 * math.sin(t * 30))
-        elif t < T_HOLD:
-            f = diag * 0.025 + (fmax - diag * 0.025) * ease((t - T_PEEL) / (T_HOLD - T_PEEL))
-        elif t < T_SNAP:
-            f = fmax * (1 + 0.025 * math.sin(t * 2.3) + 0.01 * math.sin(t * 7.1))
-        elif t < T_SNAP_END:
-            x = (t - T_SNAP) / (T_SNAP_END - T_SNAP)
-            # 처음엔 힘겹게 버티다가 확 당겨짐
-            f = fmax * (1 - (0.12 * math.sin(x * 20) * (1 - x) * x + x ** 2.6))
-            f = max(0.0, f)
-        else:
-            f = 0
-        prog = min(1, f / fmax)
-        ang = math.radians(40 - 7 * prog + 1.5 * math.sin(t * 1.7) * prog)
-        d = (-math.cos(ang), math.sin(ang))
-
-        if t >= T_SNAP_END:
-            off = shat.update_draw(comp, t, T_SNAP_END, dt)
-            if off != (0, 0):
-                screen.fill((0, 0, 0))
-            screen.blit(comp, off)
-            if not RECORD:
-                while played < len(shat.events):
-                    try:
-                        pygame.sndarray.make_sound(shat.events[played][1]).play()
-                    except Exception:
-                        pass
-                    played += 1
-        else:
-            screen.blit(desk, (0, 0))
-        if f > 1:
-            removed = clip_half(rect_poly, C, d, f, True)
-            kept = clip_half(rect_poly, C, d, f, False)
-            flap = [reflect(p, C, d, f) for p in removed]
-            eye_a = ease((t - 1.6) / 1.2) if t > 1.6 else 0
-            if t < 4.3:
-                op = 0.0
-            elif t < 4.6:
-                op = 0.33 * ease((t - 4.3) / 0.3)
-            elif t < 4.95:
-                op = 0.33 + 0.03 * math.sin(t * 40)
+        if phase == "play":
+            # --- 버튼
+            if pressed and btn.off.collidepoint(mouse):
+                quit_now = True
+                break
+            if pressed and btn.reset.collidepoint(mouse):
+                for t in toys:
+                    t.ret = (t.x, t.y, t.a, now); t.vx = t.vy = t.va = 0
+                fold_target = 0.0
+                pressed = False
+            # --- 잡기
+            if pressed:
+                tip, _ = P.tip(fold, now)
+                if fold > 5 and (math.hypot(mouse[0] - tip[0], mouse[1] - tip[1]) < P.diag * 0.06):
+                    flap_drag = True
+                    play(pull_snd, now)
+                else:
+                    for t in reversed(toys):
+                        if t.hit(mouse):
+                            held = t; t.held = True; t.ret = None
+                            t.gx, t.gy = mouse[0] - t.x, mouse[1] - t.y
+                            toys.remove(t); toys.append(t)      # 맨 위로
+                            hist = [(now, mouse)]
+                            break
+            if held:
+                held.x, held.y = mouse[0] - held.gx, mouse[1] - held.gy
+                hist.append((now, mouse)); hist = [h for h in hist if now - h[0] < 0.1]
+                if released or not down:
+                    if len(hist) >= 2 and hist[-1][0] > hist[0][0]:
+                        span = hist[-1][0] - hist[0][0]
+                        held.vx = (hist[-1][1][0] - hist[0][1][0]) / span
+                        held.vy = (hist[-1][1][1] - hist[0][1][1]) / span
+                    held.va = -held.vx * 0.05 + random.uniform(-40, 40)
+                    held.held = False; held = None
+            # --- 움직임
+            for t in toys:
+                if t.held:
+                    continue
+                if t.ret:
+                    sx, sy, sa, t0 = t.ret
+                    m = ease((now - t0) / 0.5)
+                    t.x = sx + (t.hx - sx) * m; t.y = sy + (t.hy - sy) * m; t.a = sa * (1 - m)
+                    if m >= 1:
+                        t.ret = None
+                    continue
+                if abs(t.vx) + abs(t.vy) + abs(t.va) < 1:
+                    continue
+                t.x += t.vx * dt; t.y += t.vy * dt; t.a += t.va * dt
+                fr = math.exp(-dt * 2.0)
+                t.vx *= fr; t.vy *= fr; t.va *= math.exp(-dt * 3.0)
+                im = t.image(); hw, hh = im.get_width() / 2, im.get_height() / 2
+                hit_top = hit_right = False
+                if t.x - hw < 0: t.x = hw; t.vx = abs(t.vx) * 0.6
+                if t.x + hw > W: t.x = W - hw; t.vx = -abs(t.vx) * 0.6; hit_right = True
+                if t.y - hh < 0: t.y = hh; t.vy = abs(t.vy) * 0.6; hit_top = True
+                if t.y + hh > floor: t.y = floor - hh; t.vy = -abs(t.vy) * 0.6
+                speed = math.hypot(t.vx, t.vy) / 0.6
+                if fold_target == 0 and speed > 250 and ((hit_top and t.x > W - corner_r - hw) or (hit_right and t.y < corner_r + hh)):
+                    fold_target = P.diag * 0.07; fold_t = now
+                    play(fold_snd, now)
+            # --- 모서리
+            if flap_drag:
+                _, d = P.tip(fold, now)
+                proj = ((mouse[0] - P.C[0]) * d[0] + (mouse[1] - P.C[1]) * d[1]) / (1 + CURL)
+                fold = max(P.diag * 0.03, proj)
+                if not down:
+                    flap_drag = False
+                if fold > P.diag * 0.2:           # 충분히 당기면 영상 장면 시작
+                    lo, hi = 0.0, 1.0
+                    lift = P.diag * 0.025
+                    for _ in range(30):
+                        mid = (lo + hi) / 2
+                        if lift + (P.fmax - lift) * ease(mid) < fold: lo = mid
+                        else: hi = mid
+                    cine_start = T_PEEL + lo * (T_HOLD - T_PEEL)
+                    cine_t0 = now
+                    phase = "cine"
+                    held = None; flap_drag = False
+                    compose(base, scene["wall"], toys, bar)
+                    play(track[int(cine_start * SR):], now)
             else:
-                op = 0.33 + 0.67 * ease((t - 4.95) / 0.15)
-            bf = back.render(t, eye_a, op)
-            rb = bbox(removed, W, H)
-            if rb:
-                tmp = pygame.Surface(rb.size)
-                tmp.blit(bf, (0, 0), area=rb)
-                if len(kept) >= 3:
-                    pygame.draw.polygon(tmp, (255, 0, 255), [(p[0] - rb.x, p[1] - rb.y) for p in kept])
-                tmp.set_colorkey((255, 0, 255))
-            # 종이 그림자
-            shadow_lo.fill((0, 0, 0, 0))
-            off = 3 + 10 * prog
-            pygame.draw.polygon(shadow_lo, (0, 0, 0, 120), [((p[0] - off * 0.6) / 8, (p[1] + off) / 8) for p in flap])
-            big = pygame.transform.smoothscale(pygame.transform.smoothscale(shadow_lo, (W // 16, H // 16)), (W, H))
-            screen.blit(big, (0, 0))
-            if rb:
-                screen.blit(tmp, rb.topleft)
-            paper.draw(screen, C, d, f, removed, flap)
-            if t > T_TENT:
-                grow = ease((t - T_TENT) / (T_SNAP - T_TENT - 0.15))
-                tent_mask.fill((0, 0, 0, 0)); tent_rim.fill((0, 0, 0, 0))
-                draw_tentacles(tent_mask, tent_rim, t, C, d, f, grow, W, H)
-                screen.blit(blur(tent_rim, 4), (0, 0), special_flags=pygame.BLEND_ADD)   # 빛 번짐
-                tent_layer.fill((0, 0, 0, 0))
-                tent_layer.blit(tent_mask, (0, 0))
-                tent_layer.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
-                dots = dot_pat.copy()
-                dots.blit(tent_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-                tent_layer.blit(dots, (0, 0))
-                tent_layer.blit(tent_rim, (0, 0))
-                glitch_blit(screen, tent_layer, t, W, H)
+                wob = 1 + 0.25 * math.sin((now - fold_t) * 18) * math.exp(-(now - fold_t) * 4) if fold_target else 1
+                fold += (fold_target * wob - fold) * min(1.0, dt * 12)
+                if fold_target == 0 and fold < 0.5:
+                    fold = 0.0
+            if phase == "play":
+                compose(screen, scene["wall"], toys, bar)
+                P.draw(screen, now, fold)
+                btn.draw(screen, mouse)
 
-        # 다시 덮인 뒤 지지직
-        if T_SNAP_END <= t < T_GLITCH_END or (T_HOLD < t < T_SNAP and rnd.random() < 0.04):
-            for _ in range(rnd.randint(4, 10)):
-                y = rnd.randint(0, H - 10); hh = rnd.randint(4, max(5, H // 14))
-                dx = rnd.randint(-W // 18, W // 18)
-                strip = screen.subsurface(pygame.Rect(0, y, W, min(hh, H - y))).copy()
-                screen.blit(strip, (dx, y))
-            red = pygame.Surface((W, H)); red.fill((rnd.randint(30, 80), 0, 0))
-            screen.blit(red, (0, 0), special_flags=pygame.BLEND_ADD)
+        if phase == "cine":
+            t = cine_start + (now - cine_t0)
+            if t < T_SNAP_END:
+                screen.blit(base, (0, 0))
+                f = cine_f(t, P)
+                eye_a = ease((t - 1.6) / 1.2) if t > 1.6 else 0
+                grow = ease((t - T_TENT) / (T_SNAP - T_TENT - 0.15)) if t > T_TENT else 0
+                P.draw(screen, t, f, eye_a, eye_open(t), grow)
+            else:
+                if shat is None:
+                    sc = {"wall": scene["wall"], "bar": bar,
+                          "icons": [(tt.image(), (*[int(v) for v in tt.topleft()], tt.image().get_width(), tt.image().get_height())) for tt in toys if tt.kind == "icon"],
+                          "wins": [(tt.image(), (*[int(v) for v in tt.topleft()], tt.image().get_width(), tt.image().get_height())) for tt in toys if tt.kind == "win"]}
+                    shat = Shatter(sc, W, H, SR)
+                off = shat.update_draw(comp, t, T_SNAP_END, dt)
+                if off != (0, 0):
+                    screen.fill((0, 0, 0))
+                screen.blit(comp, off)
+                while played < len(shat.events):
+                    te, snd = shat.events[played]
+                    play(snd, cine_t0 + (te - cine_start))
+                    played += 1
+                if t >= T_SNAP_END + T_BREAK or (t > T_SNAP_END + 1.2 and shat.finished()):
+                    break
+            if T_SNAP_END <= t < T_GLITCH_END or (T_HOLD < t < T_SNAP and rnd.random() < 0.04):
+                for _ in range(rnd.randint(4, 10)):
+                    y = rnd.randint(0, H - 10); hh = rnd.randint(4, max(5, H // 14))
+                    dx = rnd.randint(-W // 18, W // 18)
+                    strip = screen.subsurface(pygame.Rect(0, y, W, min(hh, H - y))).copy()
+                    screen.blit(strip, (dx, y))
+                red = pygame.Surface((W, H)); red.fill((rnd.randint(30, 80), 0, 0))
+                screen.blit(red, (0, 0), special_flags=pygame.BLEND_ADD)
 
+        if script and phase == "play":
+            draw_cursor(screen, int(mouse[0]), int(mouse[1]))
         pygame.display.flip()
         if rec:
             rec.stdin.write(pygame.image.tobytes(screen, "RGB"))
@@ -691,16 +969,6 @@ def main():
         frame_i += 1
 
     final_bg = screen.copy()
-    if RECORD:     # 소리 합쳐서 저장
-        n_end = int(SR * (frame_i / 30.0 + 4))
-        mix = np.zeros((max(n_end, len(track)), 2), np.int32)
-        mix[:len(track)] += track
-        for te, snd in shat.events:
-            i = int(te * SR); j = min(len(mix), i + len(snd))
-            mix[i:j] += snd[:j - i]
-        with wave.open(RECORD + ".wav", "wb") as wf:
-            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(SR)
-            wf.writeframes(np.clip(mix, -32767, 32767).astype(np.int16).tobytes())
     if quit_now:
         if rec:
             rec.stdin.close(); rec.wait()
@@ -718,14 +986,10 @@ def main():
                                              "Windows Explorer", 0x10 | 0x1000 | 0x40000)
         except Exception:
             pass
-        pygame.quit()            # 창이 닫히면 원래 화면 그대로
+        pygame.quit()
         return
 
-    try:
-        if not RECORD:
-            pygame.sndarray.make_sound(error_ding()).play()
-    except Exception:
-        pass
+    play(error_ding(), frame_i / 30.0)
     t0 = frame_i
     cur_from = (W * 0.62, H * 0.75)
     while True:
@@ -740,8 +1004,7 @@ def main():
             m = ease((k - 0.8) / 1.2)
             cx = cur_from[0] + (okr.centerx - cur_from[0]) * m
             cy = cur_from[1] + (okr.centery - cur_from[1]) * m
-            hover = okr.collidepoint(cx, cy)
-            if hover:
+            if okr.collidepoint(cx, cy):
                 draw_dialog(screen, W, H, hover=True)
             draw_cursor(screen, int(cx), int(cy))
             if k > 2.6:
@@ -760,11 +1023,20 @@ def main():
         if done:
             break
     if rec:
-        # 끝: 원래 바탕화면 잠깐
         screen.blit(desk, (0, 0)); pygame.display.flip()
         for _ in range(20):
             rec.stdin.write(pygame.image.tobytes(screen, "RGB"))
+        frame_i += 20
         rec.stdin.close(); rec.wait()
+        n_end = int(SR * (frame_i / 30.0 + 1))
+        mix = np.zeros((n_end, 2), np.int32)
+        for te, snd in audio_ev:
+            i = int(te * SR); j = min(n_end, i + len(snd))
+            if j > i:
+                mix[i:j] += snd[:j - i]
+        with wave.open(RECORD + ".wav", "wb") as wf:
+            wf.setnchannels(2); wf.setsampwidth(2); wf.setframerate(SR)
+            wf.writeframes(np.clip(mix, -32767, 32767).astype(np.int16).tobytes())
     pygame.quit()
 
 
