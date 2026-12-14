@@ -125,6 +125,26 @@ def bbox(poly, W, H):
     return pygame.Rect(x0, y0, x1 - x0, y1 - y0)
 
 
+def blur(surf, k=8):
+    w, h = surf.get_size()
+    a = pygame.transform.smoothscale(surf, (max(1, w // k), max(1, h // k)))
+    a = pygame.transform.smoothscale(a, (max(1, w // (k * 2)), max(1, h // (k * 2))))
+    return pygame.transform.smoothscale(a, (w, h))
+
+
+def halftone(field, step, color, rmax=None, alpha=255):
+    """밝기(0~1) → 크기가 다른 점"""
+    S = pygame.Surface(field.shape, pygame.SRCALPHA)
+    rmax = rmax or step * 0.55
+    xs = range(step // 2, field.shape[0], step)
+    for y in range(step // 2, field.shape[1], step):
+        row = field[step // 2::step, y]
+        for x, v in zip(xs, row):
+            if v > 0.06:
+                pygame.draw.circle(S, (*color, alpha), (x, y), max(1, rmax * v ** 0.7))
+    return S
+
+
 # ---------------------------------------------------------------- 뒤쪽 해킹 화면
 WORDS = ["CLOSE_IT_NOW", "0x0000DEAD", "WATCHING_YOU", "KERNEL_BREACH", "SEGMENTATION",
          "VOID_ENTITY", "EYE_TRACK", "DO_NOT_LOOK_BEHIND", "LAYER_0", "UNSEALED",
@@ -173,101 +193,111 @@ class Back:
             speed = rnd.uniform(10, 45) * rnd.choice([1, -1])
             self.cols.append((x, surf, speed, rnd.uniform(0, surf.get_height())))
             x += cw
-        # 해골 (점으로)
-        self.sk_size = int(H * 0.42)
-        self.skull = self._skull(self.sk_size)
-        self.sk_pos = (int(W * 0.80 - self.sk_size / 2), int(H * 0.30 - self.sk_size / 2))
-        self.glow = self._glow(int(H * 0.09))
+        # 점무늬 배경 (오른쪽으로 갈수록)
+        hx = np.arange(W)[:, None]; hy = np.arange(H)[None, :]
+        hf = (0.22 + 0.18 * np.sin(hx / 37.0) * np.cos(hy / 29.0)) * np.clip((hx - W * 0.3) / (W * 0.3), 0, 1)
+        self.bg.blit(halftone(hf, max(10, H // 55), (120, 10, 10), alpha=150), (0, 0))
+        # 거대한 눈 (감음 → 뜸) 미리 그려 두기
+        self.eye_S = int(H * 0.6)
+        self.eye_pos = (int(W * 0.78 - self.eye_S / 2), int(H * 0.30 - self.eye_S / 2))
+        self.eye_frames = [self._eye(self.eye_S, k / 9) for k in range(10)]
+        self.streaks = self._streaks()
         # 주사선
         self.scan = pygame.Surface((W, H), pygame.SRCALPHA)
         for y in range(0, H, 3):
             pygame.draw.line(self.scan, (0, 0, 0, 70), (0, y), (W, y))
         self.frame = pygame.Surface((W, H))
 
-    def _skull(self, S):
-        """붉은 글리치 해골 (꽉 찬 모양 + 가로 줄무늬 잡음)"""
-        rng = np.random.default_rng(5)
-        u = (np.arange(S)[:, None] / S) * 2 - 1      # [x, y] 순서
+    def _eye(self, S, OPEN):
+        u = (np.arange(S)[:, None] / S) * 2 - 1
         v = (np.arange(S)[None, :] / S) * 2 - 1
-        e = (u / 0.78) ** 2 + ((v + 0.18) / 0.68) ** 2
-        m = (e < 1) | ((np.abs(u) < 0.46) & (v > 0.25) & (v < 0.86))
-        eye = (((np.abs(u) - 0.32) / 0.2) ** 2 + ((v - 0.08) / 0.17) ** 2) < 1
-        nose = (v > 0.26) & (v < 0.46) & (np.abs(u) < (v - 0.26) * 0.45)
-        teeth = (v > 0.58) & (v < 0.8) & (np.abs(u) < 0.4) & ((((u + 1) / 0.1).astype(int) % 2) == 0)
-        jawline = (v > 0.5) & (v < 0.54) & (np.abs(u) < 0.46)
-        m = m & ~eye & ~nose & ~teeth & ~jawline
-        row = rng.uniform(0.45, 1.0, S)[None, :]            # 줄마다 밝기 다르게
-        row = np.repeat(row[:, ::3], 3, axis=1)[:, :S]
-        edge = np.clip(e, 0, 1)
-        r = (255 * row * (0.55 + 0.45 * edge)).clip(0, 255)
-        surf = pygame.Surface((S, S), pygame.SRCALPHA)
-        rgb = np.zeros((S, S, 3), np.uint8)
-        rgb[..., 0] = r; rgb[..., 1] = (r * 0.08); rgb[..., 2] = (r * 0.06)
-        pygame.surfarray.blit_array(surf, rgb)
-        a = pygame.surfarray.pixels_alpha(surf)
-        a[:] = (m * 235).astype(np.uint8)
-        del a
-        self.skull_hot = surf.copy()
-        self.skull_hot.fill((255, 120, 120, 0), special_flags=pygame.BLEND_RGBA_ADD)
-        return surf
+        r = np.hypot(u, v)
+        shape = np.clip(1 - u ** 2, 0, 1) ** 0.8
+        lid = np.abs(v) < 0.5 * shape
+        seam = 0.12 * shape
+        top = seam - (seam + 0.5 * shape) * OPEN
+        bot = seam + (0.5 * shape - seam) * OPEN
+        ball = lid & (v > top) & (v < bot)
+        iris = r < 0.42
+        pupil = (np.abs(u) < 0.07 * np.sqrt(np.clip(1 - (v / 0.38) ** 2, 0, 1))) & (np.abs(v) < 0.38)
+        f = np.zeros_like(r)
+        skin = lid & ~ball
+        f[skin] = (0.32 + 0.18 * np.sin((v - seam) * 60))[skin]
+        eyeball = 0.35 + iris * (0.25 + 0.4 * np.abs(np.sin(np.arctan2(v, u) * 12)) * r / 0.42)
+        f[ball] = eyeball[ball]
+        f[ball & pupil] = 0
+        veins = ball & ~iris & (np.abs(np.sin(np.arctan2(v, u) * 7 + r * 9)) < 0.08)
+        f[veins] = 0.9
+        edge = lid & ((np.abs(v - top) < 0.022) | (np.abs(v - bot) < 0.022))
+        f[edge] = 1.0
+        if OPEN < 0.3:   # 속눈썹
+            for k in range(-7, 8):
+                uu = k * 0.11
+                y0 = 0.12 * max(0, 1 - uu ** 2) ** 0.8
+                for j in range(12):
+                    t = j / 11
+                    ix = int((uu + uu * 0.25 * t + 1) / 2 * S); iy = int((y0 + 0.16 * t * (1 - OPEN * 3) + 1) / 2 * S)
+                    if 0 <= ix < S and 0 <= iy < S:
+                        f[max(0, ix - 3):ix + 3, max(0, iy - 3):iy + 3] = 0.95
+        f = np.clip(f, 0, 1)
+        step = max(7, S // 44)
+        out = pygame.Surface((S + 8, S + 8), pygame.SRCALPHA)
+        out.blit(halftone(f, step, (60, 200, 255), rmax=step * 0.45, alpha=60), (1, 5))
+        out.blit(halftone(f, step, (255, 220, 70), rmax=step * 0.58, alpha=120), (7, 3))
+        out.blit(halftone(f, step, (255, 60, 30), rmax=step * 0.58), (4, 4))
+        return out
 
-    def draw_skull(self, fr, t, alpha):
-        S = self.sk_size
-        x0, y0 = self.sk_pos
-        k = int(t * 14)
-        rnd = random.Random(k)
-        self.skull.set_alpha(int(255 * alpha))
-        self.skull_hot.set_alpha(int(110 * alpha))
+    def _streaks(self):
+        """눈을 떴을 때 가로 빛줄기 (밝기 단계별)"""
+        W, H = self.W, self.H
+        g = pygame.Surface((W, H))
+        S = self.eye_S
+        cx = self.eye_pos[0] + S / 2; cy = self.eye_pos[1] + S / 2
+        pygame.draw.ellipse(g, (255, 60, 20), (cx - S * 1.2, cy - 7, S * 2.4, 14))
+        pygame.draw.ellipse(g, (255, 120, 60), (cx - S * 0.5, cy - 5, S, 10))
+        pygame.draw.circle(g, (255, 120, 60), (int(cx), int(cy)), int(S * 0.08))
+        rnd = random.Random(8)
+        for _ in range(3):
+            y = rnd.randint(int(H * 0.05), int(H * 0.6)); x = rnd.randint(int(W * 0.5), int(W * 0.95))
+            pygame.draw.ellipse(g, (230, 30, 10), (x - S * 0.6, y - 3, S * 1.2, 6))
+        sm = blur(g, 6); sm.blit(blur(g, 2), (0, 0), special_flags=pygame.BLEND_ADD)
+        levels = []
+        for k in range(1, 9):
+            c = sm.copy(); v = int(255 * k / 8)
+            c.fill((v, v, v), special_flags=pygame.BLEND_MULT)
+            levels.append(c)
+        return levels
+
+    def draw_eye(self, fr, t, alpha, op):
+        img = self.eye_frames[int(round(op * 9))]
+        S = img.get_height()
+        x0, y0 = self.eye_pos
+        rnd = random.Random(int(t * 14))
+        img.set_alpha(int(255 * alpha))
         y = 0
         while y < S:
-            h = rnd.randint(3, max(4, S // 18))
-            dx = 0
-            if rnd.random() < 0.3:
-                dx = rnd.randint(-S // 10, S // 10)
-            if rnd.random() < 0.06:
-                y += h
-                continue  # 줄 빠짐
-            area = pygame.Rect(0, y, S, min(h, S - y))
-            fr.blit(self.skull, (x0 + dx, y0 + y), area)
-            if rnd.random() < 0.35:
-                fr.blit(self.skull_hot, (x0 + dx + rnd.randint(4, 10), y0 + y), area)
+            h = rnd.randint(3, max(4, S // 20))
+            dx = rnd.randint(-S // 12, S // 12) if rnd.random() < 0.22 else 0
+            if rnd.random() > 0.05:
+                fr.blit(img, (x0 + dx, y0 + y), pygame.Rect(0, y, S, min(h, S - y)))
             y += h
-        # 지지직 블록
-        for _ in range(int(6 * alpha)):
-            bw = rnd.randint(S // 20, S // 5); bh = rnd.randint(2, 6)
-            pygame.draw.rect(fr, (rnd.randint(150, 255), 0, 0),
-                             (x0 + rnd.randint(-S // 8, S), y0 + rnd.randint(0, S), bw, bh))
+        if op > 0.25:
+            k = int(min(1, (op - 0.25) / 0.75 * alpha) * (0.85 + 0.15 * math.sin(t * 8)) * 8)
+            if k > 0:
+                fr.blit(self.streaks[min(7, k - 1)], (0, 0), special_flags=pygame.BLEND_ADD)
+            cx = x0 + S / 2 + 4; cy = y0 + S / 2 + 4
+            ph = S * 0.13 * op
+            pygame.draw.ellipse(fr, (255, 245, 220), (cx - S * 0.022, cy - ph, S * 0.044, ph * 2))
 
-    def _glow(self, R):
-        g = pygame.Surface((R * 2, R * 2))
-        for r in range(R, 0, -1):
-            k = (1 - r / R) ** 2
-            g.fill((0, 0, 0), None)
-        for r in range(R, 0, -1):
-            k = (1 - r / R) ** 2.2
-            pygame.draw.circle(g, (int(255 * k), int(40 * k * k), int(30 * k * k)), (R, R), r)
-        return g
-
-    def render(self, t, skull_a):
+    def render(self, t, eye_a, op):
         fr = self.frame
         fr.blit(self.bg, (0, 0))
         for x, surf, sp, off in self.cols:
             h = surf.get_height()
             y = -((off + sp * t) % (h - self.H)) if h > self.H else 0
             fr.blit(surf, (x, y))
-        if skull_a > 0:
-            self.draw_skull(fr, t, skull_a)
-            S = self.sk_size
-            pulse = 0.75 + 0.25 * math.sin(t * 9)
-            R = self.glow.get_width() // 2
-            for ex in (-0.32, 0.32):
-                cx = self.sk_pos[0] + (ex + 1) / 2 * S
-                cy = self.sk_pos[1] + (0.08 + 1) / 2 * S
-                sz = int(R * 2 * pulse * skull_a)
-                if sz > 2:
-                    gl = pygame.transform.smoothscale(self.glow, (sz, sz))
-                    fr.blit(gl, (cx - sz / 2, cy - sz / 2), special_flags=pygame.BLEND_ADD)
-                    pygame.draw.circle(fr, (255, int(200 * skull_a), int(180 * skull_a)), (int(cx), int(cy)), max(1, int(S * 0.018)))
+        if eye_a > 0:
+            self.draw_eye(fr, t, eye_a, op)
         fr.blit(self.scan, (0, 0))
         return fr
 
@@ -367,19 +397,31 @@ def bez(P0, P1, P2, P3, s):
     return (a * P0[0] + b * P1[0] + c * P2[0] + d * P3[0], a * P0[1] + b * P1[1] + c * P2[1] + d * P3[1])
 
 
-def draw_tentacles(screen, t, C, d, f, grow, W, H):
+def tent_poly(P, w0, N, wave):
+    pts = [bez(P[0], P[1], P[2], P[3], i / N) for i in range(N + 1)]
+    L, R = [], []
+    for i, p in enumerate(pts):
+        q = pts[min(i + 1, N)]; pr = pts[max(i - 1, 0)]
+        tx, ty = q[0] - pr[0], q[1] - pr[1]; l = math.hypot(tx, ty) or 1
+        nx, ny = -ty / l, tx / l
+        k = i / N
+        w = w0 * (1 - k) ** 0.9 * (1 + 0.35 * math.sin(k * 14 + wave)) + 1.5   # 울퉁불퉁
+        L.append((p[0] + nx * w, p[1] + ny * w)); R.append((p[0] - nx * w, p[1] - ny * w))
+    return pts, L + R[::-1]
+
+
+def draw_tentacles(mask, rim, t, C, d, f, grow, W, H):
+    """mask: 몸통 모양(흰색), rim: 빛나는 테두리"""
     if grow <= 0 or f < 5:
         return
     n = (-d[1], d[0])
     Fp = (C[0] + d[0] * f, C[1] + d[1] * f)
     flap_tip = reflect(C, C, d, f)          # 접힌 종이 끝 (원래 모서리)
     seeds = [(-0.55, 0.00, 1.0), (-0.2, 0.25, 0.85), (0.15, -0.2, 0.9), (0.45, 0.15, 0.7)]
-    rnd = random.Random(int(t * 20))
+    rw = max(2, H // 280)
     for idx, (side, tipoff, wmul) in enumerate(seeds):
-        # 뿌리: 벗겨진 틈 안쪽
         base = (Fp[0] - d[0] * f * 0.55 + n[0] * f * side * 0.8, Fp[1] - d[1] * f * 0.55 + n[1] * f * side * 0.8)
-        base = (min(W - 5, max(5, base[0])), min(H - 5, max(5, base[1])))
-        # 끝: 종이 끝 근처를 잡음
+        base = (min(W + 40, max(-40, base[0])), min(H + 40, max(-40, base[1])))
         tip = (flap_tip[0] + n[0] * f * tipoff * 0.35 - d[0] * f * 0.05 * idx,
                flap_tip[1] + n[1] * f * tipoff * 0.35 - d[1] * f * 0.05 * idx)
         ph = t * (3 + idx) + idx * 2
@@ -389,38 +431,36 @@ def draw_tentacles(screen, t, C, d, f, grow, W, H):
         g = min(1.0, max(0.0, grow * 1.25 - idx * 0.08))
         if g <= 0:
             continue
-        N = 34
-        pts = [bez(base, P1, P2, tip, g * i / N) for i in range(N + 1)]
-        w0 = max(8, f * 0.075) * wmul
-        left, right = [], []
-        for i, p in enumerate(pts):
-            q = pts[min(i + 1, N)] if i < N else p
-            pr = pts[i - 1] if i > 0 else p
-            tx, ty = q[0] - pr[0], q[1] - pr[1]
-            L = math.hypot(tx, ty) or 1
-            nx, ny = -ty / L, tx / L
-            w = w0 * (1 - i / N * 0.85) * (1 + 0.15 * math.sin(i * 0.9 + t * 12))
-            gx = rnd.randint(-6, 6) if rnd.random() < 0.12 else 0   # 글리치 흔들림
-            left.append((p[0] + nx * w + gx, p[1] + ny * w))
-            right.append((p[0] - nx * w + gx, p[1] - ny * w))
-        poly = left + right[::-1]
-        pygame.draw.polygon(screen, (95, 0, 0), poly)
-        inner = [((l[0] * 0.65 + r[0] * 0.35), (l[1] * 0.65 + r[1] * 0.35)) for l, r in zip(left, right)]
-        pygame.draw.lines(screen, (200, 10, 10), False, [((l[0] + r[0]) / 2, (l[1] + r[1]) / 2) for l, r in zip(left, right)], max(2, int(w0 * 0.9)))
-        pygame.draw.lines(screen, (255, 70, 60), False, inner, max(1, int(w0 * 0.25)))
-        # 마디 (가로로 찢어지는 조각)
-        for i in range(3, N, 4):
-            if rnd.random() < 0.5:
-                p = pts[i]
-                bw = int(w0 * rnd.uniform(1.2, 3.0))
-                pygame.draw.rect(screen, (rnd.randint(180, 255), 0, 0), (p[0] - bw / 2 + rnd.randint(-8, 8), p[1], bw, rnd.randint(2, 4)))
-        # 잡는 손가락
-        if g > 0.95:
-            e = pts[-1]
-            for a in (-0.9, -0.2, 0.5):
-                ang = math.atan2(pts[-1][1] - pts[-4][1], pts[-1][0] - pts[-4][0]) + a
-                L = w0 * 2.2
-                pygame.draw.line(screen, (230, 20, 20), e, (e[0] + math.cos(ang) * L, e[1] + math.sin(ang) * L), max(2, int(w0 * 0.35)))
+        # 자라는 만큼만 (곡선을 g에서 자름)
+        Q = [base, P1, P2, tip]
+        def sub(s0):
+            a = bez(*Q, 0); b1 = ((1 - s0) * Q[0][0] + s0 * Q[1][0], (1 - s0) * Q[0][1] + s0 * Q[1][1])
+            m1 = ((1 - s0) * Q[1][0] + s0 * Q[2][0], (1 - s0) * Q[1][1] + s0 * Q[2][1])
+            c1 = ((1 - s0) * b1[0] + s0 * m1[0], (1 - s0) * b1[1] + s0 * m1[1])
+            e = bez(*Q, s0)
+            m2 = ((1 - s0) * Q[2][0] + s0 * Q[3][0], (1 - s0) * Q[2][1] + s0 * Q[3][1])
+            m12 = ((1 - s0) * m1[0] + s0 * m2[0], (1 - s0) * m1[1] + s0 * m2[1])
+            c2 = ((1 - s0) * c1[0] + s0 * m12[0], (1 - s0) * c1[1] + s0 * m12[1])
+            return [a, b1, c1, c2] if False else [a, b1, c1, e]
+        Pg = sub(g)
+        w0 = max(10, f * 0.085) * wmul
+        pts, poly = tent_poly(Pg, w0, 40, ph)
+        pygame.draw.polygon(mask, (255, 255, 255, 255), poly)
+        pygame.draw.polygon(rim, (255, 40, 30, 255), poly, rw)
+        # 끝 갈고리
+        if g > 0.9:
+            e, b = pts[-1], pts[-6]
+            a0 = math.atan2(e[1] - b[1], e[0] - b[0])
+            L = w0 * 1.6
+            for a in (-0.35, 0.3):
+                c = 1 if a > 0 else -1
+                curl = 0.9 + 0.3 * math.sin(t * 10 + idx)
+                P2c = [e, (e[0] + math.cos(a0 + a) * L * 0.6, e[1] + math.sin(a0 + a) * L * 0.6),
+                       (e[0] + math.cos(a0 + a + c * curl) * L, e[1] + math.sin(a0 + a + c * curl) * L),
+                       (e[0] + math.cos(a0 + a + c * curl * 2.1) * L * 0.9, e[1] + math.sin(a0 + a + c * curl * 2.1) * L * 0.9)]
+                _, fp = tent_poly(P2c, max(3, w0 * 0.2), 14, 0)
+                pygame.draw.polygon(mask, (255, 255, 255, 255), fp)
+                pygame.draw.polygon(rim, (255, 40, 30, 255), fp, max(1, rw - 1))
 
 
 def glitch_blit(screen, layer, t, W, H):
@@ -522,6 +562,14 @@ def main():
     diag = math.hypot(W, H)
     shadow_lo = pygame.Surface((W // 8, H // 8), pygame.SRCALPHA)
     tent_layer = pygame.Surface((W, H), pygame.SRCALPHA)
+    tent_mask = pygame.Surface((W, H), pygame.SRCALPHA)
+    tent_rim = pygame.Surface((W, H), pygame.SRCALPHA)
+    dstep = max(5, H // 140)
+    dot_pat = pygame.Surface((W, H), pygame.SRCALPHA)
+    for yy in range(0, H, dstep):
+        for xx in range((yy // dstep % 2) * dstep // 2, W, dstep):
+            rr = dstep * (0.22 + 0.2 * math.sin(xx / 9.0) ** 2)
+            pygame.draw.circle(dot_pat, (210, 25, 18, 255), (xx, yy), max(1, rr))
     clock = pygame.time.Clock()
     start = pygame.time.get_ticks()
     frame_i = 0
@@ -563,10 +611,16 @@ def main():
             removed = clip_half(rect_poly, C, d, f, True)
             kept = clip_half(rect_poly, C, d, f, False)
             flap = [reflect(p, C, d, f) for p in removed]
-            skull_a = ease((t - 3.7) / 1.3) if t > 3.7 else 0
-            if t > 4.8 and rnd.random() < 0.25:
-                skull_a = min(1, skull_a + 0.4)
-            bf = back.render(t, skull_a)
+            eye_a = ease((t - 1.6) / 1.2) if t > 1.6 else 0
+            if t < 4.3:
+                op = 0.0
+            elif t < 4.6:
+                op = 0.33 * ease((t - 4.3) / 0.3)
+            elif t < 4.95:
+                op = 0.33 + 0.03 * math.sin(t * 40)
+            else:
+                op = 0.33 + 0.67 * ease((t - 4.95) / 0.15)
+            bf = back.render(t, eye_a, op)
             rb = bbox(removed, W, H)
             if rb:
                 tmp = pygame.Surface(rb.size)
@@ -585,8 +639,16 @@ def main():
             paper.draw(screen, C, d, f, removed, flap)
             if t > T_TENT:
                 grow = ease((t - T_TENT) / (T_SNAP - T_TENT - 0.15))
+                tent_mask.fill((0, 0, 0, 0)); tent_rim.fill((0, 0, 0, 0))
+                draw_tentacles(tent_mask, tent_rim, t, C, d, f, grow, W, H)
+                screen.blit(blur(tent_rim, 4), (0, 0), special_flags=pygame.BLEND_ADD)   # 빛 번짐
                 tent_layer.fill((0, 0, 0, 0))
-                draw_tentacles(tent_layer, t, C, d, f, grow, W, H)
+                tent_layer.blit(tent_mask, (0, 0))
+                tent_layer.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
+                dots = dot_pat.copy()
+                dots.blit(tent_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+                tent_layer.blit(dots, (0, 0))
+                tent_layer.blit(tent_rim, (0, 0))
                 glitch_blit(screen, tent_layer, t, W, H)
 
         # 다시 덮인 뒤 지지직
