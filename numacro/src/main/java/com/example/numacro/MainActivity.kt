@@ -119,7 +119,7 @@ class MainActivity : Activity() {
 
         // 3. 행동
         col.addView(card("행동", "3") {
-            addView(txt("패널의 [행동]을 누르고 게임 화면을 누르면 저장돼요. 짧게=터치, 끌기=드래그, 0.5초 넘게=꾹누르기.", 13f, color = Color.DKGRAY), gapTop(this, 6))
+            addView(txt("패널의 [행동]을 누르고 게임 화면을 누르면 저장돼요. 짧게=터치, 끌기=드래그, 0.5초 넘게=꾹누르기, 끌고 끝에서 멈추기=드래그+꾹. 손 떼면 게임에서도 바로 실행돼요.", 13f, color = Color.DKGRAY), gapTop(this, 6))
             actList = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.VERTICAL }
             addView(actList, gapTop(this, 6))
             addView(btn("행동 모두 지우기", Color.WHITE) { store.acts = emptyList(); refresh() }, gapTop(this, 8))
@@ -179,6 +179,7 @@ class MainActivity : Activity() {
             val d = when (a.type) {
                 1 -> "(${a.x.toInt()},${a.y.toInt()})→(${a.x2.toInt()},${a.y2.toInt()}) ${a.ms}ms"
                 2 -> "(${a.x.toInt()},${a.y.toInt()}) ${"%.1f".format(a.ms / 1000f)}초"
+                3 -> "(${a.x.toInt()},${a.y.toInt()})→(${a.x2.toInt()},${a.y2.toInt()}) ${a.ms}ms + 꾹 ${"%.1f".format(a.hold / 1000f)}초"
                 else -> "(${a.x.toInt()},${a.y.toInt()})"
             }
             row.addView(txt(d, 12f, color = Color.DKGRAY), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

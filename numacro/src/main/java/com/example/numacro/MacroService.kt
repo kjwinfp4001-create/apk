@@ -337,34 +337,61 @@ class MacroService : AccessibilityService() {
         lateinit var info: TextView
         fun upd() { info.text = "${list.size}개" }
 
+        var live = true          // 손 떼면 게임에서도 바로 실행
+        var replaying = false
+        lateinit var liveBtn: TextView
+        lateinit var rootRef: FrameLayout
+        var rootLp: WindowManager.LayoutParams? = null
+        fun setTouch(on: Boolean) {
+            val lp = rootLp ?: return
+            lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            rootRef.alpha = if (on) 1f else 0.4f
+            runCatching { wm.updateViewLayout(rootRef, lp) }
+        }
+
         val canvasView = object : View(this) {
-            var sx = 0f; var sy = 0f; var t0 = 0L; var cx = 0f; var cy = 0f; var down = false
+            val cur = ArrayList<FloatArray>(); var t0 = 0L; var down = false
+            fun drawPts(c: Canvas, pts: List<FloatArray>, ox: Float, oy: Float) {
+                for (k in 1 until pts.size) c.drawLine(pts[k - 1][0] - ox, pts[k - 1][1] - oy, pts[k][0] - ox, pts[k][1] - oy, line)
+            }
             override fun onDraw(c: Canvas) {
                 c.drawColor(Color.argb(50, 0, 0, 0))
                 val loc = IntArray(2); getLocationOnScreen(loc)
                 val ox = loc[0].toFloat(); val oy = loc[1].toFloat()
                 list.forEachIndexed { i, a ->
-                    if (a.type == 1) c.drawLine(a.x - ox, a.y - oy, a.x2 - ox, a.y2 - oy, line)
+                    if (a.type == 1 || a.type == 3) {
+                        if (a.pts.size >= 2) drawPts(c, a.pts, ox, oy) else c.drawLine(a.x - ox, a.y - oy, a.x2 - ox, a.y2 - oy, line)
+                    }
+                    if (a.type == 3) c.drawCircle(a.x2 - ox, a.y2 - oy, dp(20).toFloat(), fill)
                     val r = if (a.type == 2) dp(20).toFloat() else dp(14).toFloat()
                     c.drawCircle(a.x - ox, a.y - oy, r, fill)
                     c.drawText("${i + 1}", a.x - ox, a.y - oy + dp(5), num)
                 }
-                if (down) c.drawLine(sx - ox, sy - oy, cx - ox, cy - oy, line)
+                if (down) drawPts(c, cur, ox, oy)
             }
             override fun onTouchEvent(e: MotionEvent): Boolean {
+                if (replaying) return true
+                val t = (e.eventTime - t0).toFloat()
                 when (e.action) {
-                    MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; cx = sx; cy = sy; t0 = e.eventTime; down = true }
-                    MotionEvent.ACTION_MOVE -> { cx = e.rawX; cy = e.rawY }
+                    MotionEvent.ACTION_DOWN -> { t0 = e.eventTime; cur.clear(); cur += floatArrayOf(e.rawX, e.rawY, 0f); down = true }
+                    MotionEvent.ACTION_MOVE -> {
+                        for (hi in 0 until e.historySize) {
+                            cur += floatArrayOf(e.getHistoricalX(hi) + e.rawX - e.x, e.getHistoricalY(hi) + e.rawY - e.y, (e.getHistoricalEventTime(hi) - t0).toFloat())
+                        }
+                        cur += floatArrayOf(e.rawX, e.rawY, t)
+                    }
                     MotionEvent.ACTION_UP -> {
                         down = false
-                        val dt = e.eventTime - t0
-                        val dist = hypot(e.rawX - sx, e.rawY - sy)
-                        list += when {
-                            dist > dp(24) -> Act(1, sx, sy, e.rawX, e.rawY, max(100L, dt))
-                            dt >= 500 -> Act(2, sx, sy, ms = (dt / 100) * 100)
-                            else -> Act(0, sx, sy)
-                        }
+                        cur += floatArrayOf(e.rawX, e.rawY, t)
+                        val act = Logic.classify(cur.toList(), t, dp(24).toFloat(), dp(10).toFloat())
+                        list += act
                         upd()
+                        if (live) {
+                            // 기록 창을 잠깐 통과시키고 게임에 같은 동작 실행
+                            replaying = true; setTouch(false)
+                            h.postDelayed({ perform(act) { replaying = false; setTouch(true) } }, 30)
+                        }
                     }
                     MotionEvent.ACTION_CANCEL -> down = false
                 }
@@ -378,14 +405,22 @@ class MacroService : AccessibilityService() {
             background = bg(YELLOW, 8); setPadding(dp(8), dp(5), dp(8), dp(5))
         }
         upd()
+        liveBtn = small("게임 실행 켬", YELLOW, INK) {}
+        liveBtn.setOnClickListener {
+            live = !live
+            liveBtn.text = if (live) "게임 실행 켬" else "게임 실행 끔"
+            liveBtn.background = bg(if (live) YELLOW else Color.WHITE, 8, 2, YELLOW)
+        }
         topRightRow(root, listOf(
-            info,
+            info, liveBtn,
             small("취소", INK, Color.WHITE) { closeFull() },
             small("되돌리기", Color.WHITE, INK) { if (list.isNotEmpty()) list.removeAt(list.size - 1); upd(); canvasView.invalidate() },
             small("저장", YELLOW, INK) { store.acts = list; toast("행동 ${list.size}개 저장"); closeFull() }
         ))
-        toast("짧게=터치 · 끌기=드래그 · 0.5초 넘게=꾹누르기")
-        wm.addView(root, overlayLp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
+        toast("짧게=터치 · 끌기=드래그 · 0.5초 넘게=꾹 · 끌고 멈추기=드래그+꾹")
+        rootRef = root
+        rootLp = overlayLp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+        wm.addView(root, rootLp)
         fullView = root
     }
 
@@ -491,18 +526,48 @@ class MacroService : AccessibilityService() {
             scan()
             return
         }
-        val a = acts[i]
-        val path = Path().apply {
-            moveTo(a.x.coerceAtLeast(0f), a.y.coerceAtLeast(0f))
-            if (a.type == 1) lineTo(a.x2.coerceAtLeast(0f), a.y2.coerceAtLeast(0f))
+        perform(acts[i]) { h.postDelayed({ runStep(acts, i + 1) }, store.gapMs) }
+    }
+
+    /** 행동 하나를 실제로 실행 (드래그는 조각을 이어 붙여 원래 길·속도대로, 끝에서 꾹) */
+    private fun perform(a: Act, done: () -> Unit) {
+        val maxD = GestureDescription.getMaxGestureDuration()
+        fun pt(v: Float) = v.coerceAtLeast(0f)
+        val segs = ArrayList<Pair<Path, Long>>()
+        when (a.type) {
+            0, 2 -> segs += Path().apply { moveTo(pt(a.x), pt(a.y)) } to (if (a.type == 0) 60L else a.ms)
+            else -> {
+                for ((pts, d) in Logic.segments(a)) {
+                    segs += Path().apply {
+                        moveTo(pt(pts[0][0]), pt(pts[0][1]))
+                        for (k in 1 until pts.size) lineTo(pt(pts[k][0]), pt(pts[k][1]))
+                    } to d
+                }
+                if (a.type == 3 && a.hold > 0) {
+                    val e = if (a.pts.size >= 2) Logic.segments(a).last().first.last() else floatArrayOf(a.x2, a.y2)
+                    segs += Path().apply { moveTo(pt(e[0]), pt(e[1])) } to a.hold
+                }
+            }
         }
-        val dur = when (a.type) { 0 -> 60L; else -> a.ms }.coerceIn(1L, GestureDescription.getMaxGestureDuration())
-        val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, dur)).build()
-        val next = { h.postDelayed({ runStep(acts, i + 1) }, store.gapMs) }
-        val ok = dispatchGesture(g, object : GestureResultCallback() {
-            override fun onCompleted(d: GestureDescription?) { next() }
-            override fun onCancelled(d: GestureDescription?) { next() }
-        }, null)
-        if (!ok) next()
+        var prev: GestureDescription.StrokeDescription? = null
+        var finished = false
+        fun end() { if (!finished) { finished = true; done() } }
+        fun step(i: Int) {
+            if (i >= segs.size) { end(); return }
+            val (path, d0) = segs[i]
+            val d = d0.coerceIn(1L, maxD)
+            val more = i < segs.size - 1
+            val sd = try {
+                prev?.continueStroke(path, 0, d, more) ?: GestureDescription.StrokeDescription(path, 0, d, more)
+            } catch (e: Exception) { null }
+            if (sd == null) { end(); return }
+            prev = sd
+            val ok = dispatchGesture(GestureDescription.Builder().addStroke(sd).build(), object : GestureResultCallback() {
+                override fun onCompleted(g: GestureDescription?) { step(i + 1) }
+                override fun onCancelled(g: GestureDescription?) { end() }
+            }, null)
+            if (!ok) end()
+        }
+        step(0)
     }
 }
