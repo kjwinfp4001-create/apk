@@ -49,7 +49,7 @@ class MacroService : AccessibilityService() {
         instance = this
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         store = Store(this)
-        showPanel(); showFrame()
+        showPanel(); showFrame(); ensureLoop()
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
@@ -181,7 +181,7 @@ class MacroService : AccessibilityService() {
     }
 
     /** 다시 켜기 */
-    fun wake() { showPanel(); showFrame() }
+    fun wake() { showPanel(); showFrame(); ensureLoop() }
 
     private fun setPanelTouchable(on: Boolean) {
         val p = panel ?: return; val lp = panelLp ?: return
@@ -271,9 +271,6 @@ class MacroService : AccessibilityService() {
         root.addView(canvasView)
         // 오른쪽 위 작은 버튼
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        fun small(label: String, fill: Int, fg: Int, fn: () -> Unit) = pill(label, fill, fg, fn).apply {
-            textSize = 12f; setPadding(dp(10), dp(5), dp(10), dp(5)); background = bg(fill, 8, 2, YELLOW)
-        }
         row.addView(small("취소", INK, Color.WHITE) { closeFull() })
         row.addView(small("확인", YELLOW, INK) {
             val r = rect
@@ -281,7 +278,6 @@ class MacroService : AccessibilityService() {
             else {
                 store.range = intArrayOf(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
                 toast("인식 범위 저장"); closeFull()
-                readOnce()
             }
         }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6) })
         root.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
@@ -290,6 +286,21 @@ class MacroService : AccessibilityService() {
         wm.addView(root, overlayLp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
         fullView = root
         toast(if (rect == null) "끌어서 네모 그리기" else "새로 끌면 다시 그리기 · 왼쪽 위 손잡이로 옮기기")
+    }
+
+    private fun small(label: String, fill: Int, fg: Int, fn: () -> Unit) = pill(label, fill, fg, fn).apply {
+        textSize = 12f; setPadding(dp(10), dp(5), dp(10), dp(5)); background = bg(fill, 8, 2, YELLOW)
+    }
+
+    /** 오른쪽 위 작은 버튼 줄 */
+    private fun topRightRow(root: FrameLayout, views: List<View>) {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        views.forEachIndexed { i, v ->
+            row.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { if (i > 0) marginStart = dp(6) })
+        }
+        root.addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(36); marginEnd = dp(10)
+        })
     }
 
     private fun bottomBar(msg: String, buttons: List<Pair<String, () -> Unit>>): LinearLayout {
@@ -311,7 +322,7 @@ class MacroService : AccessibilityService() {
 
     private fun closeFull() {
         fullView?.let { runCatching { wm.removeView(it) } }; fullView = null
-        showPanel(); showFrame()
+        showPanel(); showFrame(); ensureLoop()
     }
 
     // ───────── 행동 기록 화면 ─────────
@@ -324,7 +335,7 @@ class MacroService : AccessibilityService() {
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = YELLOW; strokeWidth = dp(4).toFloat(); strokeCap = Paint.Cap.ROUND }
         val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK; textSize = dp(13).toFloat(); typeface = Typeface.DEFAULT_BOLD; textAlign = Paint.Align.CENTER }
         lateinit var info: TextView
-        fun upd() { info.text = "행동 ${list.size}개 · 짧게=터치 · 끌기=드래그 · 0.5초↑=꾹누르기" }
+        fun upd() { info.text = "${list.size}개" }
 
         val canvasView = object : View(this) {
             var sx = 0f; var sy = 0f; var t0 = 0L; var cx = 0f; var cy = 0f; var down = false
@@ -362,14 +373,18 @@ class MacroService : AccessibilityService() {
         }
         val root = FrameLayout(this)
         root.addView(canvasView)
-        val bar = bottomBar("", listOf(
-            "취소" to { closeFull() },
-            "되돌리기" to { if (list.isNotEmpty()) list.removeAt(list.size - 1); upd(); canvasView.invalidate() },
-            "저장" to { store.acts = list; toast("행동 ${list.size}개 저장"); closeFull() }
-        ))
-        info = bar.tag as TextView
+        info = TextView(this).apply {
+            setTextColor(INK); textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            background = bg(YELLOW, 8); setPadding(dp(8), dp(5), dp(8), dp(5))
+        }
         upd()
-        root.addView(bar, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
+        topRightRow(root, listOf(
+            info,
+            small("취소", INK, Color.WHITE) { closeFull() },
+            small("되돌리기", Color.WHITE, INK) { if (list.isNotEmpty()) list.removeAt(list.size - 1); upd(); canvasView.invalidate() },
+            small("저장", YELLOW, INK) { store.acts = list; toast("행동 ${list.size}개 저장"); closeFull() }
+        ))
+        toast("짧게=터치 · 끌기=드래그 · 0.5초 넘게=꾹누르기")
         wm.addView(root, overlayLp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT))
         fullView = root
     }
@@ -381,7 +396,7 @@ class MacroService : AccessibilityService() {
         if (store.acts.isEmpty()) { toast("먼저 [행동]으로 행동을 저장하세요"); return }
         running = true; hitCount = 0; cooldownUntil = 0
         showFrame(); refreshPanel()
-        scan()
+        ensureLoop()
     }
 
     fun stop() {
@@ -389,18 +404,21 @@ class MacroService : AccessibilityService() {
         setPanelTouchable(true); refreshPanel(); showFrame()
     }
 
-    private fun readOnce() { if (!running) capture { } }
+    // 숫자 읽기는 꺼져 있어도(시작 안 눌러도) 계속 돌고, 시작했을 때만 행동 실행
+    private var loopOn = false
+    private fun ensureLoop() { if (!loopOn) { loopOn = true; scan() } }
 
     private fun scan() {
-        if (!running) return
-        if (playing || busy) { h.postDelayed({ scan() }, 100); return }
+        if (panel == null && !running) { loopOn = false; return }   // 작동 멈춤 → 읽기도 멈춤
+        if (playing || busy || fullView != null || store.range == null) { h.postDelayed({ scan() }, 300); return }
         capture { v ->
-            if (!running) return@capture
-            if (v != null && System.currentTimeMillis() >= cooldownUntil &&
-                Logic.hit(v, store.target, store.cond)) hitCount++ else hitCount = 0
-            // 잘못 읽는 걸 막으려고 두 번 연속 맞아야 실행
-            if (hitCount >= 2) { hitCount = 0; play() }
-            else h.postDelayed({ scan() }, store.scanMs)
+            if (running) {
+                if (v != null && System.currentTimeMillis() >= cooldownUntil &&
+                    Logic.hit(v, store.target, store.cond)) hitCount++ else hitCount = 0
+                // 잘못 읽는 걸 막으려고 두 번 연속 맞아야 실행
+                if (hitCount >= 2) { hitCount = 0; play(); return@capture }
+            } else hitCount = 0
+            h.postDelayed({ scan() }, store.scanMs)
         }
     }
 
@@ -465,11 +483,12 @@ class MacroService : AccessibilityService() {
     }
 
     private fun runStep(acts: List<Act>, i: Int) {
-        if (!running) { playing = false; setPanelTouchable(true); return }
+        if (!running) { playing = false; setPanelTouchable(true); scan(); return }
         if (i >= acts.size) {
             playing = false; setPanelTouchable(true)
             if (store.after == 1) { stop(); toast("행동 끝 → 정지") }
-            else { cooldownUntil = System.currentTimeMillis() + 1000; scan() }
+            else cooldownUntil = System.currentTimeMillis() + 1000
+            scan()
             return
         }
         val a = acts[i]
