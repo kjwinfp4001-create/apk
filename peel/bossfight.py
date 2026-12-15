@@ -882,9 +882,9 @@ class BossGame:
             cx, cy = self.mouse
             if poisoned and random.random() < 0.5:
                 cx += random.uniform(-4, 4) * u
-            B.draw_arrow(fr, cx, cy, self.cur_scale(), hit=self.hit_flash)
             if poisoned:
-                pygame.draw.circle(fr, (170, 60, 200), (int(c[0]), int(c[1])), int(r + 4 * u), 2)
+                B.glitch_outline(fr, cx, cy, self.cur_scale(), e)
+            B.draw_arrow(fr, cx, cy, self.cur_scale(), hit=self.hit_flash)
         B.draw_hearts(fr, 20 * u, H - 46 * u, max(0, self.hp), self.hpmax, size=int(18 * u))
 
     @staticmethod
@@ -1073,8 +1073,8 @@ class Bot:
             if best is None or d < best[0]: best = (d, p)
         if best and best[0] < 500 * u:
             p = best[1]
-            self.move((p.x - 5 * u, p.y - 8 * u), dt, 2600 * u)
-            return out(best[0] < 45 * u)
+            self.move((p.x + p.vx * 0.12 - 5 * u, p.y + p.vy * 0.12 - 8 * u), dt, 2600 * u)
+            return out(best[0] < 60 * u)
         # 피하기
         push = [0.0, 0.0]
         for p in g.projs:

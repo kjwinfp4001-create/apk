@@ -470,6 +470,19 @@ def draw_arrow(dst, x, y, scale, hit=0.0, alpha=255):
     pygame.draw.polygon(dst, (0, 0, 0), pts, max(1, int(scale * 0.8)))
 
 
+def glitch_outline(dst, x, y, s, t):
+    """맞은 뒤(독) 커서 둘레 붉은 글리치 테두리"""
+    rnd = random.Random(int(t * 20))
+    for k, col in enumerate(((255, 30, 20), (255, 90, 60), (180, 0, 0))):
+        dx, dy = rnd.uniform(-3, 3) * s * 0.6, rnd.uniform(-2, 2) * s * 0.6
+        sc = s * (1.12 + 0.06 * k)
+        pts = [(x + dx + a * sc - 1.5 * s * (1.12 + 0.06 * k - 1), y + dy + b * sc - 1.5 * s * (1.12 + 0.06 * k - 1)) for a, b in ARROW]
+        pygame.draw.polygon(dst, col, pts, max(2, int(s)))
+    for _ in range(2):
+        yy = y + rnd.uniform(0, 20 * s)
+        pygame.draw.line(dst, (255, 40, 30), (x - 6 * s, yy), (x + 14 * s, yy), 2)
+
+
 def draw_hearts(dst, x, y, hp, hpmax, size=18):
     for i in range(hpmax):
         cx = x + i * (size + 6) + size / 2; cy = y + size / 2
