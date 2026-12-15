@@ -4,7 +4,10 @@
 - 개발자 창과 게임 창은 서로 다른 프로세스라 어느 쪽을 닫아도 다른 쪽은 계속 돌아간다.
 """
 import copy
-import multiprocessing as mp
+import json
+import socket
+import subprocess
+import sys
 import os
 import queue
 
@@ -70,11 +73,15 @@ class DevLink:
             self.focus_panel()
             return True
         self.enter_test_save()
-        ctx = mp.get_context("spawn")
-        self.cmd_q, self.state_q = ctx.Queue(), ctx.Queue()
         try:
-            self.proc = ctx.Process(target=_panel_main, args=(self.cmd_q, self.state_q, find_font()), daemon=True)
-            self.proc.start()
+            chan = Chan()
+            if getattr(sys, "frozen", False):
+                cmd = [sys.executable]
+            else:
+                cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "main.py")]
+            cmd += ["--devpanel", str(chan.port), find_font() or "-"]
+            self.proc = PanelProc(subprocess.Popen(cmd, close_fds=True))
+            self.cmd_q = self.state_q = chan
         except Exception as e:                      # 창을 못 열어도 게임은 계속된다
             print("[dev] 개발자 창을 열지 못했어요:", e)
             self.proc = None
@@ -451,6 +458,98 @@ class DevLink:
                        (int(getattr(h, "x", 0)) - 14, int(getattr(h, "y", 0)) - 16), (255, 200, 160), shadow=None)
 
 
-def _panel_main(cmd_q, state_q, font_path):
-    import devpanel
-    devpanel.run_panel(cmd_q, state_q, font_path)
+class PanelProc:
+    """개발자 창 프로세스(별도 실행). 게임을 다시 켜지 않고 '--devpanel' 로만 실행한다."""
+    def __init__(self, p):
+        self.p = p
+        self.pid = p.pid
+
+    def is_alive(self):
+        return self.p.poll() is None
+
+    def join(self, t=None):
+        try:
+            self.p.wait(t)
+        except Exception:
+            pass
+
+    def terminate(self):
+        try:
+            self.p.terminate()
+        except Exception:
+            pass
+
+
+class Chan:
+    """게임↔개발자 창 통신: 내 PC(127.0.0.1) 소켓, 한 줄에 JSON 하나. 큐처럼 put / get_nowait 를 쓴다."""
+    def __init__(self, port=None):
+        self.buf, self.out, self.srv, self.conn = b"", [], None, None
+        if port is None:                            # 게임 쪽: 듣고 있다가 개발자 창이 붙으면 연결
+            self.srv = socket.socket()
+            self.srv.bind(("127.0.0.1", 0))
+            self.srv.listen(1)
+            self.srv.setblocking(False)
+            self.port = self.srv.getsockname()[1]
+        else:                                       # 개발자 창 쪽: 게임에 접속
+            self.port = port
+            c = socket.create_connection(("127.0.0.1", port), 10)
+            c.setblocking(False)
+            self.conn = c
+
+    def _link(self):
+        if self.conn is None and self.srv is not None:
+            try:
+                self.conn, _ = self.srv.accept()
+                self.conn.setblocking(False)
+            except (BlockingIOError, OSError):
+                return False
+        return self.conn is not None
+
+    def _flush(self):
+        if not self._link():
+            return
+        while self.out:
+            data = self.out[0]
+            try:
+                n = self.conn.send(data)
+            except (BlockingIOError, InterruptedError):
+                return
+            except OSError:
+                self.conn, self.out = None, []
+                return
+            if n < len(data):
+                self.out[0] = data[n:]
+                return
+            self.out.pop(0)
+
+    def put(self, m):
+        if len(self.out) < 200:
+            self.out.append((json.dumps(m) + "\n").encode("utf-8"))
+        self._flush()
+
+    put_nowait = put
+
+    def get_nowait(self):
+        self._flush()
+        if self._link():
+            try:
+                d = self.conn.recv(65536)
+                if d:
+                    self.buf += d
+                elif d == b"":
+                    self.conn = None
+            except (BlockingIOError, InterruptedError):
+                pass
+            except OSError:
+                self.conn = None
+        if b"\n" in self.buf:
+            line, self.buf = self.buf.split(b"\n", 1)
+            return json.loads(line.decode("utf-8"))
+        raise queue.Empty
+
+    def close(self):
+        for x in (self.conn, self.srv):
+            try:
+                x.close()
+            except Exception:
+                pass

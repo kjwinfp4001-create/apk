@@ -168,8 +168,18 @@ class Game:
 
 
 if __name__ == "__main__":
-    import multiprocessing
-    multiprocessing.freeze_support()          # exe에서 개발자 창(별도 프로세스)이 열리도록
+    if "--devpanel" in sys.argv:                  # 개발자 창 전용 실행: 게임은 절대 켜지 않는다
+        i = sys.argv.index("--devpanel")
+        try:
+            port, fp = int(sys.argv[i + 1]), sys.argv[i + 2]
+            import devlink
+            import devpanel
+            ch = devlink.Chan(port)
+            devpanel.run_panel(ch, ch, None if fp == "-" else fp)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+        sys.exit(0)
     if "--selftest" in sys.argv:
         os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
         os.environ.setdefault("SDL_AUDIODRIVER", "dummy")
