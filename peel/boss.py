@@ -70,7 +70,15 @@ def glitch_slices(dst, img, pos, t, amt=1.0, seed=0):
         y += h
 
 
-def composite_tentacles(dst, mask, rim, dots, bb, t):
+def body_texture(dots):
+    """촉수 몸통 무늬(어두운 빨강 + 점)를 미리 한 장으로 구움"""
+    tex = pygame.Surface(dots.get_size(), pygame.SRCALPHA)
+    tex.fill((70, 0, 0, 255))
+    tex.blit(dots, (0, 0))
+    return tex.convert_alpha()
+
+
+def composite_tentacles(dst, mask, rim, tex, bb, t):
     """촉수 마스크·테두리에서 그려진 영역(bb)만 합성 (전체 화면 대신)"""
     bb = bb.clip(mask.get_rect())
     if bb.w < 2 or bb.h < 2:
@@ -79,22 +87,20 @@ def composite_tentacles(dst, mask, rim, dots, bb, t):
     if Q["q"] >= 2:
         lo = pygame.transform.smoothscale(r, (max(1, bb.w // 8), max(1, bb.h // 8)))
         dst.blit(pygame.transform.smoothscale(lo, bb.size), bb.topleft, special_flags=pygame.BLEND_ADD)
-    L = pygame.Surface(bb.size, pygame.SRCALPHA)
-    L.blit(m, (0, 0))
-    L.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
-    dd = dots.subsurface(bb).copy()
-    dd.blit(m, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-    L.blit(dd, (0, 0)); L.blit(r, (0, 0))
+    L = tex.subsurface(bb).copy()                       # 구워 둔 무늬에서 촉수 모양만 남김
+    L.blit(m, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    L.blit(r, (0, 0))
     if Q["q"] == 0:
         dst.blit(L, bb.topleft)
         return
     rnd = random.Random(int(t * 16) + 7)
     y = 0
+    step = max(8, bb.h // 12)
     while y < bb.h:
-        h = rnd.randint(4, max(6, bb.h // 30))
+        h = rnd.randint(step // 2, step)
         dx = rnd.randint(-dst.get_width() // 60, dst.get_width() // 60) if rnd.random() < 0.3 else 0
         area = pygame.Rect(0, y, bb.w, min(h, bb.h - y))
-        if rnd.random() < 0.2:
+        if Q["q"] >= 2 and rnd.random() < 0.15:
             dst.blit(L, (bb.x + dx + rnd.randint(4, 10), bb.y + y), area, special_flags=pygame.BLEND_ADD)
         if rnd.random() > 0.04:
             dst.blit(L, (bb.x + dx, bb.y + y), area)
@@ -413,6 +419,7 @@ class Tentacles:
         for y in range(0, H, d):
             for x in range((y // d % 2) * d // 2, W, d):
                 pygame.draw.circle(self.dots, (210, 25, 18, 255), (x, y), max(1, d * (0.22 + 0.2 * math.sin(x / 9.0) ** 2)))
+        self.dots = body_texture(self.dots)
         self.rw = max(2, H // 280)
 
     def draw(self, dst, t, curves):

@@ -540,6 +540,8 @@ class Peeler:
             for xx in range((yy // dstep % 2) * dstep // 2, W, dstep):
                 rr = dstep * (0.22 + 0.2 * math.sin(xx / 9.0) ** 2)
                 pygame.draw.circle(self.dot_pat, (210, 25, 18, 255), (xx, yy), max(1, rr))
+        import boss as _B0
+        self.dot_pat = _B0.body_texture(self.dot_pat)
 
     def dir(self, f, t):
         prog = min(1, f / self.fmax)

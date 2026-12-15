@@ -216,7 +216,7 @@ class Pattern:
             for i, w in enumerate(self.walls):
                 e2 = e - w["t"]
                 if e2 < -0.45: alive = True; continue
-                thick = 46 * u
+                thick = 150 * u
                 span = W if w["vert"] else H
                 travel = (H if w["vert"] else W) if False else (W if w["vert"] else H)
                 speed = 560 * u
@@ -344,7 +344,13 @@ class BossGame:
         self.epos = (W * 0.78, H * 0.30)
         self.forced = None; self.flash = 0.0; self.alarm = False
         self.talk = None; self.final_t = None; self.tired = False; self.tired_drop = 0.0
-        self.wall_cache = {}; self.turret_img = pygame.transform.smoothscale(self.eye.frames["angry"], (int(110 * self.u), int(110 * self.u)))
+        self.wall_cache = {}
+        for vert in (True, False):                     # 파일 더미 벽을 미리 만들어 둠 (전투 중 끊김 방지)
+            pile, pad = self._pile(H if vert else W, int(150 * self.u))
+            self.wall_cache[(vert, int(150 * self.u))] = (pygame.transform.rotate(pile, 90) if not vert else pile, pad)
+        tp = os.environ.get("PEEL_TEST_PATS")
+        if tp: self.bag = tp.split(",")[::-1]
+        self.turret_img = pygame.transform.smoothscale(self.eye.frames["angry"], (int(110 * self.u), int(110 * self.u)))
 
     # ---------- 도우미
     def sfx(self, key, vol=1.0):
@@ -380,47 +386,73 @@ class BossGame:
         self.fr.blit(im, (p[0] - im.get_width() / 2, p[1] - im.get_height() / 2))
         pygame.draw.ellipse(self.fr, (255, 245, 220), (p[0] - 3 * self.u, p[1] - 12 * self.u * k, 6 * self.u, 24 * self.u * k))
 
+    def _pile(self, length, TW):
+        """기울어진 파일이 3~4줄로 마구 쌓인 세로 더미 (한 번만 만들어 둠)"""
+        rnd = random.Random(2)
+        pad = int(20 * self.u)
+        col = pygame.Surface((TW + pad * 2, length), pygame.SRCALPHA)
+        isz = self.icon_size
+        lanes = max(1, int(TW / (34 * self.u)))
+        for lane in range(lanes):
+            y = -20 * self.u + rnd.uniform(0, 18 * self.u)
+            while y < length + 20 * self.u:
+                sz = int(rnd.uniform(30, 46) * self.u)
+                im = self.files[rnd.randrange(len(self.files))]
+                x0 = (im.get_width() - isz) // 2
+                pg = im.subsurface((max(0, x0), 0, min(isz, im.get_width()), min(int(isz * 1.25), im.get_height())))
+                pg = pygame.transform.rotate(pygame.transform.smoothscale(pg, (sz, int(sz * 1.25))), rnd.uniform(-40, 40))
+                cx = pad + (lane + 0.5) * TW / lanes + rnd.uniform(-10, 10) * self.u
+                col.blit(pg, (cx - pg.get_width() / 2, y - pg.get_height() / 2))
+                y += rnd.uniform(13, 21) * self.u
+        out = pygame.Surface(col.get_size(), pygame.SRCALPHA)
+        ol = pygame.mask.from_surface(col).outline()
+        if ol:
+            gl = pygame.Surface(col.get_size(), pygame.SRCALPHA)
+            pygame.draw.lines(gl, (255, 50, 30, 255), False, ol, max(2, int(3 * self.u)))
+            out.blit(B.blur(gl, 3), (0, 0))
+        out.blit(col, (0, 0))
+        return out.convert_alpha(), pad
+
     def draw_wall(self, w, pos, thick, warn=False):
-        """파일을 쌓은 벽 (틈 하나). 부딪히는 사각형들을 돌려줌"""
+        """쏟아진 파일 더미 벽 (틈 하나). 부딪히는 사각형들을 돌려줌"""
         W, H, u = self.W, self.H, self.u
         vert = w["vert"]
         span = H if vert else W
         key = (vert, int(thick))
         if key not in self.wall_cache:
-            s = pygame.Surface((int(thick), span) if vert else (span, int(thick)), pygame.SRCALPHA)
-            step = int(thick * 0.9)
-            isz = self.icon_size
-            for i in range(0, span + step, step):
-                im = self.files[(i // step) % len(self.files)]
-                x0 = (im.get_width() - isz) // 2
-                page = im.subsurface((max(0, x0), 0, min(isz, im.get_width()), min(int(isz * 1.25), im.get_height())))
-                page = pygame.transform.smoothscale(page, (int(thick), int(thick * 1.1)))
-                s.blit(page, (0, i) if vert else (i, 0))
-            edge = pygame.Surface(s.get_size(), pygame.SRCALPHA); edge.fill((255, 40, 30, 60))
-            s.blit(edge, (0, 0))
-            self.wall_cache[key] = s.convert_alpha()
-        img = self.wall_cache[key]
+            pile, pad = self._pile(span, int(thick))
+            if not vert:
+                pile = pygame.transform.rotate(pile, 90)
+            self.wall_cache[key] = (pile, pad)
+        img, pad = self.wall_cache[key]
         gap = self.r_pass * 2.0
         gc = w["gap"] * span
         a0, a1 = gc - gap / 2, gc + gap / 2
-        rects = []
         if vert:
             r1 = pygame.Rect(int(pos), 0, int(thick), int(a0)); r2 = pygame.Rect(int(pos), int(a1), int(thick), int(span - a1))
         else:
             r1 = pygame.Rect(0, int(pos), int(a0), int(thick)); r2 = pygame.Rect(int(a1), int(pos), int(span - a1), int(thick))
-        for rr in (r1, r2):
-            if rr.w > 0 and rr.h > 0:
-                area = pygame.Rect(0, rr.y, rr.w, rr.h) if vert else pygame.Rect(rr.x, 0, rr.w, rr.h)
-                if warn:
-                    pygame.draw.rect(self.fr, (255, 40, 30), rr, 3)
-                else:
-                    self.fr.blit(img, rr.topleft, area)
-                    pygame.draw.rect(self.fr, (255, 60, 40), rr, 2)
-                rects.append(rr)
-        # 틈 표시 (빛나는 테두리)
+        rects = [rr for rr in (r1, r2) if rr.w > 0 and rr.h > 0]
+        if warn:
+            for rr in rects:
+                pygame.draw.rect(self.fr, (255, 40, 30), rr, max(2, int(3 * u)))
+            return []
+        # 더미 그림을 틈만 빼고 두 조각으로
+        if vert:
+            ox = int(pos) - pad
+            self.fr.blit(img, (ox, 0), pygame.Rect(0, 0, img.get_width(), int(a0)))
+            self.fr.blit(img, (ox, int(a1)), pygame.Rect(0, int(a1), img.get_width(), span - int(a1)))
+            pygame.draw.line(self.fr, (255, 90, 60), (pos, a0), (pos + thick, a0), 2)
+            pygame.draw.line(self.fr, (255, 90, 60), (pos, a1), (pos + thick, a1), 2)
+        else:
+            oy = int(pos) - pad
+            self.fr.blit(img, (0, oy), pygame.Rect(0, 0, int(a0), img.get_height()))
+            self.fr.blit(img, (int(a1), oy), pygame.Rect(int(a1), 0, span - int(a1), img.get_height()))
+            pygame.draw.line(self.fr, (255, 90, 60), (a0, pos), (a0, pos + thick), 2)
+            pygame.draw.line(self.fr, (255, 90, 60), (a1, pos), (a1, pos + thick), 2)
         gp = pygame.Rect(int(pos), int(a0), int(thick), int(gap)) if vert else pygame.Rect(int(a0), int(pos), int(gap), int(thick))
-        pygame.draw.rect(self.fr, (255, 230, 120), gp, 1)
-        return [] if warn else rects
+        pygame.draw.rect(self.fr, (255, 230, 120), gp, max(1, int(2 * u)))
+        return rects
 
     def shoot(self, fi, a, b, sp, spin=None, quiet=False, glow=False):
         dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy) or 1
@@ -683,7 +715,7 @@ class BossGame:
                 if self.phase == 2: self.bag += ["laser", "wall", "grab"]
                 random.shuffle(self.bag)
             kinds = [p.kind for p in self.pats]
-            pick = next((k for k in self.bag if k not in kinds and not (k == "grab" and "grab" in kinds)), self.bag[0])
+            pick = self.bag[-1] if os.environ.get("PEEL_TEST_PATS") else next((k for k in self.bag if k not in kinds and not (k == "grab" and "grab" in kinds)), self.bag[0])
             self.bag.remove(pick)
             self.pats.append(Pattern(pick, e, self))
             self.next_pat = e + (0.2 if len(self.pats) >= conc else 0.9 if conc > 1 else 0.2)
