@@ -1,0 +1,26 @@
+name: python공부 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["pystudy/**", ".github/workflows/pystudy.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :pystudy:assembleDebug --no-daemon
+      - run: cp pystudy/build/outputs/apk/debug/pystudy-debug.apk PythonStudy.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: PythonStudy-apk, path: PythonStudy.apk }
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "pystudy-${{ github.run_number }}"
+          name: "python공부 ${{ github.run_number }}"
+          files: PythonStudy.apk
