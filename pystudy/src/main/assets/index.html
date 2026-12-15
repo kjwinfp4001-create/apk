@@ -15,7 +15,6 @@ body{font-family:-apple-system,'Noto Sans KR','Apple SD Gothic Neo','Malgun Goth
 .top{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .top img{width:40px;height:40px;image-rendering:pixelated;border-radius:12px}
 .top h1{font-size:22px;margin:0;font-weight:800}
-.pearl{margin-left:auto;background:var(--soft);color:var(--acc);font-weight:700;border-radius:999px;padding:6px 12px;font-size:14px}
 .btn{display:block;width:100%;font:inherit;font-size:17px;font-weight:700;color:var(--text);background:var(--card);border:none;border-radius:20px;padding:18px 20px;margin:10px 0;text-align:left;cursor:pointer;box-shadow:0 2px 8px rgba(22,33,58,.07)}
 .btn:active{transform:scale(.98)}
 .btn.y{background:var(--acc);color:#fff}.btn.y small{color:#dbe5ff}
@@ -207,10 +206,10 @@ const ALL=STAGES.flatMap(s=>s.items);
 
 // ===== 저장 =====
 const KEY="pystudy_v1";
-let S={pearl:0,clear:{},stat:{},wrong:{}};
+let S={clear:{},stat:{},wrong:{}};
 try{const t=localStorage.getItem(KEY);if(t)S=Object.assign(S,JSON.parse(t))}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-function mark(it,ok){const s=S.stat[it.id]||(S.stat[it.id]={o:0,x:0});if(ok){s.o++;S.pearl+=1}else{s.x++;S.wrong[it.id]=1}save()}
+function mark(it,ok){const s=S.stat[it.id]||(S.stat[it.id]={o:0,x:0});if(ok){s.o++}else{s.x++;S.wrong[it.id]=1}save()}
 function unlocked(i){return i===0||!!(S.clear[i-1])}
 
 // ===== 도구 =====
@@ -220,7 +219,7 @@ const shuf=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const norm=t=>t.toLowerCase().replace(/\s+/g," ").trim().replace(/\(\s*\)$/,"").replace(/\s*([=+\-*%()\[\],.])\s*/g,"$1");
 function isRight(it,v){const n=norm(v);if(!n)return false;return it.ans.some(a=>{const m=norm(a);return n===m||n===m.replace(/^pygame\./,"")||norm(n.replace(/\(.*\)$/,""))===m})}
-function topbar(){return `<div class="top"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAC+klEQVR4Xu2bQWsTQRTHkxp60QRFFIWWeqgXb2LFg0IFEepBD1IVvalULQl+A6GfQVJEoXhT1J68WPGi4EWkeJOCPSgVFUWUBi/FZGVm83Yzk52dmTcpODvvByndmdnJznv/vPdm2S2XNETvL0W6Mf8z5QMPynnXp+z0feEyKkNkGqB2+IzXXlex/vZp33qFhqIuvBfZCENCbxSViv6pTZwW1J0YQO4oMr1r5QbgAS/qlEL6QJAXfwIBUgFLRB2/A3/9zm3uvvnZm1ZuDFoBzPmVxFwsBnjA2stnwlWOHj8Ve/5GA3X1QSuA0aOA7BhQvzsfW/h6XSwoHu7MtXjt4s/cflvWXi0Jp6ysfOXHoIjRySnbKTmkADBb1MmOAc2Z2VzLVi/8yOxvPdrF26FfPpbR9QPgeRnV9esgBSQWUsQAHeA5mer570ITHLce746V0e2Xj1WMHDvJuz6/fiEMgXYspIBUAbg6oHrum5XxYXzryZ5YCZbnjxw9YfR9jYV7fFzz6rXc8aQA1xhgGztai3tjz0/HeXyzaF6ZMZqaFABmst0Nbjv7xcjCMtjzNgtSgGsW8B1SgHMW8BxSQJoFcJWg75ACKAYEjn0dsP5nMCarbY3nGfR8llAMwMaAT6vLlrYWGRs/xBsGNY/trhQgBdjWAfIjFtMf3xkpYXHfQaNx9xt/jcZdbqbiZdBdYSToGACYetYU2bPGIO9qUwxIswBuL6CLAbYK0cUApUKQ108KSLOA2RMichaw9bAObAywvadJdUAX5yygiwEyOsWoYoBWGZQFcDhnAZ1HbdF6WgVlARzoGAC7OVcGNQ/FACTWu8F2t3Ta0on/mZt6g/xqN+aWjvAJ2kPdChZXyFIliI4B7XKbe+DW8wk3V2KBktSsgFVCe4HENMg86jtBK4C9SVZhf9hj49jdlO8ErQBGsr0f3rHfMZ76xcavD3ztiQKgIQR619r3JuXw9vFCK2Hj96qw5r4YIA8oEllr61MAEPTL0zK+GkP36jzjH5Cj7EKA44e3AAAAAElFTkSuQmCC" alt=""><h1>python공부</h1><div class="pearl">진주 ${S.pearl}</div></div>`}
+function topbar(){return `<div class="top"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAC+klEQVR4Xu2bQWsTQRTHkxp60QRFFIWWeqgXb2LFg0IFEepBD1IVvalULQl+A6GfQVJEoXhT1J68WPGi4EWkeJOCPSgVFUWUBi/FZGVm83Yzk52dmTcpODvvByndmdnJznv/vPdm2S2XNETvL0W6Mf8z5QMPynnXp+z0feEyKkNkGqB2+IzXXlex/vZp33qFhqIuvBfZCENCbxSViv6pTZwW1J0YQO4oMr1r5QbgAS/qlEL6QJAXfwIBUgFLRB2/A3/9zm3uvvnZm1ZuDFoBzPmVxFwsBnjA2stnwlWOHj8Ve/5GA3X1QSuA0aOA7BhQvzsfW/h6XSwoHu7MtXjt4s/cflvWXi0Jp6ysfOXHoIjRySnbKTmkADBb1MmOAc2Z2VzLVi/8yOxvPdrF26FfPpbR9QPgeRnV9esgBSQWUsQAHeA5mer570ITHLce746V0e2Xj1WMHDvJuz6/fiEMgXYspIBUAbg6oHrum5XxYXzryZ5YCZbnjxw9YfR9jYV7fFzz6rXc8aQA1xhgGztai3tjz0/HeXyzaF6ZMZqaFABmst0Nbjv7xcjCMtjzNgtSgGsW8B1SgHMW8BxSQJoFcJWg75ACKAYEjn0dsP5nMCarbY3nGfR8llAMwMaAT6vLlrYWGRs/xBsGNY/trhQgBdjWAfIjFtMf3xkpYXHfQaNx9xt/jcZdbqbiZdBdYSToGACYetYU2bPGIO9qUwxIswBuL6CLAbYK0cUApUKQ108KSLOA2RMichaw9bAObAywvadJdUAX5yygiwEyOsWoYoBWGZQFcDhnAZ1HbdF6WgVlARzoGAC7OVcGNQ/FACTWu8F2t3Ta0on/mZt6g/xqN+aWjvAJ2kPdChZXyFIliI4B7XKbe+DW8wk3V2KBktSsgFVCe4HENMg86jtBK4C9SVZhf9hj49jdlO8ErQBGsr0f3rHfMZ76xcavD3ztiQKgIQR619r3JuXw9vFCK2Hj96qw5r4YIA8oEllr61MAEPTL0zK+GkP36jzjH5Cj7EKA44e3AAAAAElFTkSuQmCC" alt=""><h1>python공부</h1></div>`}
 function back(fn){return `<button class="back" id="bk">◀ 뒤로</button>`}
 function onBack(fn){$("#bk").onclick=fn}
 
@@ -297,33 +296,13 @@ function quiz(items,si){
       const good=b.dataset.id===it.id;mark(it,good);if(good){ok++;if(si<0)delete S.wrong[it.id],save()}
       b.classList.add(good?"ok":"no");if(!good)app.querySelector(`[data-id="${it.id}"]`).classList.add("ok");
       $("#pb").style.width=((i+1)/items.length*100)+"%";
-      $("#mg").className="msg "+(good?"ok":"no");$("#mg").innerHTML=good?"정답! +진주 1":`땡! <span class="code" style="font-size:15px">${esc(it.code)}</span> : ${esc(it.fn)}`;
+      $("#mg").className="msg "+(good?"ok":"no");$("#mg").innerHTML=good?"정답!":`땡! <span class="code" style="font-size:15px">${esc(it.code)}</span> : ${esc(it.fn)}`;
       setTimeout(()=>{i++;i<items.length?draw():result(ok,items.length,si,"quiz")},good?700:1600);
     });
   }draw();
 }
 
 // ===== 상황해결 =====
-const DOL=["......KKK.......",".....KTTTK......","..KKKTTTTTK.....",".KTTTTTTTTTKK...","KTWTTTTTTTTTTK..","KTTTTTTTTTTTTTK.",".KKLLLLLLLTTTTTK","...KLLLLLLKTTKK.","....KKKKKK.KK..."];
-const PAL={K:"#0a142d",T:"#3fd0c9",W:"#fff",L:"#c8f5f0"};
-function sprite(ctx,g,ox,oy,s,pal,flip){g.forEach((r,j)=>[...r].forEach((c,k)=>{if(pal[c]){ctx.fillStyle=pal[c];ctx.fillRect(ox+(flip?(r.length-1-k):k)*s,oy+j*s,s,s)}}))}
-let raf=0;
-function scene(cv,stateRef){
-  const c=cv.getContext("2d"),W=cv.width=160,H=cv.height=80;cancelAnimationFrame(raf);let t=0;
-  const bubbles=Array.from({length:8},()=>({x:Math.random()*W,y:Math.random()*H,v:.2+Math.random()*.4}));
-  (function loop(){t++;
-    for(let y=0;y<H;y+=4){const k=y/H;c.fillStyle=`rgb(${11+k*-5|0},${34-k*20|0},${68-k*30|0})`;c.fillRect(0,y,W,4)}
-    c.fillStyle="#1c3a6a";for(let x=0;x<W;x+=8)c.fillRect(x,H-6+((x/8+t/20|0)%2)*2,8,8);
-    bubbles.forEach(b=>{b.y-=b.v;if(b.y<0)b.y=H;c.fillStyle="#78c8dc";c.fillRect(b.x|0,b.y|0,2,2)});
-    const st=stateRef.s;let bob=Math.round(Math.sin(t/12)*2);
-    if(st==="ok")bob=Math.round(-Math.abs(Math.sin(t/6))*10);
-    if(st==="no")bob=Math.round(Math.sin(t)*1.5);
-    sprite(c,DOL,56,30+bob,3,st==="no"?{K:"#0a142d",T:"#e06a7a",W:"#fff",L:"#f5c8cf"}:PAL);
-    if(st==="wait"){c.fillStyle="#ffd65a";c.font="12px monospace";c.fillText("?",110,26+Math.sin(t/8)*2)}
-    if(st==="ok"){c.fillStyle="#78ffa0";for(let i=0;i<5;i++){const a=t/10+i*1.26;c.fillRect(80+Math.cos(a)*34,40+Math.sin(a)*22,3,3)}}
-    if(st==="no"){c.fillStyle="#ff5a6e";c.font="12px monospace";c.fillText("!",112,26)}
-    raf=requestAnimationFrame(loop)})();
-}
 const KEYS=["pygame.",".","_","()","(",")","[","]","=","+","%","-","\"","'",","];
 function situ(items,si){
   let i=0,ok=0;
@@ -345,7 +324,7 @@ function situ(items,si){
       $("#pb").style.width=((i+1)/items.length*100)+"%";
       $("#go").textContent="다음 ▶";$("#go").onclick=()=>{i++;i<items.length?draw():(result(ok,items.length,si,"sit"))}}
     $("#go").onclick=()=>{if(done)return;
-      if(isRight(it,inp.value)){ref.s="ok";tg.className="tag ok";tg.textContent="해결 완료";$("#mg").className="msg ok";$("#mg").innerHTML=`해결 완료! <span class="code" style="font-size:15px">${esc(it.code)}</span> : ${esc(it.fn)} · 진주 +1`;finish(true)}
+      if(isRight(it,inp.value)){ref.s="ok";tg.className="tag ok";tg.textContent="해결 완료";$("#mg").className="msg ok";$("#mg").innerHTML=`해결 완료! <span class="code" style="font-size:15px">${esc(it.code)}</span> : ${esc(it.fn)}`;finish(true)}
       else{tries++;ref.s="no";setTimeout(()=>{if(!done)ref.s="wait"},700);
         if(tries===1){$("#mg").className="msg no";$("#mg").innerHTML=`아직 해결 안 됐어! 힌트: 기능은 '${esc(it.fn)}'`}
         else if(tries===2){$("#mg").className="msg no";$("#mg").innerHTML=`마지막 기회! 첫 글자: <span class="code" style="font-size:15px">${esc(it.ans[0][0])}</span> · 글자 수 ${it.ans[0].length}`}
@@ -358,9 +337,9 @@ function situ(items,si){
 // ===== 결과 =====
 function result(ok,n,si,mode){
   const pass=ok/n>=.8;
-  if(si>=0&&pass&&!S.clear[si]){S.clear[si]=1;S.pearl+=5;save()}
+  if(si>=0&&pass&&!S.clear[si]){S.clear[si]=1;save()}
   app.innerHTML=topbar()+`<div class="card res"><div class="title">${si>=0?STAGES[si].n:"오답 노트"} 결과</div>
-  <div class="score">${ok} / ${n}</div><div>${pass?(si>=0?"단계 클리어! 보너스 진주 +5":"잘했어!"):"8할 이상 맞혀야 클리어야. 다시 도전!"}</div></div>
+  <div class="score">${ok} / ${n}</div><div>${pass?(si>=0?"단계 클리어! 다음 단계가 열렸어":"잘했어!"):"8할 이상 맞혀야 클리어야. 다시 도전!"}</div></div>
   <button class="btn y" id="ag" style="text-align:center">다시 하기</button><button class="btn" id="hm" style="text-align:center">처음으로</button>`;
   $("#hm").onclick=home;
   $("#ag").onclick=()=>{const it=si>=0?STAGES[si].items:ALL.filter(x=>S.wrong[x.id]);if(!it.length){home();return}mode==="quiz"?quiz(shuf(it).slice(0,10),si):situ(shuf(it).slice(0,10),si)};
