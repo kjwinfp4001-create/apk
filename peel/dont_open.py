@@ -946,7 +946,12 @@ def main():
                     if row:
                         gp = (x0 + row[len(row) // 2], y0 + yy + 8); break
                 ex, ey = P.back.eye_pos[0] + P.back.eye_S / 2, P.back.eye_pos[1] + P.back.eye_S / 2
-                r_ = (gp[0] + (ex - ic.x) * 0.3, gp[1] + (ey - ic.y) * 0.3)
+                aimk = 0.3
+                ang_off = math.radians(float(os.environ.get("PEEL_AIM_OFF", "0")))
+                vx_, vy_ = (ex - ic.x) * aimk, (ey - ic.y) * aimk
+                vx_, vy_ = vx_ * math.cos(ang_off) - vy_ * math.sin(ang_off), vx_ * math.sin(ang_off) + vy_ * math.cos(ang_off)
+                sc_ = float(os.environ.get("PEEL_AIM_SPEED", "1"))
+                r_ = (gp[0] + vx_ * sc_, gp[1] + vy_ * sc_)
                 cine_bot = Script([(now, *script.at(now)[0], 0), (tw, gp[0], gp[1], 0), (tw + 0.1, gp[0], gp[1], 1), (tw + 0.2, gp[0], gp[1], 1),
                                    (tw + 0.32, r_[0], r_[1], 1, "lin"), (tw + 0.33, r_[0], r_[1], 0)])
             mouse, down = cine_bot.at(now)
@@ -1018,13 +1023,27 @@ def main():
                     screen.blit(tt.image(), tt.topleft())
                 # 눈을 뜬 동안 눈에 맞히면 → 보스전
                 ex, ey = P.back.eye_pos[0] + P.back.eye_S / 2, P.back.eye_pos[1] + P.back.eye_S / 2
-                if 4.95 < t < T_SNAP and not boss_lost:
+                if 4.3 < t < T_SNAP and not boss_lost:
                     dpos, _ = P.dir(f, t)
+                    R = P.back.eye_S * 0.45
                     for tt in toys:
-                        if tt.held or math.hypot(tt.vx, tt.vy) < 200:
+                        sp = math.hypot(tt.vx, tt.vy)
+                        if tt.held or sp < 80:
                             continue
-                        inside = (tt.x - P.C[0]) * dpos[0] + (tt.y - P.C[1]) * dpos[1] < f
-                        if inside and math.hypot(tt.x - ex, tt.y - ey) < P.back.eye_S * 0.3:
+                        rt = max(tt.w, tt.h) * 0.4
+                        dx, dy = ex - tt.x, ey - tt.y; dist = math.hypot(dx, dy) or 1
+                        # 눈 쪽으로 던졌으면 살짝 끌어당김 (조준 보정)
+                        if (tt.vx * dx + tt.vy * dy) / (sp * dist) > 0.8 and dist < P.diag * 0.6:
+                            k_ = min(1.0, dt * 6)
+                            sp2 = max(sp, 750)                     # 눈까지 닿도록 속도 유지
+                            tt.vx += (dx / dist * sp2 - tt.vx) * k_; tt.vy += (dy / dist * sp2 - tt.vy) * k_
+                        # 이번 프레임에 지나간 길 전체로 확인 (빨라도 안 빠짐)
+                        px_, py_ = tt.x - tt.vx * dt, tt.y - tt.vy * dt
+                        ax, ay = tt.x - px_, tt.y - py_; L2 = ax * ax + ay * ay or 1
+                        kk = max(0.0, min(1.0, ((ex - px_) * ax + (ey - py_) * ay) / L2))
+                        near = math.hypot(px_ + ax * kk - ex, py_ + ay * kk - ey)
+                        inside = (tt.x - P.C[0]) * dpos[0] + (tt.y - P.C[1]) * dpos[1] < f * 1.2
+                        if inside and near < R + rt:
                             tt.vx = -tt.vx * 0.3; tt.vy = abs(tt.vy) * 0.3 + 200
                             if RECORD:
                                 if track_ch: track_ch[3] = now

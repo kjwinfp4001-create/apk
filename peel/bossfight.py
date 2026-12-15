@@ -437,8 +437,14 @@ class BossGame:
                     continue
                 if d < 24 + r:
                     p.alive = False; self.damage_player()
-            elif p.owner == "player" and math.hypot(p.x - self.EC[0], p.y - self.EC[1]) < self.eye.S * 0.3:
-                p.alive = False; self.damage_boss(self.dmg_throw, (p.x, p.y))
+            elif p.owner == "player":
+                dx, dy = self.EC[0] - p.x, self.EC[1] - p.y; dist = math.hypot(dx, dy) or 1
+                sp = math.hypot(p.vx, p.vy) or 1
+                if (p.vx * dx + p.vy * dy) / (sp * dist) > 0.6:          # 눈 쪽이면 따라가게 (조준 보정)
+                    k_ = min(1.0, dt * 7)
+                    p.vx += (dx / dist * sp - p.vx) * k_; p.vy += (dy / dist * sp - p.vy) * k_
+                if dist < self.eye.S * 0.42:
+                    p.alive = False; self.damage_boss(self.dmg_throw, (p.x, p.y))
         # 잡은 파일 던지기
         if self.held:
             h = self.held
