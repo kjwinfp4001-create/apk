@@ -792,7 +792,7 @@ def main():
     pygame.mixer.pre_init(SR, -16, 2, 512)
     pygame.init()
     screen = pygame.display.set_mode((W, H), pygame.NOFRAME)
-    pygame.display.set_caption("dont_open")
+    pygame.display.set_caption("Peel")
     desk = pygame.image.frombytes(shot.rgb, (W, H), "RGB").convert()
     screen.blit(desk, (0, 0)); pygame.display.flip()
     try:

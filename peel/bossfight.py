@@ -688,16 +688,12 @@ class BossGame:
             self._once("i_growl", k >= 0.5, lambda: self.sfx("roar", 0.4))
             self.arena.draw(fr, e, 1.0)
             self.eye.draw(fr, e, *self.EC, (0, 0), anger=1.0, mode="closed", scale=0.85)
+            self._seam_glow(fr, kc, 0.7 + 0.3 * math.sin(e * 20))
+            bodies, claws = self._tear_tentacles(e, k, kc, 1.0, 0.0)
+            self.tent.draw(fr, e, bodies)                 # 몸통은 종이 뒤 (틈으로만 보임)
             tear.draw(fr, kc)
-            gk = ease(k / 0.45); curves = []
-            for i, fy in enumerate((0.2, 0.42, 0.62, 0.82)):
-                gl, gr = tear.grip(kc, fy); by = H * fy
-                for side, gp in ((-1, gl), (1, gr)):
-                    tip = (gp[0] + side * (30 + 60 * gk), gp[1] + math.sin(e * 8 + i) * 8)
-                    base = (W / 2, by + 20)
-                    Pp = (base, (base[0] + side * 15, by - 70), (tip[0] - side * 50, tip[1] - 70), tip)
-                    curves.append((B.bez_cut(Pp, gk), (20 + 10 * ease((k - 0.4) / 0.5)) * max(1, H / 720), True))
-            self.tent.draw(fr, e, curves)
+            self._claw_shadows(fr, claws)
+            self.tent.draw(fr, e, claws)                  # 가장자리를 움켜쥔 갈고리만 종이 위로
             return 3 + 8 * ease((k - 0.4) / 0.5)
         k = e - 4.8                                       # 힘있게 쫙!
         k0 = 0.075
@@ -711,19 +707,15 @@ class BossGame:
         self.arena.draw(fr, e, 1.0)
         self.eye.draw(fr, e, *self.EC, self.look(self.mouse), anger=1.0, mode="closed" if k < 0.45 else None,
                       scale=0.85 + 0.15 * ease((k - 0.45) / 0.4))
+        rel = ease((k - 0.08) / 0.3)                      # 벌리자마자 놓고 틈 안쪽으로 빨려 들어감
+        bodies, claws = self._tear_tentacles(e, 9.0, kk, 1 - rel, rel)
+        if rel < 1:
+            self.tent.draw(fr, e, bodies)
         if k < 2.0:
             tear.draw(fr, kk)
-        rel = ease((k - 0.18) / 0.45)
-        if rel < 1:
-            curves = []
-            for i, fy in enumerate((0.2, 0.42, 0.62, 0.82)):
-                gl, gr = tear.grip(min(kk, 0.35), fy); by = H * fy
-                for side, gp in ((-1, gl), (1, gr)):
-                    tip = lerp((gp[0] + side * 90, gp[1]), (W / 2 + side * 60, by), rel)
-                    base = (W / 2, by + 20)
-                    Pp = (base, (base[0] + side * 40, by - 90), (tip[0] - side * 80, tip[1] - 70), tip)
-                    curves.append((B.bez_cut(Pp, 1 - rel * 0.95), 30 * max(1, H / 720), rel < 0.3))
-            self.tent.draw(fr, e, curves)
+        if claws:
+            self._claw_shadows(fr, claws)
+            self.tent.draw(fr, e, claws)
         self.bits.update_draw(fr, dt)
         self._once("i_roar", k >= 0.45, lambda: self.sfx("roar", 0.8))
         if 0.5 < k < 1.3 and int(e * 10) % 2:
@@ -735,6 +727,52 @@ class BossGame:
         if k >= 2.8:
             self.state = "fight"; self.fight_t0 = e
         return max(0, 22 * (1 - k / 0.8)) + (8 if 0.45 < k < 1.1 else 0)
+
+    def _tear_tentacles(self, e, k, kc, reach, rel):
+        """찢는 촉수: 몸통(틈 뒤) + 갈고리(종이 위)"""
+        W, H, u = self.W, self.H, self.u
+        tear = self.tear
+        bodies, claws = [], []
+        for i, fy in enumerate((0.18, 0.38, 0.6, 0.8)):
+            gl, gr = tear.grip(kc, fy)
+            by = H * fy
+            for side, gp in ((-1, gl), (1, gr)):
+                delay = i * 0.07 + (0.035 if side > 0 else 0)
+                gi = ease((k - delay) / 0.45)
+                edge = (gp[0] - side * 14, gp[1])                       # 찢어진 가장자리
+                base = (W / 2 + side * 3 * u, by + 40 * u)             # 틈 안쪽(종이 뒤)
+                wob = math.sin(e * 9 + i * 1.7 + side) * 10 * u
+                Pb = (base, (base[0], by + 10 * u), (edge[0] - side * 18 * u, edge[1] - 30 * u + wob), edge)
+                body_g = min(1.0, gi / 0.6) * (1 - rel * 0.9)
+                if body_g > 0.02:
+                    bodies.append((B.bez_cut(Pb, body_g), 26 * u, False))
+                cl = ease((gi - 0.6) / 0.4) * reach
+                if cl > 0.02:
+                    tip = (edge[0] + side * (25 + 70 * cl) * u, edge[1] + 18 * u + wob * 0.5)
+                    Pc = (edge, (edge[0] + side * 12 * u, edge[1] - 26 * u), (tip[0] - side * 22 * u, tip[1] - 22 * u), tip)
+                    claws.append((B.bez_cut(Pc, cl), 18 * u, True))
+        return bodies, claws
+
+    def _claw_shadows(self, fr, claws):
+        """움켜쥔 갈고리 아래 종이에 그림자"""
+        if not claws:
+            return
+        sh = pygame.Surface((int(64 * self.u), int(20 * self.u)), pygame.SRCALPHA)
+        pygame.draw.ellipse(sh, (0, 0, 0, 60), sh.get_rect())
+        for P, w0, _ in claws:
+            m = P[-1]
+            fr.blit(sh, (m[0] - sh.get_width() / 2, m[1] - sh.get_height() / 2 + 14 * self.u))
+
+    def _seam_glow(self, fr, kc, inten):
+        """벌어지는 틈 안쪽이 붉게 빛남"""
+        W, H = self.W, self.H
+        band = pygame.Rect(int(W * 0.3), 0, int(W * 0.4), H)
+        g = pygame.Surface((band.w // 8, H // 8))
+        wpx = max(1, int((kc * W * 1.3 + 20) / 8))
+        v = int(255 * min(1, inten))
+        pygame.draw.lines(g, (v, int(v * 0.15), 0), False, [((x - band.x) / 8, y / 8) for x, y in self.tear.seam], wpx)
+        g = pygame.transform.smoothscale(g, (max(1, band.w // 16), max(1, H // 16)))
+        fr.blit(pygame.transform.smoothscale(g, band.size), band.topleft, special_flags=pygame.BLEND_ADD)
 
     def _once(self, key, cond, fn):
         if not hasattr(self, "_done"): self._done = set()

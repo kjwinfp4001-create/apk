@@ -13,7 +13,7 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install pygame mss numpy pyinstaller
       - name: exe 만들기
-        run: pyinstaller --onefile --noconsole --name dont_open --icon peel/assets/icon.ico --add-data "peel/assets;assets" peel/dont_open.py
+        run: pyinstaller --onefile --noconsole --name Peel --icon peel/assets/icon.ico --add-data "peel/assets;assets" peel/dont_open.py
       - name: 윈도우에서 실행 시험 (녹화 모드, 오류 없이 끝나는지)
         continue-on-error: true
         timeout-minutes: 8
@@ -28,4 +28,4 @@ jobs:
         with: { name: wintest, path: "wintest.video.mp4" }
       - name: Release
         uses: softprops/action-gh-release@v2
-        with: { tag_name: "peel-${{ github.run_number }}", files: "dist/dont_open.exe" }
+        with: { tag_name: "peel-${{ github.run_number }}", files: "dist/Peel.exe" }
