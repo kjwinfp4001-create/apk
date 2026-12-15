@@ -687,6 +687,25 @@ class Buttons:
         self.font = pygame.font.SysFont(KR_FONT, int(14 * k), bold=True)
         self.reset = pygame.Rect(int(16 * k), int(floor - 116 * k), int(132 * k), int(46 * k))
         self.off = pygame.Rect(self.reset.x, self.reset.bottom + int(10 * k), int(46 * k), int(46 * k))
+        self.home = (self.reset.copy(), self.off.copy())
+        self.show = 0.0          # 0 숨김 → 1 다 나옴
+        self.last_in = -9.0
+
+    def update(self, mouse, now, dt):
+        """왼쪽 아래 모서리에 마우스를 가져가면 미끄러져 나옴"""
+        k = self.k
+        r0, o0 = self.home
+        corner = pygame.Rect(0, r0.y - int(40 * k), int(28 * k), o0.bottom - r0.y + int(80 * k))
+        area = pygame.Rect(0, r0.y - int(40 * k), r0.right + int(40 * k), o0.bottom - r0.y + int(80 * k))
+        if corner.collidepoint(mouse) or (self.show > 0.5 and area.collidepoint(mouse)):
+            self.last_in = now
+        target = 1.0 if now - self.last_in < 0.6 else 0.0
+        self.show += (target - self.show) * min(1.0, dt * 12)
+        dx = int((1 - self.show) * -(r0.right + 30 * k))
+        self.reset = r0.move(dx, 0); self.off = o0.move(dx, 0)
+
+    def ready(self):
+        return self.show > 0.8
 
     def _shadow(self, s, r, rad):
         n = 8
@@ -814,7 +833,7 @@ def main():
             (0.0, W * 0.5, H * 0.7, 0), (0.6, wt_[0], wt_[1], 0), (0.7, wt_[0], wt_[1], 1),
             (1.2, wt_[0] - W * 0.11, wt_[1] + H * 0.28, 1), (1.3, wt_[0] - W * 0.2, wt_[1] + H * 0.4, 1),
             (1.32, wt_[0] - W * 0.2, wt_[1] + H * 0.4, 0),
-            (2.2, rc[0], rc[1], 0), (2.3, rc[0], rc[1], 1), (2.4, rc[0], rc[1], 0),
+            (1.9, 8, rc[1], 0), (2.3, rc[0], rc[1], 0), (2.4, rc[0], rc[1], 1), (2.5, rc[0], rc[1], 0),
             (2.9, icon.hx, icon.hy, 0), (3.0, icon.hx, icon.hy, 1),
             (3.25, W * 0.25, icon.hy, 1), (3.35, W * 0.44, H * 0.06, 1), (3.36, W * 0.44, H * 0.06, 0),
             (4.6, tip0[0], tip0[1], 0), (4.8, tip0[0], tip0[1], 1), (6.0, far[0], far[1], 1), (6.1, far[0], far[1], 0),
@@ -943,10 +962,11 @@ def main():
 
         if phase == "play":
             # --- 버튼
-            if pressed and btn.off.collidepoint(mouse):
+            btn.update(mouse, now, dt)
+            if pressed and btn.ready() and btn.off.collidepoint(mouse):
                 quit_now = True
                 break
-            if pressed and btn.reset.collidepoint(mouse):
+            if pressed and btn.ready() and btn.reset.collidepoint(mouse):
                 for t in toys:
                     t.ret = (t.x, t.y, t.a, now); t.vx = t.vy = t.va = 0
                 fold_target = 0.0
@@ -980,7 +1000,8 @@ def main():
             if phase == "play":
                 compose(screen, scene["wall"], toys, bar)
                 P.draw(screen, now, fold)
-                btn.draw(screen, mouse)
+                if btn.show > 0.01:
+                    btn.draw(screen, mouse)
 
         if phase == "cine":
             t = cine_start + (now - cine_t0)
