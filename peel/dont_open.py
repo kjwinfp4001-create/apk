@@ -18,7 +18,7 @@ if IS_WIN:
 import numpy as np
 import mss
 from shatter import Shatter, build_scene, OWN
-from bossfight import BossGame, Music, Bot
+from bossfight import BossGame, Music, Bot, preload
 
 os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
 os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1"
@@ -811,6 +811,7 @@ def main():
     scene = build_scene(desk, mon, W, H)
     toys = [Toy(img, r, "icon") for img, r in scene["icons"]] + [Toy(img, r, "win") for img, r in scene["wins"]]
     bar = scene["bar"]
+    boss_pre = preload(W, H, lambda w_, h_: Peeler(w_, h_))      # 보스전 준비물을 뒤에서 미리
     floor = min([r[1] for _, r in bar] + [H])
     btn = Buttons(H, floor)
     P = Peeler(W, H)
@@ -1058,7 +1059,7 @@ def main():
                             dfull = pygame.Surface((W, H)).convert()
                             compose(dfull, scene["wall"], toys, bar)
                             game = BossGame(W, H, P, dfull, lambda w_, h_: Peeler(w_, h_), lambda snd: play(snd, frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0),
-                                            music, now, t, f, easy=bool(RECORD))
+                                            music, now, t, f, easy=bool(RECORD), pre=boss_pre)
                             phase = "boss"
                             break
             else:
@@ -1091,14 +1092,14 @@ def main():
                 mouse, down = bot.step(game, dt)
                 pressed = down and not bot_prev; released = bot_prev and not down; bot_prev = down
             if not RECORD:
-                pygame.mouse.set_visible(game.state in ("intro", "lose"))
+                pygame.mouse.set_visible(game.state == "intro")
             res = game.step(screen, now, dt, mouse, down, pressed, released, live=not RECORD)
             if RECORD and frame_i % 150 == 0:
                 print("boss", round(now, 1), game.state, "hp", game.hp, "boss", round(game.boss, 2), flush=True)
             if RECORD and now > 240:
                 res = "lose"
             if res == "lose":
-                pygame.mouse.set_visible(True)
+                pygame.mouse.set_visible(False)          # 패배: 경고창 전까지 마우스 안 보임
                 music.stop(now, 0.3)
                 phase = "cine"; boss_lost = True
                 cine_start = T_SNAP_END - 0.01; cine_t0 = now
@@ -1144,6 +1145,7 @@ def main():
         return
 
     # ------------------------------------------------ 오류창
+    pygame.mouse.set_visible(True)                   # 경고창 OK를 누를 수 있게
     if IS_WIN and not RECORD:
         try:
             owner = pygame.display.get_wm_info()["window"]

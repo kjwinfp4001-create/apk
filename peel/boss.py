@@ -338,10 +338,8 @@ class EyeBoss:
                 pygame.draw.lines(lay, (255, 255, 230), False, P, max(2, S // 120))
                 pygame.draw.lines(lay, (20, 0, 0), False, [(x + 2, y + 2) for x, y in P], 1)
         if hurt > 0:
-            wf = pygame.Surface((S, S), pygame.SRCALPHA)
             v = int(200 * hurt)
-            wf.fill((v, v, v, 0))
-            lay.blit(wf, (0, 0), special_flags=pygame.BLEND_RGB_ADD)
+            lay.fill((v, v, v, 0), special_flags=pygame.BLEND_RGB_ADD)      # 새 면 없이 바로 밝게
         if scale != 1.0:
             lay = pygame.transform.smoothscale(lay, (int(S * scale), int(S * scale)))
         if alpha < 255:

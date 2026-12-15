@@ -306,22 +306,68 @@ class Pattern:
                     self.cut = ft; self.cut_tip = self.tip
 
 
+# ---------------------------------------------------------------- 보스전 준비물 (프로그램을 켜면 뒤에서 미리 만듦)
+def internal_size(Wf, Hf):
+    sc = max(1.0, Hf / 1080.0) if Wf * Hf > 2200000 else 1.0
+    return sc, int(Wf / sc), int(Hf / sc)
+
+
+class BossAssets:
+    def __init__(self, Wf, Hf, peeler_factory):
+        self.sc, W, H = internal_size(Wf, Hf)
+        self.W, self.H = W, H
+        u = H / 720.0
+        self.u = u
+        self.peeler = peeler_factory(W, H) if self.sc != 1.0 else None
+        self.SFX = B.make_sfx()
+        self.arena = B.Arena(W, H); self.eye = B.EyeBoss(W, H); self.tent = B.Tentacles(W, H)
+        self.icon_size = max(38, int(H / 19))
+        self.files = [B.file_icon(n, self.icon_size).convert_alpha() for n in B.download_files()]
+        self.turret_img = pygame.transform.smoothscale(self.eye.frames["angry"], (int(110 * u), int(110 * u)))
+        self.wall_cache = {}
+        for vert in (True, False):
+            pile, pad = BossGame._pile(self, H if vert else W, int(75 * u))
+            self.wall_cache[(vert, int(75 * u))] = (pygame.transform.rotate(pile, 90) if not vert else pile, pad)
+
+
+def preload(Wf, Hf, peeler_factory):
+    """뒤에서 보스전 준비물 만들기 → 눈에 맞을 때 멈추지 않음"""
+    import threading
+    box = {"a": None}
+    def run():
+        try:
+            box["a"] = BossAssets(Wf, Hf, peeler_factory)
+        except Exception:
+            box["a"] = None
+    th = threading.Thread(target=run, daemon=True); th.start()
+    box["thread"] = th
+    return box
+
+
 # ---------------------------------------------------------------- 보스전 전체
 class BossGame:
-    def __init__(self, Wf, Hf, P, desk_full, peeler_factory, sfx_play, music, hit_t, cine_t, f_hit, easy=False):
+    def __init__(self, Wf, Hf, P, desk_full, peeler_factory, sfx_play, music, hit_t, cine_t, f_hit, easy=False, pre=None):
         # 큰 화면(2K·4K)은 보스전을 작게 그리고 키움
         self.sc = max(1.0, Hf / 1080.0) if Wf * Hf > 2200000 else 1.0
         W, H = int(Wf / self.sc), int(Hf / self.sc)
         self.Wf, self.Hf = Wf, Hf
         self.W, self.H = W, H
         self.u = H / 720.0
-        self.P = P if self.sc == 1.0 else peeler_factory(W, H)
+        A = None
+        if pre is not None:
+            th = pre.get("thread")
+            if th is not None and th.is_alive():
+                th.join(5.0)                     # 거의 다 됐으면 잠깐 기다림
+            A = pre.get("a")
+        if A is None:
+            A = BossAssets(Wf, Hf, peeler_factory)
+        self.P = P if self.sc == 1.0 else A.peeler
         self.play_snd = sfx_play; self.music = music
-        self.SFX = B.make_sfx()
-        self.arena = B.Arena(W, H); self.eye = B.EyeBoss(W, H); self.tent = B.Tentacles(W, H)
+        self.SFX = A.SFX
+        self.arena, self.eye, self.tent = A.arena, A.eye, A.tent
         self.EC = (W / 2, H * 0.42)
-        self.icon_size = max(38, int(H / 19))
-        self.files = [B.file_icon(n, self.icon_size).convert_alpha() for n in B.download_files()]
+        self.icon_size = A.icon_size
+        self.files = A.files
         self.fr = pygame.Surface((W, H)).convert()
         self.desk = pygame.transform.smoothscale(desk_full, (W, H)).convert() if self.sc != 1.0 else desk_full.copy()
         self.tear = None
@@ -344,13 +390,17 @@ class BossGame:
         self.epos = (W * 0.78, H * 0.30)
         self.forced = None; self.flash = 0.0; self.alarm = False
         self.talk = None; self.final_t = None; self.tired = False; self.tired_drop = 0.0
-        self.wall_cache = {}
-        for vert in (True, False):                     # 파일 더미 벽을 미리 만들어 둠 (전투 중 끊김 방지)
-            pile, pad = self._pile(H if vert else W, int(75 * self.u))
-            self.wall_cache[(vert, int(75 * self.u))] = (pygame.transform.rotate(pile, 90) if not vert else pile, pad)
+        self.wall_cache = A.wall_cache                 # 파일 더미 벽 (미리 만들어 둔 것)
         tp = os.environ.get("PEEL_TEST_PATS")
         if tp: self.bag = tp.split(",")[::-1]
-        self.turret_img = pygame.transform.smoothscale(self.eye.frames["angry"], (int(110 * self.u), int(110 * self.u)))
+        self.turret_img = A.turret_img
+        # 바탕화면을 반으로 찢을 종이도 지금 뒤에서 만들어 둠
+        import threading
+        self._tear_box = {}
+        def mk():
+            try: self._tear_box["t"] = B.HalfTear(self.desk, W, H)
+            except Exception: pass
+        self._tear_th = threading.Thread(target=mk, daemon=True); self._tear_th.start()
 
     # ---------- 도우미
     def sfx(self, key, vol=1.0):
@@ -604,7 +654,8 @@ class BossGame:
             self.bits.update_draw(fr, dt)
             return sh
         if self.tear is None:
-            self.tear = B.HalfTear(self.desk, W, H)
+            self._tear_th.join(3.0)
+            self.tear = self._tear_box.get("t") or B.HalfTear(self.desk, W, H)
         tear = self.tear
         if e < 3.9:                                       # 쿵… 쿵…
             beats = (2.3, 2.95, 3.5)
