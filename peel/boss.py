@@ -65,6 +65,33 @@ def glitch_slices(dst, img, pos, t, amt=1.0, seed=0):
         y += h
 
 
+def composite_tentacles(dst, mask, rim, dots, bb, t):
+    """촉수 마스크·테두리에서 그려진 영역(bb)만 합성 (전체 화면 대신)"""
+    bb = bb.clip(mask.get_rect())
+    if bb.w < 2 or bb.h < 2:
+        return
+    m = mask.subsurface(bb); r = rim.subsurface(bb)
+    lo = pygame.transform.smoothscale(r, (max(1, bb.w // 8), max(1, bb.h // 8)))
+    dst.blit(pygame.transform.smoothscale(lo, bb.size), bb.topleft, special_flags=pygame.BLEND_ADD)
+    L = pygame.Surface(bb.size, pygame.SRCALPHA)
+    L.blit(m, (0, 0))
+    L.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
+    dd = dots.subsurface(bb).copy()
+    dd.blit(m, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    L.blit(dd, (0, 0)); L.blit(r, (0, 0))
+    rnd = random.Random(int(t * 16) + 7)
+    y = 0
+    while y < bb.h:
+        h = rnd.randint(4, max(6, bb.h // 30))
+        dx = rnd.randint(-dst.get_width() // 60, dst.get_width() // 60) if rnd.random() < 0.3 else 0
+        area = pygame.Rect(0, y, bb.w, min(h, bb.h - y))
+        if rnd.random() < 0.2:
+            dst.blit(L, (bb.x + dx + rnd.randint(4, 10), bb.y + y), area, special_flags=pygame.BLEND_ADD)
+        if rnd.random() > 0.04:
+            dst.blit(L, (bb.x + dx, bb.y + y), area)
+        y += h
+
+
 # ---------------------------------------------------------------- 효과음 (직접 합성)
 def _st(s, vol=0.6):
     s = np.clip(s * vol, -1, 1)
@@ -332,29 +359,31 @@ class Arena:
             lines = []
             for _ in range(int(H * 2 / f.get_linesize())):
                 r = rnd.random()
-                if r < 0.15: lines.append((rnd.choice(words), (255, 40, 30)))
-                elif r < 0.5: lines.append(("0x%04X %02X %02X %02X" % (rnd.randint(0, 65535), rnd.randint(0, 255), rnd.randint(0, 255), rnd.randint(0, 255)), (150, 10, 10)))
+                if r < 0.15: lines.append((rnd.choice(words), (130, 22, 16)))
+                elif r < 0.5: lines.append(("0x%04X %02X %02X %02X" % (rnd.randint(0, 65535), rnd.randint(0, 255), rnd.randint(0, 255), rnd.randint(0, 255)), (80, 6, 6)))
                 else: lines.append(("", 0))
             cw = max(f.size(s)[0] for s, _ in lines) + 20
             surf = pygame.Surface((cw, len(lines) * f.get_linesize())); surf.set_colorkey((0, 0, 0))
             for i, (s, c) in enumerate(lines):
                 if s: surf.blit(f.render(s, True, c), (0, i * f.get_linesize()))
-            surf.set_alpha(120)
             self.cols.append((x, surf, rnd.uniform(15, 50) * rnd.choice([1, -1])))
             x += cw
-        self.scan = pygame.Surface((W, H), pygame.SRCALPHA)
+        scan = pygame.Surface((W, H), pygame.SRCALPHA)
         for y in range(0, H, 3):
-            pygame.draw.line(self.scan, (0, 0, 0, 60), (0, y), (W, y))
+            pygame.draw.line(scan, (0, 0, 0, 60), (0, y), (W, y))
+        self.bg.blit(scan, (0, 0))
+        self.levels = []
+        for v in (0, 12, 24, 36):
+            b = self.bg.copy()
+            if v: b.fill((v, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+            self.levels.append(b)
 
     def draw(self, dst, t, anger=0.0):
-        dst.blit(self.bg, (0, 0))
+        k = 0 if anger <= 0 else min(3, int(1 + 2.99 * anger * (0.5 + 0.5 * math.sin(t * 6))))
+        dst.blit(self.levels[k], (0, 0))
         for x, surf, sp in self.cols:
             h = surf.get_height()
             dst.blit(surf, (x, -((sp * t * (1 + anger)) % (h - self.H))))
-        if anger > 0:
-            v = int(40 * anger * (0.5 + 0.5 * math.sin(t * 6)))
-            dst.fill((v, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
-        dst.blit(self.scan, (0, 0))
 
 
 # ---------------------------------------------------------------- 촉수 그리기
@@ -375,11 +404,14 @@ class Tentacles:
         """curves: [(P0,P1,P2,P3), 굵기, 갈고리?]"""
         if not curves:
             return
-        self.mask.fill((0, 0, 0, 0)); self.rim.fill((0, 0, 0, 0))
+        if getattr(self, "last", None):
+            self.mask.fill((0, 0, 0, 0), self.last); self.rim.fill((0, 0, 0, 0), self.last)
+        bb = None
         for i, (P, w0, claw) in enumerate(curves):
             pts, poly = tent_poly(P, w0, 36, t * 4 + i)
-            pygame.draw.polygon(self.mask, (255, 255, 255, 255), poly)
+            r = pygame.draw.polygon(self.mask, (255, 255, 255, 255), poly)
             pygame.draw.polygon(self.rim, (255, 40, 30, 255), poly, self.rw)
+            bb = r if bb is None else bb.union(r)
             if claw:
                 e, b = pts[-1], pts[-6]
                 a0 = math.atan2(e[1] - b[1], e[0] - b[0]); L = w0 * 1.6
@@ -390,15 +422,11 @@ class Tentacles:
                           (e[0] + math.cos(a0 + a + c * cu) * L, e[1] + math.sin(a0 + a + c * cu) * L),
                           (e[0] + math.cos(a0 + a + c * cu * 2.1) * L * 0.9, e[1] + math.sin(a0 + a + c * cu * 2.1) * L * 0.9)]
                     _, fp = tent_poly(Pc, max(3, w0 * 0.2), 14)
-                    pygame.draw.polygon(self.mask, (255, 255, 255, 255), fp)
+                    bb = bb.union(pygame.draw.polygon(self.mask, (255, 255, 255, 255), fp))
                     pygame.draw.polygon(self.rim, (255, 40, 30, 255), fp, max(1, self.rw - 1))
-        dst.blit(blur(self.rim, 4), (0, 0), special_flags=pygame.BLEND_ADD)
-        L = self.layer
-        L.fill((0, 0, 0, 0)); L.blit(self.mask, (0, 0))
-        L.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
-        dd = self.dots.copy(); dd.blit(self.mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-        L.blit(dd, (0, 0)); L.blit(self.rim, (0, 0))
-        glitch_slices(dst, L, (0, 0), t, 0.5, 7)
+        bb = bb.inflate(8, 8).clip(self.mask.get_rect())
+        self.last = bb
+        composite_tentacles(dst, self.mask, self.rim, self.dots, bb, t)
 
 
 def reach_curve(base, tip, t, sway=0.25, seed=0):
@@ -457,10 +485,20 @@ def hp_from_cursor_setting():
 
 
 # ---------------------------------------------------------------- 보스 체력바
+_FONTS = {}
+
+
+def font(names, size, bold=False):
+    k = (names, size, bold)
+    if k not in _FONTS:
+        _FONTS[k] = pygame.font.SysFont(names, size, bold=bold)
+    return _FONTS[k]
+
+
 def draw_boss_bar(dst, W, frac, chip, t, name="LAYER_0", alpha=1.0):
     bw = int(W * 0.5); bh = 14
     x = (W - bw) // 2; y = 26
-    f = pygame.font.SysFont("consolas,dejavusansmono,monospace", 16, bold=True)
+    f = font("consolas,dejavusansmono,monospace", 16, True)
     tt = f.render(name, True, (255, 70, 60))
     dst.blit(f.render(name, True, (60, 200, 255)), (x - 2, y - 22))
     dst.blit(tt, (x, y - 22))
@@ -521,9 +559,10 @@ def warn_zone(dst, rect, t):
 def laser(dst, a, ang, width, t, W, H):
     L = (W + H) * 1.5
     b = (a[0] + math.cos(ang) * L, a[1] + math.sin(ang) * L)
-    g = pygame.Surface((W, H))
-    pygame.draw.line(g, (255, 30, 20), a, b, int(width * 2.5))
-    dst.blit(blur(g, 4), (0, 0), special_flags=pygame.BLEND_ADD)
+    g = pygame.Surface((W // 8, H // 8))
+    pygame.draw.line(g, (255, 30, 20), (a[0] / 8, a[1] / 8), (b[0] / 8, b[1] / 8), max(1, int(width * 2.5 / 8)))
+    g = pygame.transform.smoothscale(g, (W // 16, H // 16))
+    dst.blit(pygame.transform.smoothscale(g, (W, H)), (0, 0), special_flags=pygame.BLEND_ADD)
     pygame.draw.line(dst, (255, 60, 40), a, b, int(width))
     pygame.draw.line(dst, (255, 240, 220), a, b, max(2, int(width * 0.35)))
     return b
@@ -640,7 +679,7 @@ class Bits:
 
 
 def glitch_text(dst, text, center, size, t):
-    f = pygame.font.SysFont("consolas,dejavusansmono,monospace", size, bold=True)
+    f = font("consolas,dejavusansmono,monospace", size, True)
     for off, col in (((-4, 0), (60, 200, 255)), ((4, 0), (255, 220, 70)), ((0, 0), (255, 50, 40))):
         s = f.render(text, True, col)
         r = s.get_rect(center=(center[0] + off[0] + random.randint(-3, 3), center[1] + off[1]))
@@ -649,7 +688,7 @@ def glitch_text(dst, text, center, size, t):
 
 def toast(dst, W, H, title, body, k):
     """윈도우 알림 (오른쪽 아래에서 올라옴)"""
-    f1 = pygame.font.SysFont(KR_FONT, 16, bold=True); f2 = pygame.font.SysFont(KR_FONT, 14)
+    f1 = font(KR_FONT, 16, True); f2 = font(KR_FONT, 14)
     w, h = 360, 92
     x = W - w - 16; y = H - 60 - h + int((1 - min(1, k * 3)) * (h + 70))
     pygame.draw.rect(dst, (32, 32, 36), (x, y, w, h), border_radius=8)
@@ -703,8 +742,7 @@ class HalfTear:
             for h in self.halves: dst.blit(h, (0, 0))
             return
         for side, h in zip((-1, 1), self.halves):
-            ang = -side * 7 * k
-            im = pygame.transform.rotate(h, ang) if abs(ang) > 0.2 else h
+            im = h
             cx = self.W / 2 + side * k * self.W * 0.62
             dst.blit(im, (cx - im.get_width() / 2, self.H / 2 - im.get_height() / 2 + math.sin(k * 6) * 6))
 

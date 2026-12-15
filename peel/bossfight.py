@@ -226,8 +226,10 @@ class BossGame:
         self.fr.blit(s, (x - 30, self.H * 0.9))
 
     def charge(self, pc, e):
-        g = pygame.Surface((self.W, self.H)); pygame.draw.circle(g, (255, 60, 30), (int(pc[0]), int(pc[1])), int(20 + 120 * e))
-        self.fr.blit(B.blur(g, 6), (0, 0), special_flags=pygame.BLEND_ADD)
+        R = int(40 + 240 * e)
+        g = pygame.Surface((R // 4 * 2 + 2, R // 4 * 2 + 2)); pygame.draw.circle(g, (255, 60, 30), (R // 4 + 1, R // 4 + 1), max(1, R // 8))
+        g = pygame.transform.smoothscale(g, (R * 2, R * 2))
+        self.fr.blit(g, (pc[0] - R, pc[1] - R), special_flags=pygame.BLEND_ADD)
 
     def shoot(self, fi, a, b, sp, spin=None, quiet=False):
         dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy) or 1
@@ -287,8 +289,11 @@ class BossGame:
         elif self.state == "win":
             r = self._win(e - self.end_t, dt, down, pressed, released)
             if r: return r
-        screen.fill((0, 0, 0))
-        screen.blit(fr, (random.uniform(-shake, shake), random.uniform(-shake, shake)) if shake > 0.5 else (0, 0))
+        if shake > 0.5:
+            screen.fill((0, 0, 0))
+            screen.blit(fr, (random.uniform(-shake, shake), random.uniform(-shake, shake)))
+        else:
+            screen.blit(fr, (0, 0))
         return None
 
     # ---------- 등장
@@ -325,19 +330,21 @@ class BossGame:
             pulse = max([math.exp(-(e - b) * 6) if e >= b else 0 for b in beats])
             for i, b in enumerate(beats):
                 self._once(f"beat{i}", e >= b, lambda: self.sfx("beat"))
-            zoom = 1 + 0.012 * pulse
-            if zoom > 1.0005:
-                big = pygame.transform.smoothscale(self.desk, (int(W * zoom), int(H * zoom)))
-                fr.blit(big, ((W - big.get_width()) / 2, (H - big.get_height()) / 2))
+            if not hasattr(self, "desk_zoom"):
+                self.desk_zoom = pygame.transform.smoothscale(self.desk, (int(W * 1.012), int(H * 1.012)))
+            if pulse > 0.35:
+                fr.blit(self.desk_zoom, ((W - self.desk_zoom.get_width()) / 2, (H - self.desk_zoom.get_height()) / 2))
             else:
                 fr.blit(self.desk, (0, 0))
             grow = ease((e - 2.2) / 1.6)
             n = int(len(tear.seam) * (0.15 + 0.85 * grow)); mid = len(tear.seam) // 2
             seg = tear.seam[max(0, mid - n // 2): mid + n // 2 + 1]
             if len(seg) > 1:
-                g = pygame.Surface((W, H))
-                pygame.draw.lines(g, (255, 40, 20), False, seg, int(6 + 18 * pulse))
-                fr.blit(B.blur(g, 5), (0, 0), special_flags=pygame.BLEND_ADD)
+                band = pygame.Rect(int(W * 0.36), 0, int(W * 0.28), H)
+                g = pygame.Surface((band.w // 6, H // 6))
+                pygame.draw.lines(g, (255, 40, 20), False, [((x - band.x) / 6, y / 6) for x, y in seg], max(1, int((6 + 18 * pulse) / 6)))
+                g = pygame.transform.smoothscale(g, (max(1, band.w // 12), max(1, H // 12)))
+                fr.blit(pygame.transform.smoothscale(g, band.size), band.topleft, special_flags=pygame.BLEND_ADD)
                 pygame.draw.lines(fr, (255, 210, 180), False, seg, 2)
             v = int(50 * pulse); fr.fill((v, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
             return 4 * pulse
@@ -512,8 +519,10 @@ class BossGame:
                 pygame.draw.polygon(g, (255, 230, 200), [EC, (EC[0] + math.cos(a - 0.03) * L, EC[1] + math.sin(a - 0.03) * L),
                                                          (EC[0] + math.cos(a + 0.03) * L, EC[1] + math.sin(a + 0.03) * L)])
             pygame.draw.circle(g, (255, 240, 220), (int(EC[0]), int(EC[1])), int((30 + 160 * gk) * max(1, H / 720)))
-            fr.blit(B.blur(g, 3), (0, 0), special_flags=pygame.BLEND_ADD)
-            fr.blit(B.blur(g, 10), (0, 0), special_flags=pygame.BLEND_ADD)
+            sm = pygame.transform.smoothscale(g, (W // 4, H // 4))
+            fr.blit(pygame.transform.smoothscale(sm, (W, H)), (0, 0), special_flags=pygame.BLEND_ADD)
+            sm2 = pygame.transform.smoothscale(sm, (W // 16, H // 16))
+            fr.blit(pygame.transform.smoothscale(sm2, (W, H)), (0, 0), special_flags=pygame.BLEND_ADD)
             curves = []
             for i, (bx, by) in enumerate(((-60, H * 0.3), (W + 60, H * 0.35), (-60, H * 0.75), (W + 60, H * 0.8))):
                 tip = (W / 2 + (bx - W / 2) * 0.35, by + math.sin(k * 7 + i) * 60)
@@ -591,7 +600,7 @@ class BossGame:
         else:
             B.draw_arrow(fr, *self.mouse, self.cbase)
             if k > 3.8:
-                f = pygame.font.SysFont(B.KR_FONT, max(18, H // 36), bold=True)
+                f = B.font(B.KR_FONT, max(18, H // 36), True)
                 tx = f.render("떨어진 두 조각을 원래 자리에 놓으세요", True, (255, 230, 220))
                 fr.blit(tx, ((W - tx.get_width()) // 2, H * 0.08))
         return None

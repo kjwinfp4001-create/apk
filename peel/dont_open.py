@@ -292,8 +292,9 @@ class Back:
             ph = S * 0.13 * op
             pygame.draw.ellipse(fr, (255, 245, 220), (cx - S * 0.022, cy - ph, S * 0.044, ph * 2))
 
-    def render(self, t, eye_a, op):
+    def render(self, t, eye_a, op, clip=None):
         fr = self.frame
+        fr.set_clip(clip)
         fr.blit(self.bg, (0, 0))
         for x, surf, sp, off in self.cols:
             h = surf.get_height()
@@ -302,6 +303,7 @@ class Back:
         if eye_a > 0:
             self.draw_eye(fr, t, eye_a, op)
         fr.blit(self.scan, (0, 0))
+        fr.set_clip(None)
         return fr
 
 
@@ -326,6 +328,21 @@ class Paper:
         surf = pygame.Surface(rb.size, pygame.SRCALPHA)
         surf.fill((232, 236, 240, 255))
         ox, oy = rb.x, rb.y
+        L = W + H
+        n = (-d[1], d[0])
+        Fp = (C[0] + d[0] * f, C[1] + d[1] * f)
+        steps = 14
+        width = max(30, f * 0.25)
+        base = (232, 236, 240)
+        for s_ in range(steps):
+            a0 = width * s_ / steps; a1 = width * (s_ + 1) / steps
+            al = 85 * (1 - s_ / steps) ** 1.6 / 255
+            col = tuple(int(base[i] * (1 - al) + (60, 60, 80)[i] * al) for i in range(3))
+            P0 = (Fp[0] + d[0] * a0 + n[0] * L, Fp[1] + d[1] * a0 + n[1] * L)
+            P1 = (Fp[0] + d[0] * a0 - n[0] * L, Fp[1] + d[1] * a0 - n[1] * L)
+            P2 = (Fp[0] + d[0] * a1 - n[0] * L, Fp[1] + d[1] * a1 - n[1] * L)
+            P3 = (Fp[0] + d[0] * a1 + n[0] * L, Fp[1] + d[1] * a1 + n[1] * L)
+            pygame.draw.polygon(surf, (*col, 255), [(p[0] - ox, p[1] - oy) for p in (P0, P1, P2, P3)])
 
         def seg(P, Q, col, w=1):
             # 원래 자리(벗겨진 부분)에서 잘라서 접힌 쪽으로 뒤집기
@@ -364,27 +381,6 @@ class Paper:
             Q2 = reflect(Q, C, d, f)
             rot = pygame.transform.rotate(self.stamp, -ang)
             surf.blit(rot, (Q2[0] - ox - rot.get_width() / 2, Q2[1] - oy - rot.get_height() / 2))
-        # 접힌 곳 근처 그림자 (말린 느낌)
-        L = W + H
-        n = (-d[1], d[0])
-        Fp = (C[0] + d[0] * f, C[1] + d[1] * f)
-        steps = 14
-        width = max(30, f * 0.25)
-        for s in range(steps):
-            a0 = width * s / steps; a1 = width * (s + 1) / steps
-            al = int(85 * (1 - s / steps) ** 1.6)
-            pts = []
-            for a in (a0, a1):
-                c = (Fp[0] - d[0] * 0 + d[0] * a, Fp[1] + d[1] * a)  # 접힌 쪽(바깥 방향)
-                pts.append(c)
-            # 접힌 쪽은 dot 증가 방향
-            P0 = (Fp[0] + d[0] * a0 + n[0] * L, Fp[1] + d[1] * a0 + n[1] * L)
-            P1 = (Fp[0] + d[0] * a0 - n[0] * L, Fp[1] + d[1] * a0 - n[1] * L)
-            P2 = (Fp[0] + d[0] * a1 - n[0] * L, Fp[1] + d[1] * a1 - n[1] * L)
-            P3 = (Fp[0] + d[0] * a1 + n[0] * L, Fp[1] + d[1] * a1 + n[1] * L)
-            sh = pygame.Surface(rb.size, pygame.SRCALPHA)
-            pygame.draw.polygon(sh, (60, 60, 80, al), [(p[0] - ox, p[1] - oy) for p in (P0, P1, P2, P3)])
-            surf.blit(sh, (0, 0))
         # 모양대로 자르기
         mask = pygame.Surface(rb.size, pygame.SRCALPHA)
         mask.fill((255, 255, 255, 0))
@@ -416,7 +412,8 @@ def tent_poly(P, w0, N, wave):
 def draw_tentacles(mask, rim, t, C, d, f, grow, W, H):
     """mask: 몸통 모양(흰색), rim: 빛나는 테두리"""
     if grow <= 0 or f < 5:
-        return
+        return None
+    bb = None
     n = (-d[1], d[0])
     Fp = (C[0] + d[0] * f, C[1] + d[1] * f)
     flap_tip = reflect(C, C, d, f)          # 접힌 종이 끝 (원래 모서리)
@@ -448,7 +445,8 @@ def draw_tentacles(mask, rim, t, C, d, f, grow, W, H):
         Pg = sub(g)
         w0 = max(10, f * 0.085) * wmul
         pts, poly = tent_poly(Pg, w0, 40, ph)
-        pygame.draw.polygon(mask, (255, 255, 255, 255), poly)
+        r_ = pygame.draw.polygon(mask, (255, 255, 255, 255), poly)
+        bb = r_ if bb is None else bb.union(r_)
         pygame.draw.polygon(rim, (255, 40, 30, 255), poly, rw)
         # 끝 갈고리
         if g > 0.9:
@@ -462,8 +460,9 @@ def draw_tentacles(mask, rim, t, C, d, f, grow, W, H):
                        (e[0] + math.cos(a0 + a + c * curl) * L, e[1] + math.sin(a0 + a + c * curl) * L),
                        (e[0] + math.cos(a0 + a + c * curl * 2.1) * L * 0.9, e[1] + math.sin(a0 + a + c * curl * 2.1) * L * 0.9)]
                 _, fp = tent_poly(P2c, max(3, w0 * 0.2), 14, 0)
-                pygame.draw.polygon(mask, (255, 255, 255, 255), fp)
+                bb = bb.union(pygame.draw.polygon(mask, (255, 255, 255, 255), fp))
                 pygame.draw.polygon(rim, (255, 40, 30, 255), fp, max(1, rw - 1))
+    return bb
 
 
 def glitch_blit(screen, layer, t, W, H):
@@ -564,8 +563,8 @@ class Peeler:
         removed = clip_half(self.rect_poly, C, d, f, True)
         kept = clip_half(self.rect_poly, C, d, f, False)
         flap = [reflect(p, C, d, f) for p in removed]
-        bf = self.back.render(t, eye_a, op)
         rb = bbox(removed, W, H)
+        bf = self.back.render(t, eye_a, op, rb)
         tmp = None
         if rb:
             tmp = pygame.Surface(rb.size)
@@ -573,27 +572,26 @@ class Peeler:
             if len(kept) >= 3:
                 pygame.draw.polygon(tmp, (255, 0, 255), [(p[0] - rb.x, p[1] - rb.y) for p in kept])
             tmp.set_colorkey((255, 0, 255))
-        self.shadow_lo.fill((0, 0, 0, 0))
         off = 3 + 10 * prog
-        pygame.draw.polygon(self.shadow_lo, (0, 0, 0, 120), [((p[0] - off * 0.6) / 8, (p[1] + off) / 8) for p in flap])
-        big = pygame.transform.smoothscale(pygame.transform.smoothscale(self.shadow_lo, (W // 16, H // 16)), (W, H))
-        screen.blit(big, (0, 0))
+        sp = [(p[0] - off * 0.6, p[1] + off) for p in flap]
+        sb = bbox(sp, W, H)
+        if sb:
+            sb = sb.inflate(40, 40).clip(pygame.Rect(0, 0, W, H))
+            lo = pygame.Surface((max(1, sb.w // 8), max(1, sb.h // 8)), pygame.SRCALPHA)
+            pygame.draw.polygon(lo, (0, 0, 0, 120), [((x - sb.x) / 8, (y - sb.y) / 8) for x, y in sp])
+            lo = pygame.transform.smoothscale(lo, (max(1, sb.w // 16), max(1, sb.h // 16)))
+            screen.blit(pygame.transform.smoothscale(lo, sb.size), sb.topleft)
         if tmp:
             screen.blit(tmp, rb.topleft)
         self.paper.draw(screen, C, d, f, removed, flap)
         if grow > 0:
-            self.tent_mask.fill((0, 0, 0, 0)); self.tent_rim.fill((0, 0, 0, 0))
-            draw_tentacles(self.tent_mask, self.tent_rim, t, C, d, f, grow, W, H)
-            screen.blit(blur(self.tent_rim, 4), (0, 0), special_flags=pygame.BLEND_ADD)
-            L = self.tent_layer
-            L.fill((0, 0, 0, 0))
-            L.blit(self.tent_mask, (0, 0))
-            L.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
-            dots = self.dot_pat.copy()
-            dots.blit(self.tent_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
-            L.blit(dots, (0, 0))
-            L.blit(self.tent_rim, (0, 0))
-            glitch_blit(screen, L, t, W, H)
+            if getattr(self, "tlast", None):
+                self.tent_mask.fill((0, 0, 0, 0), self.tlast); self.tent_rim.fill((0, 0, 0, 0), self.tlast)
+            bb = draw_tentacles(self.tent_mask, self.tent_rim, t, C, d, f, grow, W, H)
+            if bb:
+                bb = bb.inflate(8, 8).clip(pygame.Rect(0, 0, W, H)); self.tlast = bb
+                import boss as _B
+                _B.composite_tentacles(screen, self.tent_mask, self.tent_rim, self.dot_pat, bb, t)
 
 
 def cine_f(t, P):
