@@ -425,7 +425,7 @@ class BossGame:
                 pile = pygame.transform.rotate(pile, 90)
             self.wall_cache[key] = (pile, pad)
         img, pad = self.wall_cache[key]
-        gap = self.r_pass * 2.0
+        gap = self.r_pass * 2.0 * 5      # 구멍 5배
         gc = w["gap"] * span
         a0, a1 = gc - gap / 2, gc + gap / 2
         if vert:
