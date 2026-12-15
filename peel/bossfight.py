@@ -66,147 +66,285 @@ class Music:
             pass
 
 
-# ---------------------------------------------------------------- 패턴
+# ---------------------------------------------------------------- 패턴 (샌즈전 참고: 쉴 틈 없이, 많이, 빠르게)
+TALK = ["STILL HERE?", "GIVE UP.", "STOP LOOKING.", "YOU'RE SLOW.", "I SEE YOU.", "WHY WON'T YOU CLOSE ME?"]
+
+
 class Pattern:
     def __init__(self, kind, t0, g):
         self.kind, self.t0, self.g = kind, t0, g
         self.done = False; self.fired = set(); self.lang = None
-        p2 = g.phase == 2
-        W, H = g.W, g.H
+        W, H, u = g.W, g.H, g.u
         self.side = random.choice((-1, 1))
+        self.glow_left = 1 if kind in ("aim", "sweep", "laser", "turrets", "grab") else 2
         if kind == "rain":
-            rnd = random.Random()
-            self.rain = [(0.6 + i * (0.11 if p2 else 0.15), min(W - 50, max(50, g.mouse[0] + rnd.uniform(-W * 0.35, W * 0.35))), rnd.randrange(len(g.files))) for i in range(20 if p2 else 14)]
+            self.rain = [(0.5 + i * 0.06, random.uniform(40 * u, W - 40 * u), random.randrange(len(g.files))) for i in range(40)]
+            self.rain_glow = set(random.sample(range(40), 2))
         if kind == "sweep":
-            top = g.mouse[1] < H * 0.5
-            self.zone = pygame.Rect(0, 0 if top else int(H * 0.62), W, int(H * 0.38))
-            self.dir = random.choice((-1, 1))
+            self.zones = []
+            for k in range(2):
+                top = (g.mouse[1] < H * 0.5) if k == 0 else not (g.mouse[1] < H * 0.5)
+                self.zones.append((pygame.Rect(0, 0 if top else int(H * 0.62), W, int(H * 0.38)), random.choice((-1, 1))))
+        if kind == "wall":
+            self.walls = []
+            vert = random.random() < 0.5
+            for k in range(3):
+                v = vert if k % 2 == 0 else not vert
+                d = random.choice((-1, 1))
+                self.walls.append({"t": 0.45 + k * 1.15, "vert": v, "dir": d, "gap": random.uniform(0.22, 0.78), "glow": k == 1})
+        if kind == "turrets":
+            self.waves = []
+            for w in range(2):
+                pts = []
+                for i in range(5):
+                    edge = random.randrange(4)
+                    if edge == 0: p = (random.uniform(0.1, 0.9) * W, 45 * u)
+                    elif edge == 1: p = (random.uniform(0.1, 0.9) * W, H - 45 * u)
+                    elif edge == 2: p = (45 * u, random.uniform(0.15, 0.85) * H)
+                    else: p = (W - 45 * u, random.uniform(0.15, 0.85) * H)
+                    pts.append(p)
+                self.waves.append({"t": w * 1.6, "pts": pts, "aim": None})
+        if kind == "grab":
+            edge = random.randrange(3)
+            self.base = [(-60 * u, random.uniform(0.3, 0.8) * H), (W + 60 * u, random.uniform(0.3, 0.8) * H), (random.uniform(0.2, 0.8) * W, H + 60 * u)][edge]
+            self.wall_pt = [(14 * u, self.base[1]), (W - 14 * u, self.base[1]), (self.base[0], H - 14 * u)][edge]
+            self.tip = self.base; self.cut = None; self.caught = None; self.pts = []
+
+    def shoot(self, fi, a, b, sp):
+        """패턴마다 1~2개는 빛나는 파일"""
+        glow = False
+        if self.glow_left > 0 and random.random() < 0.35:
+            glow = True; self.glow_left -= 1
+        self.g.shoot(fi, a, b, sp, glow=glow)
 
     def update(self, ft, dt, curves, haz):
-        g = self.g; W, H = g.W, g.H; e = ft - self.t0
-        p2 = g.phase == 2
-        sp = 1.25 if p2 else 1.0
+        g = self.g; W, H, u = g.W, g.H, g.u; e = ft - self.t0
+        sp = (1.15 if g.phase == 2 else 1.0) * 1.4 * u
         cur = g.mouse
         k = self.kind
-        if k == "throw":                          # 양쪽 끝에서 나와 위(다운로드)에서 파일을 꺼내 던짐
-            side = self.side
-            base = (W / 2 + side * (W / 2 + 60), H * 0.3)
-            up = (W / 2 + side * W * 0.3, -90); hold = (W / 2 + side * W * 0.33, H * 0.28)
-            back = (W / 2 + side * W * 0.42, H * 0.12)
-            e2 = e * sp
-            if e2 < 0.5: c = B.reach_curve(base, lerp(hold, up, ease(e2 / 0.5)), ft, 0.15, side); it = False
-            elif e2 < 0.9: c = B.reach_curve(base, lerp(up, hold, ease((e2 - 0.5) / 0.4)), ft, 0.15, side); it = True
-            elif e2 < 1.15: c = B.reach_curve(base, lerp(hold, back, ease((e2 - 0.9) / 0.25)), ft, 0.1, side); it = True
-            elif e2 < 1.6: c = B.reach_curve(base, lerp(back, hold, ease((e2 - 1.15) / 0.45)), ft, 0.1, side); it = False
-            elif e2 < 2.0: c = B.bez_cut(B.reach_curve(base, hold, ft, 0.1, side), 1 - ease((e2 - 1.6) / 0.4)); it = False
-            else: self.done = True; return
-            curves.append((c, 24, True))
-            if not hasattr(self, "fi"): self.fi = random.randrange(len(g.files)); g.sfx("swing", 0.5)
-            if it: g.draw_held_file(self.fi, c[3])
-            if e2 >= 1.15 and 1 not in self.fired:
-                self.fired.add(1); g.shoot(self.fi, c[3], cur, 950 * sp)
-        elif k == "aim":                          # 조준 사격
-            side = self.side
-            tip = (W / 2 + side * W * 0.34, H * 0.22)
-            warn = 0.6 if p2 else 0.85
-            if e < warn:
-                if not hasattr(self, "fi"): self.fi = random.randrange(len(g.files))
-                curves.append((B.reach_curve((W / 2 + side * (W / 2 + 60), H * 0.05), tip, ft, 0.1, side), 22, True))
-                g.draw_held_file(self.fi, tip)
-                g.warn_line(tip, cur, ft)
-            elif 1 not in self.fired:
-                self.fired.add(1); g.shoot(self.fi, tip, cur, 1700 * sp)
-            elif e > warn + 0.4:
-                self.done = True
-        elif k == "fan":                          # 부채꼴
-            tip = (W * 0.5, H * 0.1); n = 7 if p2 else 5
-            if e < 1.0:
-                curves.append((B.reach_curve((W * 0.5, -70), tip, ft, 0.1, 3), 30, True))
-                for j in range(n):
-                    a = math.radians(90 + (j - (n - 1) / 2) * (66 / (n - 1) * 2 / 2) * 1.3)
-                    g.warn_line(tip, (tip[0] + math.cos(a) * 900, tip[1] + math.sin(a) * 900), ft)
-            elif 1 not in self.fired:
-                self.fired.add(1); g.sfx("swing")
-                for j in range(n):
-                    a = math.radians(90 + (j - (n - 1) / 2) * (66 / (n - 1) * 2 / 2) * 1.3)
-                    g.shoot(random.randrange(len(g.files)), tip, (tip[0] + math.cos(a) * 100, tip[1] + math.sin(a) * 100), 850 * sp)
-            elif e > 1.6:
-                self.done = True
-        elif k == "sweep":                        # 촉수 휘두르기
-            warn = 0.75 if p2 else 0.95
-            z = self.zone
-            if e < warn:
-                g.warn_zone(z, ft)
-            elif e < warn + 0.6:
-                kk = ease((e - warn) / 0.55)
-                if 1 not in self.fired: self.fired.add(1); g.sfx("swing"); g.sfx("roar", 0.4)
-                d = self.dir
-                tipx = (-200 + (W + 400) * kk) if d > 0 else (W + 200 - (W + 400) * kk)
-                yy = z.centery
-                base = (-80 if d > 0 else W + 80, min(H + 40, z.bottom + 20) if z.y > 0 else -40)
-                curves.append(((base, (W * (0.15 if d > 0 else 0.85), yy), (tipx - d * 250, yy + 10), (tipx, yy)), 70, True))
-                haz.append(("box", pygame.Rect(tipx - 90, z.y, 180, z.h)))
-            else:
-                self.done = True
-        elif k == "rain":                         # 파일 비
-            last = 0
-            for st, x, fi in self.rain:
-                last = max(last, st)
-                if st - 0.6 <= e < st:
-                    g.warn_shadow(x, ft)
-                if e >= st and st not in self.fired:
-                    self.fired.add(st); g.shoot(fi, (x, -60), (x + random.uniform(-40, 40), H), 950 * sp, spin=random.uniform(-500, 500), quiet=random.random() > 0.35)
-            if e > last + 0.8:
-                self.done = True
-        elif k == "laser":                        # 눈 레이저
+        if k == "throw":                       # 양쪽 촉수가 다운로드에서 파일을 꺼내 3개씩 연달아
+            for side in (-1, 1):
+                base = (W / 2 + side * (W / 2 + 60 * u), H * 0.3)
+                hold = (W / 2 + side * W * 0.33, H * 0.25)
+                up = (W / 2 + side * W * 0.3, -90 * u)
+                e2 = e - (0 if side < 0 else 0.25)
+                if e2 < 0: continue
+                if e2 < 0.35: tip = lerp(hold, up, ease(e2 / 0.35)) if e2 < 0.18 else lerp(up, hold, ease((e2 - 0.18) / 0.17))
+                elif e2 < 1.6: tip = (hold[0] + math.sin(e2 * 20) * 20 * u, hold[1])
+                elif e2 < 2.0: tip = hold
+                else: continue
+                c = B.bez_cut(B.reach_curve(base, tip, ft, 0.12, side), 1 - ease((e2 - 1.6) / 0.4) if e2 > 1.6 else 1)
+                curves.append((c, 24 * u, True))
+                for n in range(3):
+                    tt = 0.45 + n * 0.35
+                    if e2 >= tt and (side, n) not in self.fired:
+                        self.fired.add((side, n)); self.shoot(random.randrange(len(g.files)), c[3], cur, 950 * sp)
+                if e2 < 1.5: g.draw_held_file(random.randrange(len(g.files)) if False else 0, c[3])
+            if e > 2.3: self.done = True
+        elif k == "aim":                       # 조준 사격 4발
+            for n in range(4):
+                side = -1 if n % 2 == 0 else 1
+                t0 = n * 0.42; warn = 0.4
+                tip = (W / 2 + side * W * 0.36, H * (0.18 + 0.12 * (n // 2)))
+                if t0 <= e < t0 + warn:
+                    curves.append((B.reach_curve((W / 2 + side * (W / 2 + 60 * u), H * 0.05), tip, ft, 0.1, n), 22 * u, True))
+                    g.draw_held_file(n, tip); g.warn_line(tip, cur, ft)
+                if e >= t0 + warn and n not in self.fired:
+                    self.fired.add(n); self.shoot(n, tip, cur, 1700 * sp)
+            if e > 4 * 0.42 + 0.7: self.done = True
+        elif k == "fan":                       # 부채꼴 2번
+            tip = (W * 0.5, H * 0.08); n = 13 if g.phase == 2 else 9
+            for w in range(2):
+                t0 = w * 0.75
+                if t0 <= e < t0 + 0.55:
+                    curves.append((B.reach_curve((W * 0.5, -70 * u), tip, ft, 0.1, 3), 30 * u, True))
+                    for j in range(n):
+                        a = math.radians(90 + (j - (n - 1) / 2) * (120 / (n - 1)) + (8 if w else 0))
+                        g.warn_line(tip, (tip[0] + math.cos(a) * 900 * u, tip[1] + math.sin(a) * 900 * u), ft)
+                if e >= t0 + 0.55 and w not in self.fired:
+                    self.fired.add(w); g.sfx("swing")
+                    for j in range(n):
+                        a = math.radians(90 + (j - (n - 1) / 2) * (120 / (n - 1)) + (8 if w else 0))
+                        self.shoot(random.randrange(len(g.files)), tip, (tip[0] + math.cos(a) * 100, tip[1] + math.sin(a) * 100), 850 * sp)
+            if e > 2.2: self.done = True
+        elif k == "sweep":                     # 휘두르기 2번
+            for i, (z, d) in enumerate(self.zones):
+                t0 = i * 1.3; warn = 0.6
+                e2 = e - t0
+                if 0 <= e2 < warn: g.warn_zone(z, ft)
+                elif warn <= e2 < warn + 0.5:
+                    kk = ease((e2 - warn) / 0.45)
+                    if i not in self.fired: self.fired.add(i); g.sfx("swing"); g.sfx("roar", 0.3)
+                    tipx = (-200 * u + (W + 400 * u) * kk) if d > 0 else (W + 200 * u - (W + 400 * u) * kk)
+                    yy = z.centery
+                    base = (-80 * u if d > 0 else W + 80 * u, min(H + 40 * u, z.bottom + 20 * u) if z.y > 0 else -40 * u)
+                    curves.append(((base, (W * (0.15 if d > 0 else 0.85), yy), (tipx - d * 250 * u, yy + 10), (tipx, yy)), 70 * u, True))
+                    haz.append(("box", pygame.Rect(tipx - 90 * u, z.y, 180 * u, z.h)))
+            if e > 2.5: self.done = True
+        elif k == "rain":                      # 파일 비 40개
+            for i, (st, x, fi) in enumerate(self.rain):
+                if st - 0.45 <= e < st: g.warn_shadow(x, ft)
+                if e >= st and i not in self.fired:
+                    self.fired.add(i)
+                    g.shoot(fi, (x, -60 * u), (x + random.uniform(-40, 40), H), 950 * sp, glow=i in self.rain_glow, quiet=random.random() > 0.3)
+            if e > self.rain[-1][0] + 0.8: self.done = True
+        elif k == "laser":                     # 눈 레이저 + 조준 사격
             pc = g.EC
-            if e < 1.0:
+            if e < 0.8:
                 if 0 not in self.fired: self.fired.add(0); g.sfx("charge")
-                g.charge(pc, e)
+                g.charge(pc, e / 0.8)
                 want = math.atan2(cur[1] - pc[1], cur[0] - pc[0]); self.lang = want
-                g.warn_line(pc, (pc[0] + math.cos(want) * 2000, pc[1] + math.sin(want) * 2000), ft)
-            elif e < 3.2:
+                g.warn_line(pc, (pc[0] + math.cos(want) * 3000, pc[1] + math.sin(want) * 3000), ft)
+            elif e < 2.8:
                 if 1 not in self.fired: self.fired.add(1); g.sfx("laser")
                 want = math.atan2(cur[1] - pc[1], cur[0] - pc[0])
                 dd = (want - self.lang + math.pi) % (2 * math.pi) - math.pi
-                self.lang += max(-1.05 * dt, min(1.05 * dt, dd))
-                wdt = 26 * (1 + 0.15 * math.sin(ft * 40))
+                self.lang += max(-1.5 * dt, min(1.5 * dt, dd))
+                wdt = 26 * u * (1 + 0.15 * math.sin(ft * 40))
                 end = B.laser(g.fr, pc, self.lang, wdt, ft, W, H)
                 haz.append(("beam", pc, end, wdt * 0.5))
                 g.shake = max(g.shake, 3)
+                for n, tt in enumerate((1.3, 2.0)):
+                    if e >= tt and ("s", n) not in self.fired:
+                        self.fired.add(("s", n)); side = random.choice((-1, 1))
+                        self.shoot(random.randrange(len(g.files)), (W / 2 + side * W * 0.45, H * 0.1), cur, 1500 * sp)
             else:
                 self.done = True
+        elif k == "wall":                      # 파일 벽: 작은 커서만 지나갈 틈
+            r_pass = g.r_pass
+            alive = False
+            for i, w in enumerate(self.walls):
+                e2 = e - w["t"]
+                if e2 < -0.45: alive = True; continue
+                thick = 46 * u
+                span = W if w["vert"] else H
+                travel = (H if w["vert"] else W) if False else (W if w["vert"] else H)
+                speed = 560 * u
+                if e2 < 0:                      # 경고: 가장자리에서 깜빡
+                    alive = True
+                    pos = -thick if w["dir"] > 0 else travel
+                    if int(ft * 10) % 2:
+                        g.draw_wall(w, (thick if w["dir"] > 0 else travel - thick), thick, warn=True)
+                    continue
+                pos = (-thick + speed * e2) if w["dir"] > 0 else (travel - speed * e2)
+                if -thick * 2 < pos < travel + thick:
+                    alive = True
+                    rects = g.draw_wall(w, pos, thick)
+                    for rr in rects:
+                        haz.append(("box", rr))
+                    if w["glow"] and ("g", i) not in self.fired and e2 > 0.4:
+                        self.fired.add(("g", i))
+                        gc = w["gap"] * (H if w["vert"] else W)
+                        p = (pos + thick / 2, gc) if w["vert"] else (gc, pos + thick / 2)
+                        g.shoot(random.randrange(len(g.files)), p, (p[0] + w["dir"] * 10, p[1]) if w["vert"] else (p[0], p[1] + w["dir"] * 10), speed / 1.0, glow=True, quiet=True)
+                if i not in self.fired and e2 >= 0:
+                    self.fired.add(i); g.sfx("rip", 0.4)
+            if not alive: self.done = True
+        elif k == "turrets":                   # 작은 눈 포대: 교차 레이저
+            alive = False
+            for i, wv in enumerate(self.waves):
+                e2 = e - wv["t"]
+                if e2 < 0: alive = True; continue
+                if e2 < 1.45: alive = True
+                for p in wv["pts"]:
+                    if e2 < 1.45:
+                        g.draw_turret(p, ft, min(1, e2 / 0.3))
+                if 0.3 <= e2 < 1.0:
+                    if wv["aim"] is None: wv["aim"] = (cur[0], cur[1]); g.sfx("charge", 0.4)
+                    for p in wv["pts"]:
+                        g.warn_line(p, g.extend(p, wv["aim"]), ft)
+                elif 1.0 <= e2 < 1.35:
+                    if ("f", i) not in self.fired: self.fired.add(("f", i)); g.sfx("laser", 0.6)
+                    for p in wv["pts"]:
+                        end = g.extend(p, wv["aim"])
+                        pygame.draw.line(g.fr, (255, 60, 40), p, end, int(16 * u))
+                        pygame.draw.line(g.fr, (255, 235, 220), p, end, max(2, int(5 * u)))
+                        haz.append(("beam", p, end, 8 * u))
+                    if self.glow_left and ("gl", i) not in self.fired:
+                        self.fired.add(("gl", i)); p = random.choice(wv["pts"])
+                        self.glow_left = 0; g.shoot(0, p, g.EC, 500 * u, glow=True, quiet=True)
+            if not alive: self.done = True
+        elif k == "grab":                      # 촉수가 잡으러 옴 → 잡히면 내동댕이 / 빛나는 파일로 자르기
+            if e < 0.5:
+                if 0 not in self.fired: self.fired.add(0); g.sfx("beat"); g.flash = 0.6
+                g.alarm = True
+            if self.cut is not None:           # 잘림: 움찔하며 물러남
+                kk = ease((ft - self.cut) / 0.5)
+                tip = lerp(self.cut_tip, self.base, kk)
+                if kk < 1:
+                    curves.append((B.reach_curve(self.base, tip, ft, 0.3, 9), 34 * u * (1 - kk * 0.5), False))
+                else:
+                    self.done = True
+                return
+            if self.caught is not None:        # 잡힘: 벽으로 끌고 가서 쾅
+                kk = (ft - self.caught) / 0.45
+                p = lerp(self.caught_at, self.wall_pt, ease(min(1, kk)))
+                g.force(p)
+                curves.append((B.reach_curve(self.base, p, ft, 0.05, 9), 34 * u, True))
+                if kk >= 1 and "slam" not in self.fired:
+                    self.fired.add("slam"); g.slam(self.wall_pt)
+                    for j in range(6):
+                        a = math.atan2(H / 2 - self.wall_pt[1], W / 2 - self.wall_pt[0]) + (j - 2.5) * 0.25
+                        self.shoot(random.randrange(len(g.files)), self.wall_pt, (self.wall_pt[0] + math.cos(a) * 100, self.wall_pt[1] + math.sin(a) * 100), 900 * sp)
+                if kk >= 1.35:
+                    g.force(None); self.done = True
+                return
+            if e >= 0.5:
+                spd = 650 * u * (1.2 if g.phase == 2 else 1.0)
+                dx, dy = cur[0] - self.tip[0], cur[1] - self.tip[1]; L = math.hypot(dx, dy) or 1
+                self.tip = (self.tip[0] + dx / L * min(L, spd * dt), self.tip[1] + dy / L * min(L, spd * dt))
+                c = B.reach_curve(self.base, self.tip, ft, 0.2, 9)
+                curves.append((c, 34 * u, True))
+                self.pts = [B.bez(c, i / 16) for i in range(17)]
+                cc, r = g.cur_center()
+                if math.hypot(self.tip[0] - cc[0], self.tip[1] - cc[1]) < 26 * u + r and g.inv <= 0:
+                    self.caught = ft; self.caught_at = cc; g.sfx("hit"); g.sfx("roar", 0.4)
+                elif g.blade_hits(self.pts, 34 * u):
+                    self.cut = ft; self.cut_tip = self.tip; g.sfx("rip", 0.7); g.sfx("eye_hurt", 0.5)
+                    g.bits.burst(self.tip[0], self.tip[1], 50, 700 * u, [(255, 60, 30), (255, 200, 80), (120, 0, 0)])
+                if e > 3.2:
+                    self.cut = ft; self.cut_tip = self.tip
 
 
 # ---------------------------------------------------------------- 보스전 전체
 class BossGame:
-    def __init__(self, W, H, P, scene_wall, toys, bar, compose, sfx_play, music, hit_t, cine_t, f_hit, easy=False):
+    def __init__(self, Wf, Hf, P, desk_full, peeler_factory, sfx_play, music, hit_t, cine_t, f_hit, easy=False):
+        # 큰 화면(2K·4K)은 보스전을 작게 그리고 키움
+        self.sc = max(1.0, Hf / 1080.0) if Wf * Hf > 2200000 else 1.0
+        W, H = int(Wf / self.sc), int(Hf / self.sc)
+        self.Wf, self.Hf = Wf, Hf
         self.W, self.H = W, H
-        self.P = P; self.wall = scene_wall; self.toys = toys; self.bar = bar; self.compose = compose
+        self.u = H / 720.0
+        self.P = P if self.sc == 1.0 else peeler_factory(W, H)
         self.play_snd = sfx_play; self.music = music
         self.SFX = B.make_sfx()
         self.arena = B.Arena(W, H); self.eye = B.EyeBoss(W, H); self.tent = B.Tentacles(W, H)
         self.EC = (W / 2, H * 0.42)
-        self.files = [B.file_icon(n, max(40, H // 18)) for n in B.download_files()]
-        self.fr = pygame.Surface((W, H))
-        self.desk = pygame.Surface((W, H))
-        compose(self.desk, scene_wall, toys, bar)
+        self.icon_size = max(38, int(H / 19))
+        self.files = [B.file_icon(n, self.icon_size).convert_alpha() for n in B.download_files()]
+        self.fr = pygame.Surface((W, H)).convert()
+        self.desk = pygame.transform.smoothscale(desk_full, (W, H)).convert() if self.sc != 1.0 else desk_full.copy()
         self.tear = None
         self.bits = B.Bits()
-        self.t0 = hit_t; self.cine_t = cine_t; self.f_hit = f_hit
+        self.t0 = hit_t; self.cine_t = cine_t; self.f_hit = f_hit / self.sc
         self.state = "intro"
         size, hp = B.hp_from_cursor_setting()
-        self.hpmax = hp if not easy else max(hp, 15); self.hp = self.hpmax
-        self.cbase = 1.6 * (1 + (size - 1) * 0.2) * max(1.0, H / 900)
+        self.hpmax = hp if not easy else max(hp, int(os.environ.get("PEEL_TEST_HP", "20"))); self.hp = float(self.hpmax)
+        self.cbase = 1.6 * (1 + (size - 1) * 0.2) * self.u * 720 / 900 * max(1.0, 900 / H if H < 900 else 1.0)
+        self.cbase = max(1.6, self.cbase)
+        self.r_pass = 8 * self.cbase * 0.72          # 이 반지름보다 작아야 벽 틈을 지나감
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0
-        self.phase = 1; self.projs = []; self.pat = None; self.next_pat = 1.2; self.order = []
-        self.inv = 0.0; self.hit_flash = 0.0; self.held = None; self.hist = []
-        self.mouse = (W / 2, H * 0.8); self.slash_cd = 0.0; self.slash_pts = []
-        self.end_t = None; self.result = None; self.ft = 0.0
-        self.dmg_throw = 0.075 if not easy else 0.2
-        self.dmg_slash = 0.035 if not easy else 0.08
+        self.phase = 1; self.projs = []; self.pats = []; self.next_pat = 0.0; self.bag = []
+        self.inv = 0.0; self.hit_flash = 0.0; self.poison = []
+        self.blade = None
+        self.mouse = (W / 2, H * 0.8)
+        self.end_t = None; self.ft = 0.0
+        self.dmg = 0.035 if not easy else 0.08
         self.pieces = None; self.restored = None
         self.epos = (W * 0.78, H * 0.30)
+        self.forced = None; self.flash = 0.0; self.alarm = False
+        self.talk = None; self.final_t = None; self.tired = False; self.tired_drop = 0.0
+        self.wall_cache = {}; self.turret_img = pygame.transform.smoothscale(self.eye.frames["angry"], (int(110 * self.u), int(110 * self.u)))
 
     # ---------- 도우미
     def sfx(self, key, vol=1.0):
@@ -215,68 +353,176 @@ class BossGame:
         self.play_snd(s)
 
     def draw_held_file(self, fi, p):
-        im = self.files[fi]; self.fr.blit(im, (p[0] - im.get_width() / 2, p[1] - im.get_height() / 2))
+        im = self.files[fi % len(self.files)]; self.fr.blit(im, (p[0] - im.get_width() / 2, p[1] - im.get_height() / 2))
 
     def warn_line(self, a, b, t): B.warn_line(self.fr, a, b, t)
     def warn_zone(self, r, t): B.warn_zone(self.fr, r, t)
 
     def warn_shadow(self, x, t):
-        s = pygame.Surface((60, 14), pygame.SRCALPHA)
+        s = pygame.Surface((int(60 * self.u), int(14 * self.u)), pygame.SRCALPHA)
         pygame.draw.ellipse(s, (255, 30, 20, int(120 + 100 * math.sin(t * 30))), s.get_rect())
-        self.fr.blit(s, (x - 30, self.H * 0.9))
+        self.fr.blit(s, (x - s.get_width() / 2, self.H * 0.9))
 
     def charge(self, pc, e):
-        R = int(40 + 240 * e)
+        R = int((40 + 240 * e) * self.u)
         g = pygame.Surface((R // 4 * 2 + 2, R // 4 * 2 + 2)); pygame.draw.circle(g, (255, 60, 30), (R // 4 + 1, R // 4 + 1), max(1, R // 8))
         g = pygame.transform.smoothscale(g, (R * 2, R * 2))
         self.fr.blit(g, (pc[0] - R, pc[1] - R), special_flags=pygame.BLEND_ADD)
 
-    def shoot(self, fi, a, b, sp, spin=None, quiet=False):
+    def extend(self, a, b):
         dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy) or 1
-        self.projs.append(B.Proj(self.files[fi], a[0], a[1], dx / L * sp, dy / L * sp, spin if spin is not None else random.uniform(-700, 700)))
-        if not quiet: self.sfx("whoosh", 0.7)
+        return (a[0] + dx / L * (self.W + self.H) * 1.5, a[1] + dy / L * (self.W + self.H) * 1.5)
+
+    def draw_turret(self, p, t, k):
+        im = self.turret_img
+        if k < 1:
+            im = pygame.transform.smoothscale(im, (max(2, int(im.get_width() * k)), max(2, int(im.get_height() * k))))
+        self.fr.blit(im, (p[0] - im.get_width() / 2, p[1] - im.get_height() / 2))
+        pygame.draw.ellipse(self.fr, (255, 245, 220), (p[0] - 3 * self.u, p[1] - 12 * self.u * k, 6 * self.u, 24 * self.u * k))
+
+    def draw_wall(self, w, pos, thick, warn=False):
+        """파일을 쌓은 벽 (틈 하나). 부딪히는 사각형들을 돌려줌"""
+        W, H, u = self.W, self.H, self.u
+        vert = w["vert"]
+        span = H if vert else W
+        key = (vert, int(thick))
+        if key not in self.wall_cache:
+            s = pygame.Surface((int(thick), span) if vert else (span, int(thick)), pygame.SRCALPHA)
+            step = int(thick * 0.9)
+            isz = self.icon_size
+            for i in range(0, span + step, step):
+                im = self.files[(i // step) % len(self.files)]
+                x0 = (im.get_width() - isz) // 2
+                page = im.subsurface((max(0, x0), 0, min(isz, im.get_width()), min(int(isz * 1.25), im.get_height())))
+                page = pygame.transform.smoothscale(page, (int(thick), int(thick * 1.1)))
+                s.blit(page, (0, i) if vert else (i, 0))
+            edge = pygame.Surface(s.get_size(), pygame.SRCALPHA); edge.fill((255, 40, 30, 60))
+            s.blit(edge, (0, 0))
+            self.wall_cache[key] = s.convert_alpha()
+        img = self.wall_cache[key]
+        gap = self.r_pass * 2.0
+        gc = w["gap"] * span
+        a0, a1 = gc - gap / 2, gc + gap / 2
+        rects = []
+        if vert:
+            r1 = pygame.Rect(int(pos), 0, int(thick), int(a0)); r2 = pygame.Rect(int(pos), int(a1), int(thick), int(span - a1))
+        else:
+            r1 = pygame.Rect(0, int(pos), int(a0), int(thick)); r2 = pygame.Rect(int(a1), int(pos), int(span - a1), int(thick))
+        for rr in (r1, r2):
+            if rr.w > 0 and rr.h > 0:
+                area = pygame.Rect(0, rr.y, rr.w, rr.h) if vert else pygame.Rect(rr.x, 0, rr.w, rr.h)
+                if warn:
+                    pygame.draw.rect(self.fr, (255, 40, 30), rr, 3)
+                else:
+                    self.fr.blit(img, rr.topleft, area)
+                    pygame.draw.rect(self.fr, (255, 60, 40), rr, 2)
+                rects.append(rr)
+        # 틈 표시 (빛나는 테두리)
+        gp = pygame.Rect(int(pos), int(a0), int(thick), int(gap)) if vert else pygame.Rect(int(a0), int(pos), int(gap), int(thick))
+        pygame.draw.rect(self.fr, (255, 230, 120), gp, 1)
+        return [] if warn else rects
+
+    def shoot(self, fi, a, b, sp, spin=None, quiet=False, glow=False):
+        dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy) or 1
+        if glow:
+            sp *= 0.7
+        self.projs.append(B.Proj(self.files[fi % len(self.files)], a[0], a[1], dx / L * sp, dy / L * sp,
+                                 spin if spin is not None else random.uniform(-700, 700), glow=glow))
+        if not quiet: self.sfx("whoosh", 0.6)
 
     def look(self, p):
         dx, dy = p[0] - self.EC[0], p[1] - self.EC[1]; L = math.hypot(dx, dy) or 1
         return (dx / L * min(1, L / 400), dy / L * min(1, L / 400))
 
     def cur_scale(self):
-        return B.cursor_scale(self.hp, self.hpmax, self.cbase)
+        return B.cursor_scale(max(0.0, self.hp), self.hpmax, self.cbase)
 
     def cur_center(self):
         s = self.cur_scale(); return (self.mouse[0] + 5 * s, self.mouse[1] + 8 * s), 8 * s
 
-    def damage_player(self):
-        if self.inv > 0 or self.state != "fight":
+    def blade_pos(self):
+        return (self.mouse[0] + 18 * self.u, self.mouse[1] + 30 * self.u)
+
+    def blade_hits(self, pts, width):
+        if not self.blade:
+            return False
+        b = self.blade_pos()
+        for p in pts:
+            if math.hypot(p[0] - b[0], p[1] - b[1]) < width + 24 * self.u:
+                self.use_blade(b)
+                return True
+        return False
+
+    def use_blade(self, p):
+        self.blade["uses"] -= 1
+        if self.blade["uses"] <= 0:
+            self.bits.burst(p[0], p[1], 40, 500 * self.u, [(255, 230, 120), (255, 255, 230)])
+            self.sfx("shatter_cursor", 0.6); self.blade = None
+
+    def force(self, p):
+        """촉수에 잡혀 끌려감 (진짜 마우스도 움직임)"""
+        self.forced = p
+        if p is not None:
+            self.mouse = p
+            if self.live:
+                try:
+                    pygame.mouse.set_pos((int(p[0] * self.sc), int(p[1] * self.sc)))
+                except Exception:
+                    pass
+
+    def slam(self, p):
+        self.shake = 24; self.flash = 0.4
+        self.sfx("boom", 0.7)
+        self.bits.burst(p[0], p[1], 60, 800 * self.u, [(255, 255, 255), (255, 60, 40)])
+        self.inv = 0
+        self.damage_player(force=True)
+
+    def damage_player(self, force=False):
+        if (self.inv > 0 and not force) or self.state not in ("fight",):
             return
-        self.hp -= 1; self.inv = 1.2; self.hit_flash = 1.0; self.shake = 12
+        if self.final_t is not None and self.tired:
+            return
+        self.hp -= 1; self.inv = 0.6; self.hit_flash = 1.0; self.shake = max(self.shake, 12)
+        self.poison.append([0.35, 1.5])                  # 독: 1.5초 동안 0.35칸 더
         self.sfx("hit")
         c, _ = self.cur_center()
-        self.bits.burst(c[0], c[1], 30, 500, [(255, 255, 255), (255, 60, 40)])
-        if self.hp <= 0:
-            self.state = "lose"; self.end_t = self.ft
+        self.bits.burst(c[0], c[1], 30, 500 * self.u, [(255, 255, 255), (255, 60, 40), (170, 60, 200)])
+        self.check_dead()
+
+    def check_dead(self):
+        if self.hp <= 0 and self.state == "fight":
+            self.hp = 0; self.state = "lose"; self.end_t = self.ft; self.force(None); self.blade = None
             self.sfx("shatter_cursor")
-            self.bits.burst(c[0], c[1], 90, 600, [(255, 255, 255), (200, 200, 200), (255, 60, 40)], size=(2, 4), life=(0.6, 1.4))
+            c, _ = self.cur_center()
+            self.bits.burst(c[0], c[1], 90, 600 * self.u, [(255, 255, 255), (200, 200, 200), (255, 60, 40)], size=(2, 4), life=(0.6, 1.4))
 
     def damage_boss(self, amt, p):
+        if self.final_t is not None and not self.tired:
+            self.sfx("hit", 0.4); return                # 필살기 중엔 안 들어감
         self.boss = max(0.0, self.boss - amt); self.hurt = 1.0; self.shake = max(self.shake, 10)
         self.sfx("eye_hurt", 0.8); self.sfx("hit", 0.7)
-        self.bits.burst(p[0], p[1], 45, 700, [(255, 255, 230), (255, 80, 40)])
+        self.bits.burst(p[0], p[1], 45, 700 * self.u, [(255, 255, 230), (255, 80, 40)])
         if self.boss <= 0 and self.state == "fight":
-            self.state = "win"; self.end_t = self.ft; self.projs = []; self.pat = None
+            self.state = "win"; self.end_t = self.ft; self.projs = []; self.pats = []; self.blade = None; self.force(None)
             self.sfx("glow")
+        elif self.boss <= 0.1 and self.final_t is None:
+            self.final_t = self.ft; self.pats = []; self.say("THEN DIE.", 2.0); self.sfx("roar")
         elif self.boss < 0.5 and self.phase == 1:
-            self.phase = 2; self.sfx("roar"); self.music.play("boss2.ogg", self.ft_abs, 0.5)
+            self.phase = 2; self.sfx("roar"); self.music.play("boss2.ogg", self.ft_abs, 0.5); self.say("ENOUGH.", 1.5)
+
+    def say(self, text, dur=1.3):
+        self.talk = (text, self.ft + dur)
 
     # ---------- 한 프레임
-    def step(self, screen, now, dt, mouse, down, pressed, released):
+    def step(self, screen, now, dt, mouse, down, pressed, released, live=True):
+        self.live = live
         self.ft_abs = now
         self.ft = now - self.t0
         e = self.ft
-        self.mouse = mouse
+        self.mouse = self.forced if self.forced is not None else (mouse[0] / self.sc, mouse[1] / self.sc)
         self.chip += (self.boss - self.chip) * min(1, dt * 2.5)
         self.hurt = max(0, self.hurt - dt * 3); self.shake = max(0, self.shake - dt * 30)
-        self.inv = max(0, self.inv - dt); self.hit_flash = max(0, self.hit_flash - dt * 3)
+        self.inv = max(0, self.inv - dt); self.hit_flash = max(0, self.hit_flash - dt * 3); self.flash = max(0, self.flash - dt)
         fr = self.fr
         shake = self.shake
         if self.state == "intro":
@@ -289,11 +535,14 @@ class BossGame:
         elif self.state == "win":
             r = self._win(e - self.end_t, dt, down, pressed, released)
             if r: return r
+        out = fr
         if shake > 0.5:
-            screen.fill((0, 0, 0))
-            screen.blit(fr, (random.uniform(-shake, shake), random.uniform(-shake, shake)))
+            if not hasattr(self, "fr2"): self.fr2 = pygame.Surface((self.W, self.H)).convert()
+            self.fr2.fill((0, 0, 0)); self.fr2.blit(fr, (random.uniform(-shake, shake), random.uniform(-shake, shake))); out = self.fr2
+        if self.sc != 1.0:
+            pygame.transform.scale(out, (self.Wf, self.Hf), screen)
         else:
-            screen.blit(fr, (0, 0))
+            screen.blit(out, (0, 0))
         return None
 
     # ---------- 등장
@@ -410,80 +659,116 @@ class BossGame:
 
     # ---------- 전투
     def _fight(self, e, dt, down, pressed, released):
-        fr = self.fr; W, H = self.W, self.H
+        fr = self.fr; W, H, u = self.W, self.H, self.u
+        final = self.final_t is not None
+        fe = e - self.final_t if final else 0
+        if final and not self.tired and fe > 20.0:         # 20초 버티면 눈이 지침
+            self.tired = True; self.pats = []; self.say("...", 3.0); self.sfx("laugh", 0.4)
+            for p in self.projs: p.alive = False if not p.glow else p.alive
         self.arena.draw(fr, e, 0.25 if self.phase == 1 else 0.9)
-        self.eye.draw(fr, e, *self.EC, self.look(self.mouse), anger=0.3 if self.phase == 1 else 1.0, hurt=self.hurt)
+        if self.tired:
+            self.eye.draw(fr, e, self.EC[0], self.EC[1] + math.sin(e * 1.5) * 8 * u, (0, 0), anger=0.0, mode="closed", hurt=self.hurt)
+            zf = B.font("consolas,dejavusansmono,monospace", int(26 * u), True)
+            for j in range(3):
+                zz = (e * 0.8 + j / 3) % 1
+                fr.blit(zf.render("z", True, (255, 120, 100)), (self.EC[0] + self.eye.S * 0.3 + zz * 60 * u, self.EC[1] - self.eye.S * 0.2 - zz * 90 * u))
+        else:
+            self.eye.draw(fr, e, *self.EC, self.look(self.mouse), anger=0.3 if self.phase == 1 else 1.0, hurt=self.hurt)
         curves, haz = [], []
-        # 패턴 고르기
-        if self.pat is None and e >= self.next_pat:
-            if not self.order:
-                self.order = ["throw", "aim", "fan", "sweep", "throw"] if self.phase == 1 else ["aim", "rain", "laser", "fan", "sweep", "throw", "laser"]
-                random.shuffle(self.order)
-            self.pat = Pattern(self.order.pop(), e, self)
-        if self.pat:
-            self.pat.update(e, dt, curves, haz)
-            if self.pat.done:
-                self.pat = None; self.next_pat = e + (1.0 if self.phase == 1 else 0.55)
+        # 패턴: 쉴 틈 없이 (필살기 땐 3개 겹침)
+        conc = 3 if (final and not self.tired) else (2 if self.phase == 2 else 1)
+        if not self.tired and len(self.pats) < conc and e >= self.next_pat:
+            if not self.bag:
+                self.bag = ["throw", "aim", "fan", "sweep", "wall", "rain", "turrets", "grab"]
+                if self.phase == 2: self.bag += ["laser", "wall", "grab"]
+                random.shuffle(self.bag)
+            kinds = [p.kind for p in self.pats]
+            pick = next((k for k in self.bag if k not in kinds and not (k == "grab" and "grab" in kinds)), self.bag[0])
+            self.bag.remove(pick)
+            self.pats.append(Pattern(pick, e, self))
+            self.next_pat = e + (0.2 if len(self.pats) >= conc else 0.9 if conc > 1 else 0.2)
+            if random.random() < 0.25 and not final: self.say(random.choice(TALK))
+        for p in list(self.pats):
+            p.update(e, dt, curves, haz)
+            if p.done:
+                self.pats.remove(p); self.next_pat = min(self.next_pat, e + 0.2) if self.pats else e + 0.2
+        if self.tired:                                       # 지친 동안 빛나는 파일이 천천히 떨어짐
+            self.tired_drop -= dt
+            if self.tired_drop <= 0 and sum(1 for p in self.projs if p.glow) < 3:
+                self.tired_drop = 1.0
+                x = random.uniform(0.15, 0.85) * W
+                self.projs.append(B.Proj(self.files[random.randrange(len(self.files))], x, -40 * u, 0, 160 * u, 60, glow=True))
         self.tent.draw(fr, e, curves)
         c, r = self.cur_center()
         # 날아오는 파일
         for p in self.projs:
-            if p is self.held: continue
             p.update(dt, W, H)
-            if p.owner == "boss":
-                d = math.hypot(p.x - c[0], p.y - c[1])
-                if pressed and self.held is None and d < 60 + r:
-                    self.held = p; p.vx = p.vy = 0; p.owner = "player"; self.hist = []; self.sfx("swing", 0.5); pressed = False
-                    continue
-                if d < 24 + r:
-                    p.alive = False; self.damage_player()
-            elif p.owner == "player":
-                dx, dy = self.EC[0] - p.x, self.EC[1] - p.y; dist = math.hypot(dx, dy) or 1
-                sp = math.hypot(p.vx, p.vy) or 1
-                if (p.vx * dx + p.vy * dy) / (sp * dist) > 0.6:          # 눈 쪽이면 따라가게 (조준 보정)
-                    k_ = min(1.0, dt * 7)
-                    p.vx += (dx / dist * sp - p.vx) * k_; p.vy += (dy / dist * sp - p.vy) * k_
-                if dist < self.eye.S * 0.42:
-                    p.alive = False; self.damage_boss(self.dmg_throw, (p.x, p.y))
-        # 잡은 파일 던지기
-        if self.held:
-            h = self.held
-            h.x, h.y = self.mouse[0] + 18, self.mouse[1] + 30
-            self.hist.append((e, self.mouse)); self.hist = [q for q in self.hist if e - q[0] < 0.1]
+            d = math.hypot(p.x - c[0], p.y - c[1])
+            if p.glow:
+                if pressed and self.blade is None and d < 60 * u + r:     # 빛나는 파일만 잡을 수 있음
+                    self.blade = {"img": p.img, "uses": 3, "cd": 0.0}
+                    p.alive = False; self.sfx("snap", 0.8); pressed = False
+                continue
+            if d < 22 * u + r:
+                p.alive = False; self.damage_player()
+        # 빛나는 파일(칼): 누르고 있는 동안만
+        if self.blade:
             if not down:
-                if len(self.hist) >= 2 and self.hist[-1][0] > self.hist[0][0]:
-                    sp = self.hist[-1][0] - self.hist[0][0]
-                    h.vx = (self.hist[-1][1][0] - self.hist[0][1][0]) / sp * 1.3
-                    h.vy = (self.hist[-1][1][1] - self.hist[0][1][1]) / sp * 1.3
-                if math.hypot(h.vx, h.vy) < 300:                     # 살짝 놓으면 눈 쪽으로 약하게
-                    dx, dy = self.EC[0] - h.x, self.EC[1] - h.y; L = math.hypot(dx, dy) or 1
-                    h.vx, h.vy = dx / L * 600, dy / L * 600
-                h.spin = -900; self.held = None; self.sfx("whoosh", 0.7)
+                bp = self.blade_pos(); self.bits.burst(bp[0], bp[1], 20, 300 * u, [(255, 230, 120)]); self.blade = None
+            else:
+                self.blade["cd"] = max(0, self.blade["cd"] - dt)
+                bp = self.blade_pos()
+                if self.blade["cd"] <= 0 and math.hypot(bp[0] - self.EC[0], (bp[1] - self.EC[1]) * 1.6) < self.eye.S * 0.42:
+                    self.blade["cd"] = 0.4
+                    self.damage_boss(self.dmg, bp)
+                    if self.blade: self.use_blade(bp)
         # 위험 지역
         for hz in haz:
-            if hz[0] == "box" and hz[1].collidepoint(c): self.damage_player()
+            if hz[0] == "box" and hz[1].inflate(r * 2, r * 2).collidepoint(c) and self._circle_rect(c, r, hz[1]): self.damage_player()
             if hz[0] == "beam" and B.seg_dist(c, hz[1], hz[2]) < hz[3] + r: self.damage_player()
-        # 베기 (눈 위를 빠르게 긁기)
-        self.slash_cd = max(0, self.slash_cd - dt)
-        self.slash_pts.append((e, self.mouse)); self.slash_pts = [q for q in self.slash_pts if e - q[0] < 0.15]
-        if len(self.slash_pts) >= 2 and self.held is None:
-            (t1, a), (t2, b) = self.slash_pts[0], self.slash_pts[-1]
-            spd = math.hypot(b[0] - a[0], b[1] - a[1]) / max(1e-3, t2 - t1)
-            pts = [q[1] for q in self.slash_pts]
-            if spd > 1600 * max(1, H / 900):
-                pygame.draw.lines(fr, (255, 240, 220), False, pts, 6)
-                if self.slash_cd <= 0 and B.seg_dist(self.EC, a, b) < self.eye.S * 0.22:
-                    self.slash_cd = 0.4; self.sfx("swing"); self.damage_boss(self.dmg_slash, self.EC)
+        # 독
+        for pz in self.poison:
+            take = min(pz[0], pz[0] / max(0.05, pz[1]) * dt)
+            self.hp -= take; pz[0] -= take; pz[1] -= dt
+        self.poison = [pz for pz in self.poison if pz[0] > 0.001 and pz[1] > 0]
+        self.check_dead()
         self.projs = [p for p in self.projs if p.alive]
         for p in self.projs:
-            if p is not self.held: p.draw(fr, e)
+            p.draw(fr, e)
         self.bits.update_draw(fr, dt)
+        if self.alarm or self.flash > 0:
+            v = int(90 * max(self.flash / 0.6, 0.5 if self.alarm and int(e * 8) % 2 else 0))
+            if v: fr.fill((v, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
+            self.alarm = False
         B.draw_boss_bar(fr, W, self.boss, self.chip, e)
-        if self.held:
-            fr.blit(self.held.img, (self.held.x - self.held.img.get_width() / 2, self.held.y - self.held.img.get_height() / 2))
+        if final and not self.tired:
+            left = max(0, 20 - fe)
+            tf = B.font("consolas,dejavusansmono,monospace", int(20 * u), True)
+            fr.blit(tf.render(f"SURVIVE {left:4.1f}", True, (255, 220, 120)), (W / 2 - 70 * u, 48 * u))
+        if self.talk and e < self.talk[1]:
+            B.glitch_text(fr, self.talk[0], (W / 2, H * 0.14), int(34 * u), e)
+        # 칼(빛나는 파일)과 커서
+        if self.blade:
+            bp = self.blade_pos(); im = self.blade["img"]
+            hl = B.halo(int(im.get_width() * 2.2) // 4 * 4)
+            fr.blit(hl, (bp[0] - hl.get_width() / 2, bp[1] - hl.get_height() / 2), special_flags=pygame.BLEND_ADD)
+            fr.blit(im, (bp[0] - im.get_width() / 2, bp[1] - im.get_height() / 2))
+            for j in range(self.blade["uses"]):
+                pygame.draw.circle(fr, (255, 230, 120), (int(bp[0] - 12 * u + j * 12 * u), int(bp[1] + im.get_height() / 2 + 8 * u)), int(4 * u))
+        poisoned = bool(self.poison)
         if self.state == "fight" and not (self.inv > 0 and int(e * 16) % 2):
-            B.draw_arrow(fr, *self.mouse, self.cur_scale(), hit=self.hit_flash)
-        B.draw_hearts(fr, 20, H - 46, max(0, self.hp), self.hpmax, size=int(18 * max(1, H / 900)))
+            cx, cy = self.mouse
+            if poisoned and random.random() < 0.5:
+                cx += random.uniform(-4, 4) * u
+            B.draw_arrow(fr, cx, cy, self.cur_scale(), hit=self.hit_flash)
+            if poisoned:
+                pygame.draw.circle(fr, (170, 60, 200), (int(c[0]), int(c[1])), int(r + 4 * u), 2)
+        B.draw_hearts(fr, 20 * u, H - 46 * u, max(0, self.hp), self.hpmax, size=int(18 * u))
+
+    @staticmethod
+    def _circle_rect(c, r, rect):
+        nx = max(rect.left, min(c[0], rect.right)); ny = max(rect.top, min(c[1], rect.bottom))
+        return math.hypot(c[0] - nx, c[1] - ny) < r
 
     # ---------- 패배
     def _lose(self, k, dt):
@@ -615,8 +900,7 @@ class BossGame:
 # ---------------------------------------------------------------- 녹화 시험용 자동 마우스
 class Bot:
     def __init__(self, W, H, lose=False):
-        self.W, self.H = W, H; self.p = (W / 2, H * 0.8); self.down = False; self.lose = lose
-        self.mode = "idle"; self.timer = 0.0; self.goal = None; self.wander = 0.0
+        self.W, self.H = W, H; self.p = (W / 2, H * 0.8); self.lose = lose; self.wander = 0.0; self.sc = 1.0
 
     def move(self, target, dt, speed):
         dx, dy = target[0] - self.p[0], target[1] - self.p[1]; L = math.hypot(dx, dy)
@@ -624,73 +908,76 @@ class Bot:
         self.p = target if L <= st else (self.p[0] + dx / L * st, self.p[1] + dy / L * st)
 
     def step(self, g, dt):
-        W, H = self.W, self.H
+        """g 좌표(내부 해상도)로 움직이고, 화면 좌표로 돌려줌"""
+        self.sc = g.sc
+        W, H, u = g.W, g.H, g.u
+        out = lambda d: ((self.p[0] * g.sc, self.p[1] * g.sc), d)
         if g.state == "intro":
-            self.move((W / 2, H * 0.82), dt, 600); return self.p, False
+            self.move((W / 2, H * 0.82), dt, 600 * u); return out(False)
         if g.state == "win":
             pcs = g.pieces
-            if pcs is None: return self.p, False
+            if pcs is None: return out(False)
             for side in (-1, 1):
                 pc = pcs[side]
                 if pc["st"] == "rest":
                     if math.hypot(self.p[0] - pc["pos"][0], self.p[1] - pc["pos"][1]) > 8:
-                        self.move(pc["pos"], dt, 1200); return self.p, False
-                    return self.p, True
+                        self.move(pc["pos"], dt, 1200 * u); return out(False)
+                    return out(True)
                 if pc["st"] == "drag":
                     _, ox, oy = g.drag
                     home = g.tear.home(side)
-                    self.move((home[0] - ox, home[1] - oy), dt, 700); return self.p, True
-            return self.p, False
+                    self.move((home[0] - ox, home[1] - oy), dt, 700 * u); return out(True)
+            return out(False)
         if g.state != "fight":
-            return self.p, False
+            return out(False)
+        if g.forced is not None:
+            self.p = g.forced; return out(bool(g.blade))
         c, r = g.cur_center()
-        if g.held:                                          # 들고 있으면: 아래로 가서 눈 쪽으로 휙
-            if self.mode != "throw":
-                self.mode = "throw"; self.timer = 0.0; self.goal = (W * random.choice((0.3, 0.7)), H * 0.85)
-            self.timer += dt
-            if self.timer < 0.35:
-                self.move(self.goal, dt, 1400); return self.p, True
-            tgt = (g.EC[0] - (g.EC[0] - self.goal[0]) * 0.55, g.EC[1] - (g.EC[1] - self.goal[1]) * 0.55)
-            self.move(tgt, dt, 2600)
-            if math.hypot(self.p[0] - tgt[0], self.p[1] - tgt[1]) < 5:
-                self.mode = "idle"; return self.p, False
-            return self.p, True
         if self.lose:
-            self.move((W / 2 + math.sin(g.ft * 0.7) * 100, H * 0.75), dt, 300); return self.p, False
-        # 잡을 만한 파일
+            self.move((W / 2 + math.sin(g.ft * 0.7) * 100 * u, H * 0.75), dt, 300 * u); return out(False)
+        grab = next((p for p in g.pats if p.kind == "grab" and p.cut is None and p.caught is None and g.ft - p.t0 > 0.5), None)
+        if g.blade:
+            off = (18 * u, 30 * u)
+            if grab:                                       # 촉수를 칼로 자르러
+                tgt = (grab.tip[0] - off[0], grab.tip[1] - off[1])
+                self.move(tgt, dt, 2600 * u); return out(True)
+            tgt = (g.EC[0] - off[0] + math.sin(g.ft * 5) * 40 * u, g.EC[1] - off[1])
+            self.move(tgt, dt, 1800 * u); return out(True)
+        # 빛나는 파일 잡기
         best = None
         for p in g.projs:
-            if p.owner != "boss": continue
+            if not p.glow: continue
             d = math.hypot(p.x - c[0], p.y - c[1])
-            if d < 200 and (best is None or d < best[0]): best = (d, p)
-        if best and best[0] < 200 and (len(g.projs) <= 3):
+            if best is None or d < best[0]: best = (d, p)
+        if best and best[0] < 500 * u:
             p = best[1]
-            self.move((p.x - 5, p.y - 8), dt, 2200)
-            return self.p, math.hypot(p.x - c[0], p.y - c[1]) < 50
-        # 피하기: 위험 반대쪽으로
+            self.move((p.x - 5 * u, p.y - 8 * u), dt, 2600 * u)
+            return out(best[0] < 45 * u)
+        # 피하기
         push = [0.0, 0.0]
         for p in g.projs:
-            if p.owner != "boss": continue
+            if p.glow: continue
             dx, dy = c[0] - p.x, c[1] - p.y; d = math.hypot(dx, dy) or 1
-            if d < 260:
-                push[0] += dx / d * (260 - d); push[1] += dy / d * (260 - d)
-        if g.pat and g.pat.kind == "sweep":
-            z = g.pat.zone
-            tgt = (c[0], H * 0.4 if z.y > 0 else H * 0.75)
-            self.move(tgt, dt, 1800); return self.p, False
-        if g.pat and g.pat.kind == "laser" and g.pat.lang is not None:
-            a = g.pat.lang + math.pi / 2
-            self.move((self.p[0] + math.cos(a) * 300, min(H * 0.9, max(H * 0.6, self.p[1] + math.sin(a) * 300))), dt, 900)
-            return self.p, False
+            if d < 240 * u:
+                push[0] += dx / d * (240 * u - d); push[1] += dy / d * (240 * u - d)
+        if grab:
+            dx, dy = c[0] - grab.tip[0], c[1] - grab.tip[1]; d = math.hypot(dx, dy) or 1
+            push[0] += dx / d * 400 * u; push[1] += dy / d * 400 * u
+        for pt in g.pats:
+            if pt.kind == "sweep":
+                for i, (z, d_) in enumerate(pt.zones):
+                    if 0 <= g.ft - pt.t0 - i * 1.3 < 1.1 and z.collidepoint(c):
+                        push[1] += (-1 if z.y > 0 else 1) * 600 * u
+            if pt.kind == "wall":
+                for w in pt.walls:
+                    span = H if w["vert"] else W
+                    gc = w["gap"] * span
+                    if w["vert"]: push[1] += (gc - c[1]) * 3
+                    else: push[0] += (gc - c[0]) * 3
         if push != [0.0, 0.0]:
-            self.move((self.p[0] + push[0], self.p[1] + push[1]), dt, 1600)
+            self.move((self.p[0] + push[0], self.p[1] + push[1]), dt, 1700 * u)
         else:
             self.wander += dt
-            if g.pat is None and g.slash_cd <= 0 and int(self.wander * 2) % 4 == 0:      # 가끔 베기
-                self.move((g.EC[0] + 220, g.EC[1] + 40), dt, 1600)
-                if math.hypot(self.p[0] - g.EC[0] - 220, self.p[1] - g.EC[1] - 40) < 10:
-                    self.p = (g.EC[0] - 220, g.EC[1] - 30)
-            else:
-                self.move((W / 2 + math.sin(self.wander * 0.9) * W * 0.3, H * 0.8), dt, 700)
+            self.move((W / 2 + math.sin(self.wander * 0.9) * W * 0.3, H * 0.8), dt, 600 * u)
         self.p = (min(W - 10, max(10, self.p[0])), min(H - 10, max(10, self.p[1])))
-        return self.p, False
+        return out(False)

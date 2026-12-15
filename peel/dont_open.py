@@ -926,6 +926,8 @@ def main():
     played = 0
     quit_now = False
     boss_lost = False; won = False; bot_prev = False
+    import boss as _B
+    q_ema = 10.0; q_level = 2; q_last = 0.0
     cine_bot = None
 
     while True:
@@ -1049,7 +1051,9 @@ def main():
                                 if track_ch: track_ch[3] = now
                             elif track_ch:
                                 track_ch.stop()
-                            game = BossGame(W, H, P, scene["wall"], toys, bar, compose, lambda snd: play(snd, frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0),
+                            dfull = pygame.Surface((W, H)).convert()
+                            compose(dfull, scene["wall"], toys, bar)
+                            game = BossGame(W, H, P, dfull, lambda w_, h_: Peeler(w_, h_), lambda snd: play(snd, frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0),
                                             music, now, t, f, easy=bool(RECORD))
                             phase = "boss"
                             break
@@ -1084,7 +1088,7 @@ def main():
                 pressed = down and not bot_prev; released = bot_prev and not down; bot_prev = down
             if not RECORD:
                 pygame.mouse.set_visible(game.state in ("intro", "lose"))
-            res = game.step(screen, now, dt, mouse, down, pressed, released)
+            res = game.step(screen, now, dt, mouse, down, pressed, released, live=not RECORD)
             if RECORD and frame_i % 150 == 0:
                 print("boss", round(now, 1), game.state, "hp", game.hp, "boss", round(game.boss, 2), flush=True)
             if RECORD and now > 240:
@@ -1111,6 +1115,13 @@ def main():
             rec.stdin.write(pygame.image.tobytes(screen, "RGB"))
         else:
             clock.tick(60)
+            # 자동 화질: 느리면 꾸밈 효과를 줄이고, 여유 있으면 다시 올림
+            ft_ms = clock.get_rawtime()
+            q_ema = q_ema * 0.9 + ft_ms * 0.1
+            if q_ema > 19 and now - q_last > 1.0:
+                q_level = max(0, q_level - 1); _B.set_quality(q_level); q_last = now
+            elif q_ema < 11 and now - q_last > 3.0 and q_level < 2:
+                q_level += 1; _B.set_quality(q_level); q_last = now
         frame_i += 1
 
     final_bg = screen.copy()

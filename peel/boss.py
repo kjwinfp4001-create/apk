@@ -4,6 +4,11 @@ import numpy as np
 import pygame
 
 SR = 22050
+Q = {"q": 2}         # 자동 화질: 2 보통, 1 줄임, 0 최소
+
+
+def set_quality(q):
+    Q["q"] = max(0, min(2, q))
 
 
 # ---------------------------------------------------------------- 공통 도우미
@@ -71,14 +76,18 @@ def composite_tentacles(dst, mask, rim, dots, bb, t):
     if bb.w < 2 or bb.h < 2:
         return
     m = mask.subsurface(bb); r = rim.subsurface(bb)
-    lo = pygame.transform.smoothscale(r, (max(1, bb.w // 8), max(1, bb.h // 8)))
-    dst.blit(pygame.transform.smoothscale(lo, bb.size), bb.topleft, special_flags=pygame.BLEND_ADD)
+    if Q["q"] >= 2:
+        lo = pygame.transform.smoothscale(r, (max(1, bb.w // 8), max(1, bb.h // 8)))
+        dst.blit(pygame.transform.smoothscale(lo, bb.size), bb.topleft, special_flags=pygame.BLEND_ADD)
     L = pygame.Surface(bb.size, pygame.SRCALPHA)
     L.blit(m, (0, 0))
     L.fill((70, 0, 0, 255), special_flags=pygame.BLEND_RGBA_MULT)
     dd = dots.subsurface(bb).copy()
     dd.blit(m, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
     L.blit(dd, (0, 0)); L.blit(r, (0, 0))
+    if Q["q"] == 0:
+        dst.blit(L, bb.topleft)
+        return
     rnd = random.Random(int(t * 16) + 7)
     y = 0
     while y < bb.h:
@@ -212,9 +221,14 @@ class EyeBoss:
                                   ("angry", 0.78, (255, 25, 20), (255, 140, 40)),
                                   ("closed", 0.0, (255, 60, 30), (255, 220, 70))):
             self.frames[key] = self._sclera(self.S, op, col, fr, key == "angry")
-        self.iris = self._iris(int(self.S * 0.42))
+        self.iris = self._iris(int(self.S * 0.42)).convert_alpha()
+        for k_ in list(self.frames):
+            self.frames[k_] = self.frames[k_].convert_alpha()
         self.cracks = self._cracks()
-        self.flare = self._flare()
+        self.flare = self._flare().convert()
+        self.flares = []
+        for lv in range(1, 9):
+            c = self.flare.copy(); v = int(255 * lv / 8); c.fill((v, v, v), special_flags=pygame.BLEND_MULT); self.flares.append(c)
 
     def _sclera(self, S, OPEN, col, fr, angry):
         u = (np.arange(S)[:, None] / S) * 2 - 1
@@ -327,10 +341,9 @@ class EyeBoss:
         if alpha < 255:
             lay.set_alpha(alpha)
         dst.blit(lay, (cx - lay.get_width() / 2, cy - lay.get_height() / 2))
-        if mode != "closed":
+        if mode != "closed" and Q["q"] > 0:
             k = (0.6 + 0.4 * math.sin(t * 8)) * (1 + anger * 0.6) * min(1, alpha / 255)
-            fl = self.flare.copy()
-            fl.fill((int(255 * min(1, k)),) * 3, special_flags=pygame.BLEND_MULT)
+            fl = self.flares[max(0, min(7, int(min(1, k) * 8) - 1))]
             if scale != 1.0:
                 fl = pygame.transform.smoothscale(fl, (int(fl.get_width() * scale), int(fl.get_height() * scale)))
             dst.blit(fl, (cx - fl.get_width() / 2, cy - fl.get_height() / 2), special_flags=pygame.BLEND_ADD)
@@ -366,7 +379,7 @@ class Arena:
             surf = pygame.Surface((cw, len(lines) * f.get_linesize())); surf.set_colorkey((0, 0, 0))
             for i, (s, c) in enumerate(lines):
                 if s: surf.blit(f.render(s, True, c), (0, i * f.get_linesize()))
-            self.cols.append((x, surf, rnd.uniform(15, 50) * rnd.choice([1, -1])))
+            self.cols.append((x, surf.convert(), rnd.uniform(15, 50) * rnd.choice([1, -1])))
             x += cw
         scan = pygame.Surface((W, H), pygame.SRCALPHA)
         for y in range(0, H, 3):
@@ -379,6 +392,8 @@ class Arena:
             self.levels.append(b)
 
     def draw(self, dst, t, anger=0.0):
+        if Q["q"] == 0:
+            dst.blit(self.levels[0], (0, 0)); return
         k = 0 if anger <= 0 else min(3, int(1 + 2.99 * anger * (0.5 + 0.5 * math.sin(t * 6))))
         dst.blit(self.levels[k], (0, 0))
         for x, surf, sp in self.cols:
@@ -453,8 +468,7 @@ def draw_arrow(dst, x, y, scale, hit=0.0, alpha=255):
 def draw_hearts(dst, x, y, hp, hpmax, size=18):
     for i in range(hpmax):
         cx = x + i * (size + 6) + size / 2; cy = y + size / 2
-        full = i < hp
-        col = (240, 40, 40) if full else (60, 20, 20)
+        col = (240, 40, 40) if i + 1 <= hp + 1e-6 else ((150, 50, 160) if i < hp else (60, 20, 20))   # 보라 = 독에 깎이는 중
         r = size * 0.28
         pygame.draw.circle(dst, col, (cx - r, cy - r * 0.3), r)
         pygame.draw.circle(dst, col, (cx + r, cy - r * 0.3), r)
@@ -512,27 +526,54 @@ def draw_boss_bar(dst, W, frac, chip, t, name="LAYER_0", alpha=1.0):
 
 
 # ---------------------------------------------------------------- 날아가는 파일
+_HALO = {}
+
+
+def halo(size):
+    """빛나는 파일 둘레 금빛"""
+    if size not in _HALO:
+        g = pygame.Surface((size, size))
+        for r in range(size // 2, 0, -2):
+            k = (1 - r / (size / 2)) ** 1.8
+            pygame.draw.circle(g, (int(255 * k), int(200 * k), int(60 * k)), (size // 2, size // 2), r)
+        _HALO[size] = g.convert()
+    return _HALO[size]
+
+
 class Proj:
-    def __init__(self, img, x, y, vx, vy, spin=0.0, owner="boss"):
+    def __init__(self, img, x, y, vx, vy, spin=0.0, owner="boss", glow=False):
         self.img, self.x, self.y, self.vx, self.vy = img, x, y, vx, vy
-        self.a = 0.0; self.spin = spin; self.owner = owner
+        self.a = 0.0; self.spin = spin; self.owner = owner; self.glow = glow
         self.trail = []; self.alive = True; self.age = 0.0
+        self._rot = None; self._ra = None
 
     def update(self, dt, W, H):
-        self.trail.append((self.x, self.y)); self.trail = self.trail[-10:]
+        self.trail.append((self.x, self.y)); self.trail = self.trail[-(8 if Q["q"] >= 2 else 4):]
         self.x += self.vx * dt; self.y += self.vy * dt; self.a += self.spin * dt; self.age += dt
         if self.x < -200 or self.x > W + 200 or self.y < -200 or self.y > H + 200:
             self.alive = False
 
     def draw(self, dst, t):
-        if len(self.trail) > 1:
+        gold = self.glow
+        if len(self.trail) > 1 and Q["q"] > 0:
             for i in range(1, len(self.trail)):
                 k = i / len(self.trail)
-                c = (int(255 * k), int(30 * k), int(20 * k))
-                j = random.randint(-3, 3) if random.random() < 0.3 else 0
-                pygame.draw.line(dst, c, (self.trail[i - 1][0] + j, self.trail[i - 1][1]), self.trail[i], max(1, int(8 * k)))
-        im = pygame.transform.rotate(self.img, self.a)
+                c = (int(255 * k), int(200 * k), int(70 * k)) if gold else (int(255 * k), int(30 * k), int(20 * k))
+                pygame.draw.line(dst, c, self.trail[i - 1], self.trail[i], max(1, int(8 * k)))
+        if gold:
+            hs = int(max(self.img.get_width(), self.img.get_height()) * (2.0 + 0.25 * math.sin(t * 12)))
+            hl = halo(hs - hs % 4)
+            dst.blit(hl, (self.x - hl.get_width() / 2, self.y - hl.get_height() / 2), special_flags=pygame.BLEND_ADD)
+        if self._ra is None or abs(self._ra - self.a) > 6:
+            self._rot = pygame.transform.rotate(self.img, self.a); self._ra = self.a
+        im = self._rot
         dst.blit(im, (self.x - im.get_width() / 2, self.y - im.get_height() / 2))
+        if gold:
+            for j in range(3):
+                a = t * 7 + j * 2.1; r = im.get_width() * 0.7
+                px, py = self.x + math.cos(a) * r, self.y + math.sin(a) * r * 0.7
+                pygame.draw.line(dst, (255, 250, 210), (px - 5, py), (px + 5, py), 2)
+                pygame.draw.line(dst, (255, 250, 210), (px, py - 5), (px, py + 5), 2)
 
 
 def warn_line(dst, a, b, t, alpha=1.0):
@@ -664,6 +705,7 @@ class Bits:
         self.p = []
 
     def burst(self, x, y, n, speed, cols, size=(2, 5), life=(0.5, 1.2), g=1200):
+        n = int(n * (1.0, 0.5, 0.25)[2 - Q["q"]])
         for _ in range(n):
             a = random.uniform(0, 2 * math.pi); s = random.uniform(0.2, 1) * speed
             self.p.append([x, y, math.cos(a) * s, math.sin(a) * s - speed * 0.2, random.uniform(*life), random.choice(cols), random.uniform(*size), g])
@@ -727,6 +769,7 @@ class HalfTear:
             for px, py in seam[::2]:
                 pygame.draw.line(s, (255, 255, 255), (px, py), (px + side * rnd.uniform(3, 10), py + rnd.uniform(-6, 6)), 2)
             self.halves.append(s)
+        self.halves = [h.convert_alpha() for h in self.halves]
         self.small = [pygame.transform.smoothscale(h, (W // 2, H // 2)) for h in self.halves]
 
     def grip(self, k, frac):
