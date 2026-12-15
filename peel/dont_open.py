@@ -935,6 +935,8 @@ def main():
     while True:
         now = frame_i / 30.0 if RECORD else (pygame.time.get_ticks() - start) / 1000.0
         dt = 1 / 30.0 if RECORD else min(0.05, clock.get_time() / 1000.0 or 1 / 60)
+        if os.environ.get("PEEL_AUTOQUIT") and now > float(os.environ["PEEL_AUTOQUIT"]):     # 시험용: ESC 누른 것처럼
+            pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_ESCAPE))
         for e in pygame.event.get():
             if e.type == pygame.QUIT or (e.type == pygame.KEYDOWN and e.key == pygame.K_ESCAPE):
                 quit_now = True
@@ -1198,5 +1200,31 @@ def main():
     pygame.quit()
 
 
+def _hard_exit():
+    """소리·창을 모두 닫고 프로세스를 확실히 끝냄 (뒤에 남아서 파일이 '사용 중'이 되지 않게)"""
+    try:
+        pygame.mixer.music.stop()
+    except Exception:
+        pass
+    try:
+        pygame.mixer.quit()
+    except Exception:
+        pass
+    try:
+        pygame.quit()
+    except Exception:
+        pass
+    try:
+        sys.stdout.flush(); sys.stderr.flush()
+    except Exception:
+        pass
+    os._exit(0)
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        pass
+    finally:
+        _hard_exit()
