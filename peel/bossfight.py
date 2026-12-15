@@ -376,9 +376,9 @@ class BossGame:
         self.state = "intro"
         size, hp = B.hp_from_cursor_setting()
         self.hpmax = hp if not easy else max(hp, int(os.environ.get("PEEL_TEST_HP", "20"))); self.hp = float(self.hpmax)
-        self.cbase = 1.6 * (1 + (size - 1) * 0.2) * self.u * 720 / 900 * max(1.0, 900 / H if H < 900 else 1.0)
-        self.cbase = max(1.6, self.cbase)
-        self.r_pass = 8 * self.cbase * 0.72          # 이 반지름보다 작아야 벽 틈을 지나감
+        self.cunit = 1.2 * self.u                     # 기본 커서 크기
+        self.cbase = self.cunit
+        self.r_pass = 8 * self.cunit * 1.4            # 벽 틈 기준 (체력 약 3칸 크기)
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0
         self.phase = 1; self.projs = []; self.pats = []; self.next_pat = 0.0; self.bag = []
         self.inv = 0.0; self.hit_flash = 0.0; self.poison = []
@@ -517,7 +517,8 @@ class BossGame:
         return (dx / L * min(1, L / 400), dy / L * min(1, L / 400))
 
     def cur_scale(self):
-        return B.cursor_scale(max(0.0, self.hp), self.hpmax, self.cbase)
+        # 남은 체력 칸 수로만 크기 결정: 1칸=1.0배, 칸마다 +0.2배
+        return self.cunit * (0.8 + 0.2 * max(0.0, self.hp))
 
     def cur_center(self):
         s = self.cur_scale(); return (self.mouse[0] + 5 * s, self.mouse[1] + 8 * s), 8 * s
