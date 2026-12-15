@@ -518,7 +518,10 @@ class BossGame:
 
     def cur_scale(self):
         # 남은 체력 칸 수로만 크기 결정: 1칸=1.0배, 칸마다 +0.2배
-        return self.cunit * (0.8 + 0.2 * max(0.0, self.hp))
+        hp = max(0.0, self.hp)
+        if os.environ.get("PEEL_TEST_HP"):            # 시험 영상용: 큰 체력이어도 커서는 보통 크기로
+            hp = min(hp, 5.0)
+        return self.cunit * (0.8 + 0.2 * hp)
 
     def cur_center(self):
         s = self.cur_scale(); return (self.mouse[0] + 5 * s, self.mouse[1] + 8 * s), 8 * s
@@ -784,22 +787,32 @@ class BossGame:
         fr = self.fr; W, H, u = self.W, self.H, self.u
         final = self.final_t is not None
         fe = e - self.final_t if final else 0
-        if final and not self.tired and fe > 20.0:         # 20초 버티면 눈이 지침
-            self.tired = True; self.pats = []; self.say("...", 3.0); self.sfx("laugh", 0.4)
-            for p in self.projs: p.alive = False if not p.glow else p.alive
+        if final and not self.tired and fe > 20.0:         # 20초 버팀 → 새 공격은 멈추고, 날아가던 건 끝까지
+            if not getattr(self, "final_over", False):
+                self.final_over = True; self.say("NO... NO!", 2.0)
+            if not self.pats and not any(not p.glow for p in self.projs):
+                self.tired = True; self.agony_t = e; self.sfx("eye_hurt"); self.sfx("roar", 0.6)
         self.arena.draw(fr, e, 0.25 if self.phase == 1 else 0.9)
-        if self.tired:
-            self.eye.draw(fr, e, self.EC[0], self.EC[1] + math.sin(e * 1.5) * 8 * u, (0, 0), anger=0.0, mode="closed", hurt=self.hurt)
-            zf = B.font("consolas,dejavusansmono,monospace", int(26 * u), True)
-            for j in range(3):
-                zz = (e * 0.8 + j / 3) % 1
-                fr.blit(zf.render("z", True, (255, 120, 100)), (self.EC[0] + self.eye.S * 0.3 + zz * 60 * u, self.EC[1] - self.eye.S * 0.2 - zz * 90 * u))
+        if self.tired:                                     # 고통스러워함 (승리 연출과 이어짐)
+            ae = e - self.agony_t
+            sh = (6 + 4 * math.sin(e * 3)) * u
+            mode = "closed" if math.sin(e * 9) > 0.55 else "angry"
+            self.eye.draw(fr, e, self.EC[0] + random.uniform(-sh, sh), self.EC[1] + random.uniform(-sh, sh) * 0.5,
+                          (random.uniform(-1, 1), random.uniform(-1, 1)), anger=1.0, mode=mode,
+                          hurt=max(self.hurt, 0.35 * (int(e * 10) % 2)), crack=min(0.35, ae * 0.05))
+            if int(ae / 1.3) != getattr(self, "_ag_n", -1):
+                self._ag_n = int(ae / 1.3); self.sfx("eye_hurt", 0.6)
+            self.shake = max(self.shake, 3)
         else:
             self.eye.draw(fr, e, *self.EC, self.look(self.mouse), anger=0.3 if self.phase == 1 else 1.0, hurt=self.hurt)
         curves, haz = [], []
         # 패턴: 쉴 틈 없이 (필살기 땐 3개 겹침)
         conc = 3 if (final and not self.tired) else (2 if self.phase == 2 else 1)
-        if not self.tired and len(self.pats) < conc and e >= self.next_pat:
+        if self.tired:                                     # 양쪽 끝에서 촉수가 버둥거림
+            for i, (bx, by) in enumerate(((-60 * u, H * 0.3), (W + 60 * u, H * 0.35), (-60 * u, H * 0.75), (W + 60 * u, H * 0.8))):
+                tip = (W / 2 + (bx - W / 2) * 0.35, by + math.sin(e * 7 + i) * 60 * u)
+                curves.append((B.reach_curve((bx, by), tip, e * 2.5, 0.3, i), 26 * u, True))
+        if not self.tired and not getattr(self, "final_over", False) and len(self.pats) < conc and e >= self.next_pat:
             if not self.bag:
                 self.bag = ["throw", "aim", "fan", "sweep", "wall", "rain", "turrets", "grab"]
                 if self.phase == 2: self.bag += ["laser", "wall", "grab"]
@@ -885,7 +898,10 @@ class BossGame:
             if poisoned:
                 B.glitch_outline(fr, cx, cy, self.cur_scale(), e)
             B.draw_arrow(fr, cx, cy, self.cur_scale(), hit=self.hit_flash)
-        B.draw_hearts(fr, 20 * u, H - 46 * u, max(0, self.hp), self.hpmax, size=int(18 * u))
+        if os.environ.get("PEEL_TEST_HP"):
+            B.draw_hearts(fr, 20 * u, H - 46 * u, min(5, max(0, self.hp)), 5, size=int(18 * u))
+        else:
+            B.draw_hearts(fr, 20 * u, H - 46 * u, max(0, self.hp), self.hpmax, size=int(18 * u))
 
     @staticmethod
     def _circle_rect(c, r, rect):
