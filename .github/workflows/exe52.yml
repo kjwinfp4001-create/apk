@@ -22,7 +22,7 @@ jobs:
         shell: pwsh
         working-directory: game52/src
         run: |
-          pyinstaller --onefile --noconsole --name 52hz --add-data "assets;assets" --collect-submodules lang --hidden-import devpanel --hidden-import bot main.py
+          pyinstaller --onefile --noconsole --name 52hz --icon icon.ico --add-data "assets;assets" --collect-submodules lang --hidden-import devpanel --hidden-import bot main.py
       - name: zip 만들기
         shell: pwsh
         run: |
