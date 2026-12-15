@@ -216,7 +216,7 @@ class Pattern:
             for i, w in enumerate(self.walls):
                 e2 = e - w["t"]
                 if e2 < -0.45: alive = True; continue
-                thick = 150 * u
+                thick = 75 * u
                 span = W if w["vert"] else H
                 travel = (H if w["vert"] else W) if False else (W if w["vert"] else H)
                 speed = 560 * u
@@ -346,8 +346,8 @@ class BossGame:
         self.talk = None; self.final_t = None; self.tired = False; self.tired_drop = 0.0
         self.wall_cache = {}
         for vert in (True, False):                     # 파일 더미 벽을 미리 만들어 둠 (전투 중 끊김 방지)
-            pile, pad = self._pile(H if vert else W, int(150 * self.u))
-            self.wall_cache[(vert, int(150 * self.u))] = (pygame.transform.rotate(pile, 90) if not vert else pile, pad)
+            pile, pad = self._pile(H if vert else W, int(75 * self.u))
+            self.wall_cache[(vert, int(75 * self.u))] = (pygame.transform.rotate(pile, 90) if not vert else pile, pad)
         tp = os.environ.get("PEEL_TEST_PATS")
         if tp: self.bag = tp.split(",")[::-1]
         self.turret_img = pygame.transform.smoothscale(self.eye.frames["angry"], (int(110 * self.u), int(110 * self.u)))
