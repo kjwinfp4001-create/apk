@@ -838,72 +838,31 @@ class HalfTear:
 
 
 class BleedEye:
-    """보스 체력 10% 아래: 핏발 선 눈 (결막 충혈) + 피눈물. 레벨 3단계를 미리 구워 둠"""
+    """보스 체력 10% 아래: 눈 아랫부분이 녹아 붉게 흘러내림 (시안 7)"""
     def __init__(self, S):
-        self.S = S; self.HW, self.HH, self.IR = S * 0.5, S * 0.25, S * 0.2
-        self.w, self.h = int(S * 1.5), int(S * 0.9)
-        self.layers = [self._bake(lv) for lv in (0.2, 0.6, 1.0)]
-
-    def _inside(self, x, y):
-        dx = (x - self.w / 2) / self.HW
-        return abs(dx) < 1 and abs(y - self.h / 2) < self.HH * (1 - dx * dx) ** 0.9
-
-    def _branch(self, lay, x, y, a, L, w, rnd, depth):
-        cx, cy = self.w / 2, self.h / 2
-        for _ in range(int(L / 6)):
-            nx, ny = x + math.cos(a) * 6, y + math.sin(a) * 6
-            if not self._inside(nx, ny) or math.hypot(nx - cx, ny - cy) < self.IR * 1.02:
-                return
-            pygame.draw.line(lay, (70, 0, 0, 255), (x, y), (nx, ny), max(2, int(w) + 3))
-            pygame.draw.line(lay, (255, 50, 40, 255), (x, y), (nx, ny), max(1, int(w)))
-            x, y = nx, ny; a += rnd.uniform(-0.45, 0.45); w *= 0.96
-            if depth < 3 and rnd.random() < 0.12:
-                self._branch(lay, x, y, a + rnd.choice((-1, 1)) * rnd.uniform(0.5, 1.1), L * 0.5, w * 0.7, rnd, depth + 1)
-
-    def _bake(self, lv):
-        S, w, h = self.S, self.w, self.h
-        cx, cy = w / 2, h / 2
-        # 눈가 충혈 (부드러운 붉은 빛)
-        sc = 8; g = pygame.Surface((max(1, w // sc), max(1, h // sc)))
-        pts = []
-        for a in np.linspace(0, 2 * math.pi, 60):
-            sa = math.sin(a)
-            pts.append(((cx + self.HW * 1.05 * math.cos(a)) / sc, (cy + self.HH * 1.15 * sa) / sc))
-        pygame.draw.polygon(g, (int(90 + 110 * lv), 0, 0), pts, 3)
-        g = pygame.transform.smoothscale(pygame.transform.smoothscale(g, (max(1, w // 32), max(1, h // 32))), (w, h))
-        # 핏발
-        lay = pygame.Surface((w, h), pygame.SRCALPHA); rnd = random.Random(7)
-        for k in range(int(10 + 26 * lv)):
-            side = rnd.choice((-1, 1)); ex = cx + side * self.HW * rnd.uniform(0.6, 0.95)
-            lim = self.HH * (1 - ((ex - cx) / self.HW) ** 2) ** 0.9; ey = cy + rnd.uniform(-lim, lim) * 0.9
-            a = math.atan2(cy - ey, cx - ex) + rnd.uniform(-0.5, 0.5)
-            self._branch(lay, ex, ey, a, S * rnd.uniform(0.2, 0.4) * (0.6 + 0.6 * lv), 2 + 3 * lv * S / 450, rnd, 0)
-        return g, lay
+        self.S = S; self.HW, self.HH = S * 0.5, S * 0.25
+        u = S / 450.0; self.cw = max(3, int(6 * u)); self.u = u
+        rnd = random.Random(7); self.cols = []
+        n = int(self.HW * 0.85 * 2 / self.cw)
+        for i in range(n):
+            dx = -self.HW * 0.85 + i * self.cw
+            L = rnd.uniform(12, 160) * u if rnd.random() < 0.6 else 6 * u
+            self.cols.append((dx, L, rnd.uniform(0, 6.28), rnd.uniform(0.6, 1.4)))
 
     def draw(self, dst, x, y, lv, t):
-        """lv: 0~1 (보스 체력 10%→0%)"""
-        g, lay = self.layers[0 if lv < 0.35 else 1 if lv < 0.7 else 2]
-        ox, oy = int(x - self.w / 2), int(y - self.h / 2)
-        dst.blit(g, (ox, oy), special_flags=pygame.BLEND_RGB_ADD)
-        dst.blit(lay, (ox, oy))
-        # 피눈물: 레벨 0.5부터 흘러내림, 끝 방울이 맺혔다 떨어짐
-        if lv > 0.45:
-            u = self.S / 450
-            for k, (dx, sp) in enumerate(((0.3, 1.0), (-0.22, 0.8))):
-                if k == 1 and lv < 0.8: break
-                L = (60 + 220 * (lv - 0.45)) * u * (0.7 if k else 1)
-                bx, by = x + self.HW * dx, y + self.HH * 0.85
-                n = int(L / (4 * u)) + 1
-                for i in range(n):
-                    ww = (6 - i / n * 2) * u
-                    px = bx + math.sin(i * 0.3 + k) * 3 * u; py = by + i * 4 * u
-                    pygame.draw.circle(dst, (60, 0, 0), (int(px), int(py)), max(1, int(ww + 2 * u)))
-                    pygame.draw.circle(dst, (255, 35, 25), (int(px), int(py)), max(1, int(ww)))
-                f = (t * sp) % 1.2                                     # 떨어지는 방울
-                if f < 0.8:
-                    r = 5 * u; dy = by + L + f * f * 500 * u
-                    pygame.draw.circle(dst, (255, 35, 25), (int(bx), int(dy)), int(r))
-                    pygame.draw.polygon(dst, (255, 35, 25), [(bx - r * 0.8, dy - r * 0.3), (bx + r * 0.8, dy - r * 0.3), (bx, dy - r * 2.4)])
+        """lv: 0~1 (보스 체력 10%→0%) — 흘러내림 길이가 점점 길어짐"""
+        Wd, Hd = dst.get_size(); cw = self.cw
+        grow = 0.25 + 0.75 * max(0.0, min(1.0, lv))
+        for dx, L, ph, sp in self.cols:
+            cx = int(x + dx)
+            k = dx / self.HW
+            y0 = int(y + self.HH * max(0.0, 1 - k * k) ** 0.9 * 0.6)
+            ln = int(max(4, L * grow * (0.88 + 0.12 * math.sin(t * sp + ph))))
+            if cx < 0 or cx + cw > Wd or y0 < 0 or y0 + 4 > Hd:
+                continue
+            col = dst.subsurface((cx, y0, cw, 4)).copy()
+            col.fill((200, 20, 15), special_flags=pygame.BLEND_RGB_MULT)
+            dst.blit(pygame.transform.scale(col, (cw, ln)), (cx, y0))
 
 
 # ---------------------------------------------------------------- 내 마우스 포인터(스킨·색) 그대로 따오기
