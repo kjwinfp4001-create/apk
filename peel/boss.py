@@ -1,5 +1,5 @@
 # 보스전 연출 모음: 눈 보스, 촉수, 날아오는 파일, 마우스 체력, 종이 뜯기, 승리/패배
-import math, random, os
+import math, random, os, sys
 import numpy as np
 import pygame
 
@@ -108,6 +108,19 @@ def composite_tentacles(dst, mask, rim, tex, bb, t):
 
 
 # ---------------------------------------------------------------- 효과음 (직접 합성)
+def load_wav(name, vol=1.0):
+    """assets 폴더의 wav(22050Hz 스테레오 16비트) → int16 배열"""
+    import wave
+    base = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    try:
+        with wave.open(os.path.join(base, "assets", name)) as w:
+            a = np.frombuffer(w.readframes(w.getnframes()), np.int16).reshape(-1, w.getnchannels())
+        if a.shape[1] == 1: a = np.repeat(a, 2, 1)
+        return (a.astype(np.float32) * vol).astype(np.int16)
+    except Exception:
+        return None
+
+
 def _st(s, vol=0.6):
     s = np.clip(s * vol, -1, 1)
     return (np.stack([s, s], 1) * 30000).astype(np.int16)
@@ -159,6 +172,8 @@ def make_sfx():
     sfx["beat"] = _st(np.tanh(2.5 * (th(0) + 0.7 * th(0.18))), 0.9)
     t = T(1.8); sfx["glow"] = _st(np.sin(2 * np.pi * np.cumsum(300 + 1500 * (t / 1.8) ** 2) / SR) * (t / 1.8) * 0.4 + 0.15 * hpf(nz(1.8)) * (t / 1.8), 0.6)
     t = T(0.35); sfx["snap"] = _st(np.sin(2 * np.pi * 880 * t) * np.exp(-t * 18) * 0.4 + np.sin(2 * np.pi * 1320 * t) * np.exp(-t * 22) * 0.3 + 0.3 * nz(0.35) * np.exp(-t * 60), 0.6)
+    sfx["eye_hit"] = load_wav("eyehit.wav", 0.9)
+    if sfx["eye_hit"] is None: sfx["eye_hit"] = sfx["eye_hurt"]
     t = T(0.25); sfx["swing"] = _st(hpf(nz(0.25)) * np.sin(np.pi * t / 0.25) * 0.8, 0.6)
     return sfx
 

@@ -816,7 +816,9 @@ def main():
     btn = Buttons(H, floor)
     P = Peeler(W, H)
     track = build_track()
-    fold_snd = crinkle(0.5, 4, 0.35)
+    import boss as _Bw
+    fold_snd = _Bw.load_wav("fold.wav", 0.85)            # 모서리에 맞고 살짝 접힘: 톡 + 사락
+    if fold_snd is None: fold_snd = crinkle(0.5, 4, 0.35)
     pull_snd = crinkle(1.2, 5, 0.25)
 
     rec = None

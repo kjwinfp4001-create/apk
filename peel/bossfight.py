@@ -712,7 +712,7 @@ class BossGame:
                 for _ in range(rnd.randint(3, 8)):
                     hh = rnd.randint(4, 30); y = rnd.randint(0, H - hh)
                     strip = fr.subsurface((0, y, W, hh)).copy(); fr.blit(strip, (rnd.randint(-50, 50), y))
-            self._once("i_hit", e >= 0, lambda: (self.sfx("eye_hurt"), self.sfx("hit"), self.bits.burst(*self.epos, 60, 700, [(255, 255, 230), (255, 80, 40)])))
+            self._once("i_hit", e >= 0, lambda: (self.sfx("eye_hit"), self.bits.burst(*self.epos, 60, 700, [(255, 255, 230), (255, 80, 40)])))
             self._once("i_hurt2", e >= 0.5, lambda: self.sfx("eye_hurt", 0.8))
             self._once("i_close", e >= 1.75, lambda: self.sfx("hit", 0.8))
             self.bits.update_draw(fr, dt)
