@@ -401,6 +401,11 @@ class BossGame:
             try: self._tear_box["t"] = B.HalfTear(self.desk, W, H)
             except Exception: pass
         self._tear_th = threading.Thread(target=mk, daemon=True); self._tear_th.start()
+        self.bleed_eye = None
+        def mk2():
+            try: self.bleed_eye = B.BleedEye(self.eye.S)
+            except Exception: pass
+        threading.Thread(target=mk2, daemon=True).start()
 
     # ---------- 도우미
     def sfx(self, key, vol=1.0):
@@ -506,6 +511,8 @@ class BossGame:
 
     def shoot(self, fi, a, b, sp, spin=None, quiet=False, glow=False):
         dx, dy = b[0] - a[0], b[1] - a[1]; L = math.hypot(dx, dy) or 1
+        if glow and self.final_t is not None:
+            glow = False                                 # 10% 아래: 빛나는 파일 안 나옴
         if glow:
             sp *= 0.7
         self.projs.append(B.Proj(self.files[fi % len(self.files)], a[0], a[1], dx / L * sp, dy / L * sp,
@@ -589,12 +596,16 @@ class BossGame:
         self.sfx("eye_hurt", 0.8); self.sfx("hit", 0.7)
         self.bits.burst(p[0], p[1], 45, 700 * self.u, [(255, 255, 230), (255, 80, 40)])
         if self.boss <= 0 and self.state == "fight":
-            self.state = "win"; self.end_t = self.ft; self.projs = []; self.pats = []; self.blade = None; self.force(None)
-            self.sfx("glow")
+            self.start_win()
         elif self.boss <= 0.1 and self.final_t is None:
             self.final_t = self.ft; self.pats = []; self.say("THEN DIE.", 2.0); self.sfx("roar")
+            self.blade = None; self.projs = [p for p in self.projs if not p.glow]
         elif self.boss < 0.5 and self.phase == 1:
             self.phase = 2; self.sfx("roar"); self.music.play("boss2.ogg", self.ft_abs, 0.5); self.say("ENOUGH.", 1.5)
+
+    def start_win(self):
+        self.state = "win"; self.end_t = self.ft; self.projs = []; self.pats = []; self.blade = None; self.force(None)
+        self.sfx("glow")
 
     def say(self, text, dur=1.3):
         self.talk = (text, self.ft + dur)
@@ -787,7 +798,11 @@ class BossGame:
         fr = self.fr; W, H, u = self.W, self.H, self.u
         final = self.final_t is not None
         fe = e - self.final_t if final else 0
-        if final and not self.tired and fe > 20.0:         # 20초 버팀 → 새 공격은 멈추고, 날아가던 건 끝까지
+        if final and not self.tired and self.state == "fight":   # 출혈: 30초 동안 10% → 0%
+            self.boss = max(0.0, self.boss - 0.1 / 30.0 * dt); self.chip = min(self.chip, self.boss + 0.004)
+            if int(fe / 2.5) != getattr(self, "_bl_n", -1):
+                self._bl_n = int(fe / 2.5); self.sfx("eye_hurt", 0.35)
+        if final and not self.tired and self.boss <= 0:    # 다 닳음 → 새 공격은 멈추고, 날아가던 건 끝까지
             if not getattr(self, "final_over", False):
                 self.final_over = True; self.say("NO... NO!", 2.0)
             if not self.pats and not any(not p.glow for p in self.projs):
@@ -797,14 +812,21 @@ class BossGame:
             ae = e - self.agony_t
             sh = (6 + 4 * math.sin(e * 3)) * u
             mode = "closed" if math.sin(e * 9) > 0.55 else "angry"
-            self.eye.draw(fr, e, self.EC[0] + random.uniform(-sh, sh), self.EC[1] + random.uniform(-sh, sh) * 0.5,
+            ex, ey = self.EC[0] + random.uniform(-sh, sh), self.EC[1] + random.uniform(-sh, sh) * 0.5
+            self.eye.draw(fr, e, ex, ey,
                           (random.uniform(-1, 1), random.uniform(-1, 1)), anger=1.0, mode=mode,
                           hurt=max(self.hurt, 0.35 * (int(e * 10) % 2)), crack=min(0.35, ae * 0.05))
+            if self.bleed_eye and mode != "closed":
+                self.bleed_eye.draw(fr, ex, ey, 1.0, e)
+            if ae > 3.0 and self.state == "fight":
+                self.start_win()
             if int(ae / 1.3) != getattr(self, "_ag_n", -1):
                 self._ag_n = int(ae / 1.3); self.sfx("eye_hurt", 0.6)
             self.shake = max(self.shake, 3)
         else:
             self.eye.draw(fr, e, *self.EC, self.look(self.mouse), anger=0.3 if self.phase == 1 else 1.0, hurt=self.hurt)
+            if final and self.bleed_eye:
+                self.bleed_eye.draw(fr, *self.EC, min(1.0, (0.1 - self.boss) / 0.1 + 0.15), e)
         curves, haz = [], []
         # 패턴: 쉴 틈 없이 (필살기 땐 3개 겹침)
         conc = 3 if (final and not self.tired) else (2 if self.phase == 2 else 1)
@@ -827,12 +849,6 @@ class BossGame:
             p.update(e, dt, curves, haz)
             if p.done:
                 self.pats.remove(p); self.next_pat = min(self.next_pat, e + 0.2) if self.pats else e + 0.2
-        if self.tired:                                       # 지친 동안 빛나는 파일이 천천히 떨어짐
-            self.tired_drop -= dt
-            if self.tired_drop <= 0 and sum(1 for p in self.projs if p.glow) < 3:
-                self.tired_drop = 1.0
-                x = random.uniform(0.15, 0.85) * W
-                self.projs.append(B.Proj(self.files[random.randrange(len(self.files))], x, -40 * u, 0, 160 * u, 60, glow=True))
         self.tent.draw(fr, e, curves)
         c, r = self.cur_center()
         # 날아오는 파일
@@ -876,10 +892,10 @@ class BossGame:
             if v: fr.fill((v, 0, 0), special_flags=pygame.BLEND_RGB_ADD)
             self.alarm = False
         B.draw_boss_bar(fr, W, self.boss, self.chip, e)
-        if final and not self.tired:
-            left = max(0, 20 - fe)
+        if final and not self.tired and not getattr(self, "final_over", False):
             tf = B.font("consolas,dejavusansmono,monospace", int(20 * u), True)
-            fr.blit(tf.render(f"SURVIVE {left:4.1f}", True, (255, 220, 120)), (W / 2 - 70 * u, 48 * u))
+            txt = tf.render("BLEEDING...", True, (255, 60, 40) if int(e * 3) % 2 else (180, 20, 15))
+            fr.blit(txt, (W / 2 - txt.get_width() / 2, 48 * u))
         if self.talk and e < self.talk[1]:
             B.glitch_text(fr, self.talk[0], (W / 2, H * 0.14), int(34 * u), e)
         # 칼(빛나는 파일)과 커서
