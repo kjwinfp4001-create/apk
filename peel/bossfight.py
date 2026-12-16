@@ -376,7 +376,14 @@ class BossGame:
         self.state = "intro"
         size, hp = B.hp_from_cursor_setting()
         self.hpmax = hp if not easy else max(hp, int(os.environ.get("PEEL_TEST_HP", "20"))); self.hp = float(self.hpmax)
-        self.cunit = 1.2 * self.u                     # 기본 커서 크기
+        self.cunit = 1.2 * self.u                     # 기본 단위 (벽 틈 등)
+        # 실제 윈도우 포인터 크기(픽셀): 설정 1=32, 칸마다 +16, 화면 배율(DPI) 반영
+        dpi = 1.0
+        try:
+            import ctypes; dpi = ctypes.windll.user32.GetDpiForSystem() / 96.0
+        except Exception: pass
+        self.cur_px0 = 32 * dpi / self.sc                       # 체력 1칸 = 설정 1 크기
+        self.cur_px1 = (32 + (size - 1) * 16) * dpi / self.sc   # 시작 체력 = 내가 설정한 크기
         self.cbase = self.cunit
         self.r_pass = 8 * self.cunit * 1.4            # 벽 틈 기준 (체력 약 3칸 크기)
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0
@@ -524,11 +531,13 @@ class BossGame:
         return (dx / L * min(1, L / 400), dy / L * min(1, L / 400))
 
     def cur_scale(self):
-        # 남은 체력 칸 수로만 크기 결정: 1칸=1.0배, 칸마다 +0.2배
+        # 시작은 내가 설정한 포인터 크기, 체력이 줄면 같이 작아져서 1칸 = 설정 1 크기
         hp = max(0.0, self.hp)
+        k = (hp - 1) / (self.hpmax - 1) if self.hpmax > 1 else 1.0
         if os.environ.get("PEEL_TEST_HP"):            # 시험 영상용: 큰 체력이어도 커서는 보통 크기로
-            hp = min(hp, 5.0)
-        return self.cunit * (0.8 + 0.2 * hp)
+            k = min(k, 0.15)
+        px = self.cur_px0 + (self.cur_px1 - self.cur_px0) * max(0.0, min(1.0, k))
+        return px / 32.0                              # 윈도우 화살표: 32픽셀 상자 안에 높이 약 20픽셀
 
     def cur_center(self):
         s = self.cur_scale(); return (self.mouse[0] + 5 * s, self.mouse[1] + 8 * s), 8 * s
