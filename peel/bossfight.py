@@ -617,6 +617,8 @@ class BossGame:
         self.ft = now - self.t0
         e = self.ft
         self.mouse = self.forced if self.forced is not None else (mouse[0] / self.sc, mouse[1] / self.sc)
+        if not hasattr(self, "_mh"): self._mh = []
+        self._mh.append((e, self.mouse)); self._mh = [m for m in self._mh if e - m[0] <= 0.1]
         self.chip += (self.boss - self.chip) * min(1, dt * 2.5)
         self.hurt = max(0, self.hurt - dt * 3); self.shake = max(0, self.shake - dt * 30)
         self.inv = max(0, self.inv - dt); self.hit_flash = max(0, self.hit_flash - dt * 3); self.flash = max(0, self.flash - dt)
@@ -871,7 +873,12 @@ class BossGame:
                 bp = self.blade_pos()
                 if self.blade["cd"] <= 0 and math.hypot(bp[0] - self.EC[0], (bp[1] - self.EC[1]) * 1.6) < self.eye.S * 0.42:
                     self.blade["cd"] = 0.4
-                    self.damage_boss(self.dmg, bp)
+                    # 크리티컬: 10% + 마우스 속도가 (화면 폭×0.1)/초 늘 때마다 +1%, 최대 50% → 피해 4배
+                    mh = self._mh; dist = sum(math.hypot(b[1][0] - a[1][0], b[1][1] - a[1][1]) for a, b in zip(mh, mh[1:]))
+                    span = (mh[-1][0] - mh[0][0]) if len(mh) > 1 else 0
+                    v = dist / span if span > 0.02 else 0.0
+                    chance = min(0.5, 0.10 + int(v / (W * 0.1)) * 0.01)
+                    self.damage_boss(self.dmg * (4 if random.random() < chance else 1), bp)
                     if self.blade: self.use_blade(bp)
         # 위험 지역
         for hz in haz:
