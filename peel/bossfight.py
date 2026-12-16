@@ -390,7 +390,8 @@ class BossGame:
         self.t0 = hit_t; self.cine_t = cine_t; self.f_hit = f_hit / self.sc
         self.state = "intro"
         size, hp = B.hp_from_cursor_setting()
-        self.hpmax = hp if not easy else max(hp, int(os.environ.get("PEEL_TEST_HP", "20"))); self.hp = float(self.hpmax)
+        self.real_vid = bool(os.environ.get("PEEL_REAL"))       # 플레이 영상 녹화용: 진짜 체력 표시, 1칸 아래로는 안 줄어듦
+        self.hpmax = hp if (not easy or self.real_vid) else max(hp, int(os.environ.get("PEEL_TEST_HP", "20"))); self.hp = float(self.hpmax)
         self.cunit = 1.2 * self.u                     # 기본 단위 (벽 틈 등)
         # 실제 윈도우 포인터 크기(픽셀): 설정 1=32, 칸마다 +16, 화면 배율(DPI) 반영
         dpi = 1.0
@@ -412,7 +413,7 @@ class BossGame:
         self.blade = None
         self.mouse = (W / 2, H * 0.8)
         self.end_t = None; self.ft = 0.0
-        self.dmg = 0.035 if not easy else 0.08
+        self.dmg = 0.035 if (not easy or self.real_vid) else 0.08
         self.pieces = None; self.restored = None
         self.epos = (W * 0.78, H * 0.30)
         self.forced = None; self.flash = 0.0; self.alarm = False
@@ -613,7 +614,9 @@ class BossGame:
             return
         if self.final_t is not None and self.tired:
             return
-        self.hp -= 1; self.inv = 0.6; self.hit_flash = 1.0; self.shake = max(self.shake, 12)
+        self.hp -= (1 if not self.real_vid or random.random() < 0.3 else 0)
+        if self.real_vid: self.hp = max(1.0, self.hp)
+        self.inv = 0.6; self.hit_flash = 1.0; self.shake = max(self.shake, 12)
         self.poison.append([0.35, 1.5])                  # 독: 1.5초 동안 0.35칸 더
         self.sfx("hit")
         c, _ = self.cur_center()
@@ -926,7 +929,8 @@ class BossGame:
         # 독
         for pz in self.poison:
             take = min(pz[0], pz[0] / max(0.05, pz[1]) * dt)
-            self.hp -= take; pz[0] -= take; pz[1] -= dt
+            self.hp -= take * (0.3 if self.real_vid else 1); pz[0] -= take; pz[1] -= dt
+            if self.real_vid: self.hp = max(1.0, self.hp)
         self.poison = [pz for pz in self.poison if pz[0] > 0.001 and pz[1] > 0]
         self.check_dead()
         self.projs = [p for p in self.projs if p.alive]

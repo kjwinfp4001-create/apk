@@ -501,6 +501,9 @@ def cursor_scale(hp, hpmax, base):
 def hp_from_cursor_setting():
     """윈도우 마우스 포인터 크기 설정(1~15) → 시작 체력 (A)"""
     size = 1
+    if os.environ.get("PEEL_TEST_SIZE"):
+        size = int(os.environ["PEEL_TEST_SIZE"])
+        return size, min(15, 3 + size - 1 + (size - 1) // 2)
     try:
         import winreg
         k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Accessibility")

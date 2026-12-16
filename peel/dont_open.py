@@ -1096,7 +1096,7 @@ def main():
             res = game.step(screen, now, dt, mouse, down, pressed, released, live=not RECORD)
             if RECORD and frame_i % 150 == 0:
                 print("boss", round(now, 1), game.state, "hp", game.hp, "boss", round(game.boss, 2), flush=True)
-            if RECORD and now > 240:
+            if RECORD and now > float(os.environ.get("PEEL_MAXT", "240")):
                 res = "lose"
             if res == "lose":
                 pygame.mouse.set_visible(False)          # 패배: 경고창 전까지 마우스 안 보임
