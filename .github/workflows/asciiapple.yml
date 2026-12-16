@@ -1,0 +1,19 @@
+name: 글자 배드애플 exe
+on:
+  workflow_dispatch:
+  push:
+    paths: ["asciiapple/**", ".github/workflows/asciiapple.yml"]
+jobs:
+  exe:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pygame imageio-ffmpeg pyinstaller
+      - name: exe 만들기
+        run: pyinstaller --onefile --name AsciiApple --collect-all imageio_ffmpeg asciiapple/asciiapple.py
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "asciiapple-${{ github.run_number }}", files: "dist/AsciiApple.exe" }
