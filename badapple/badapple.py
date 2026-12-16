@@ -147,11 +147,29 @@ class Video:
 
 # ---------------------------------------------------------------- 아이콘 모으기
 def crop_icon(img):
-    """아이콘+글자 → 아이콘 그림 부분만 (정사각형)"""
+    """아이콘+글자 → 아이콘 그림 부분만 (원래 크기 그대로)"""
     w, h = img.get_size()
+    try:
+        a = pygame.surfarray.array_alpha(img)          # (w, h)
+        rows = (a > 40).any(axis=0)
+        ys = np.nonzero(rows)[0]
+        if len(ys):
+            y0 = ys[0]; y1 = y0
+            while y1 + 1 < h and rows[y1 + 1]:
+                y1 += 1
+            if y1 - y0 + 1 >= 12:
+                xs = np.nonzero((a[:, y0:y1 + 1] > 40).any(axis=1))[0]
+                r = pygame.Rect(xs[0], y0, xs[-1] - xs[0] + 1, y1 - y0 + 1)
+                side = max(r.w, r.h)
+                sq = pygame.Rect(0, 0, side, side); sq.center = r.center
+                out = pygame.Surface((side, side), pygame.SRCALPHA)
+                out.blit(img, (0, 0), sq)
+                return out, sq.center
+    except Exception:
+        pass
     side = max(8, min(w, int(h * 0.62)))
     r = pygame.Rect((w - side) // 2, 1, side, side).clip(img.get_rect())
-    return img.subsurface(r).copy()
+    return img.subsurface(r).copy(), r.center
 
 
 def system_icons(limit=60):
@@ -253,13 +271,13 @@ def cell_key(r, c):
 class Mosaic:
     LV = 6
 
-    def __init__(self, W, H, Hv, pool, n_real):
+    def __init__(self, W, H, Hv, pool, n_real, size):
         self.W, self.H = W, H
         cs = min(Hv / ROWS, W / COLS)
         self.cs = cs
         self.gx0 = (W - COLS * cs) / 2
         self.gy0 = (Hv - ROWS * cs) / 2
-        self.ds = max(8, int(cs * 0.96))
+        self.ds = max(8, int(size))            # 바탕화면 아이콘 원래 크기 (겹쳐도 됨)
         N = COLS * ROWS
         self.N = N
         rnd = np.random.default_rng(7)
@@ -361,12 +379,14 @@ def end_text_mask():
         f = pygame.font.Font(None, 140)
     t = f.render("The End", True, (255, 255, 255))
     tw, th = t.get_size()
-    gw = int(COLS * 0.86); gh = max(4, int(gw * th / tw))
+    C2, R2 = COLS // 2, ROWS // 2          # 아이콘이 커서 두 칸마다 하나씩
+    gw = int(C2 * 0.9); gh = max(4, int(gw * th / tw))
     small = pygame.transform.smoothscale(t, (gw, gh))
     a = pygame.surfarray.array_alpha(small).T > 110
     M = np.zeros((ROWS, COLS), bool)
-    r0 = (ROWS - gh) // 2; c0 = (COLS - gw) // 2
-    M[r0:r0 + gh, c0:c0 + gw] = a
+    r0 = (R2 - gh) // 2; c0 = (C2 - gw) // 2
+    rr, cc = np.nonzero(a)
+    M[(r0 + rr) * 2, (c0 + cc) * 2] = True
     return M
 
 
@@ -420,12 +440,15 @@ def main():
     bar = sc["bar"]
     Hv = min([r[1] for _, r in bar if r[1] > H * 0.5] + [H])
 
-    crops = [crop_icon(im) for im, r in icons]
+    cc_ = [crop_icon(im) for im, r in icons]
+    crops = [c for c, _ in cc_]
     pool = crops + system_icons()
     if not pool:
         pool = fallback_icons()
     k = len(icons)
-    mo = Mosaic(W, H, Hv, pool, k)
+    size = int(np.median([c.get_width() for c in crops])) if crops else 48
+    size = max(24, min(96, size))
+    mo = Mosaic(W, H, Hv, pool, k, size)
     cx, cy = W / 2, Hv / 2
 
     if not video.wait_first():
@@ -443,12 +466,12 @@ def main():
         return cx + r * np.cos(a), cy + r * np.sin(a)
 
     def ball_R(n):
-        return min(mo.cs * 0.5 * math.sqrt(n) * 1.05, Hv * 0.42)
+        return min(max(mo.cs, mo.ds * 0.55) * 0.5 * math.sqrt(n) * 1.05, Hv * 0.44)
 
     # 진짜 아이콘 시작 위치 (아이콘 그림 가운데)
     icon_c = []
-    for (im, r), cr in zip(icons, crops):
-        icon_c.append((r[0] + r[2] / 2, r[1] + 1 + cr.get_height() / 2))
+    for (im, r), (cr, ctr) in zip(icons, cc_):
+        icon_c.append((r[0] + ctr[0], r[1] + ctr[1]))
 
     # 창 떨어짐 준비
     rnd = random.Random(5)
@@ -518,9 +541,19 @@ def main():
                     px, py = cx + dx * ca - dy * sa, cy + dx * sa + dy * ca
                     side = crops[i].get_width()
                     f = 1 + (mo.ds / side - 1) * e
-                    w_, h_ = max(2, int(im.get_width() * f)), max(2, int(im.get_height() * f))
-                    sm = pygame.transform.smoothscale(im, (w_, h_))
-                    out.blit(sm, (px - w_ / 2, py - (crops[i].get_height() / 2 + 1) * f))
+                    sz = max(2, int(side * f))
+                    sm = crops[i] if sz == side else pygame.transform.smoothscale(crops[i], (sz, sz))
+                    out.blit(sm, (px - sz / 2, py - sz / 2))
+                # 글자(이름)는 제자리에서 흐려지며 사라짐
+                la = int(255 * (1 - min(1.0, (t - T_GATHER) / 0.35)))
+                if la > 0:
+                    for i, (im, r) in enumerate(icons):
+                        ctr = cc_[i][1]; side = crops[i].get_width()
+                        y0 = int(ctr[1] + side / 2)
+                        if y0 < im.get_height():
+                            lab = im.subsurface(pygame.Rect(0, y0, im.get_width(), im.get_height() - y0)).copy()
+                            lab.set_alpha(la)
+                            out.blit(lab, (r[0], r[1] + y0))
                 if t >= T_GATHER_E:
                     mo.x[:k], mo.y[:k] = bx, by
             else:
