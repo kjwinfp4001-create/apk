@@ -36,6 +36,21 @@ class Music:
     def play(self, name, now, fade=1.0):
         if self.cur == name:
             return
+        if self.rec is None and self.cur is not None:
+            # 곡 바꾸기: 앞 곡이 꺼질 때까지 기다리는 동안 게임이 멈추지 않게 뒤에서 처리
+            self.cur = name
+            import threading
+            def sw():
+                try:
+                    pygame.mixer.music.fadeout(600)
+                    pygame.mixer.music.load(asset(name))
+                    pygame.mixer.music.set_volume(0.6)
+                    if self.cur == name:
+                        pygame.mixer.music.play(-1, fade_ms=int(fade * 1000))
+                except Exception:
+                    pass
+            threading.Thread(target=sw, daemon=True).start()
+            return
         self.stop(now, 0.6)
         self.cur = name
         if self.rec is not None:
@@ -384,6 +399,11 @@ class BossGame:
         except Exception: pass
         self.cur_px0 = 32 * dpi / self.sc                       # 체력 1칸 = 설정 1 크기
         self.cur_px1 = (32 + (size - 1) * 16) * dpi / self.sc   # 시작 체력 = 내가 설정한 크기
+        cap = B.capture_cursor()                                 # 내 포인터 그림(스킨·색) 그대로
+        self.skin = B.CursorSkin(*cap) if cap else None
+        if self.skin:
+            self.cur_px1 = self.skin.h / self.sc
+            self.cur_px0 = min(self.cur_px0, self.cur_px1)
         self.cbase = self.cunit
         self.r_pass = 8 * self.cunit * 1.4            # 벽 틈 기준 (체력 약 3칸 크기)
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0
@@ -536,11 +556,20 @@ class BossGame:
         k = (hp - 1) / (self.hpmax - 1) if self.hpmax > 1 else 1.0
         if os.environ.get("PEEL_TEST_HP"):            # 시험 영상용: 큰 체력이어도 커서는 보통 크기로
             k = min(k, 0.15)
-        px = self.cur_px0 + (self.cur_px1 - self.cur_px0) * max(0.0, min(1.0, k))
-        return px / 32.0                              # 윈도우 화살표: 32픽셀 상자 안에 높이 약 20픽셀
+        return self.cur_px(k) / 32.0
+
+    def cur_px(self, k=None):
+        if k is None:
+            hp = max(0.0, self.hp)
+            k = (hp - 1) / (self.hpmax - 1) if self.hpmax > 1 else 1.0
+            if os.environ.get("PEEL_TEST_HP"): k = min(k, 0.15)
+        return self.cur_px0 + (self.cur_px1 - self.cur_px0) * max(0.0, min(1.0, k))                              # 윈도우 화살표: 32픽셀 상자 안에 높이 약 20픽셀
 
     def cur_center(self):
-        s = self.cur_scale(); return (self.mouse[0] + 5 * s, self.mouse[1] + 8 * s), 8 * s
+        s = self.cur_scale()
+        if self.skin:
+            return self.skin.center(*self.mouse, self.cur_px()), 8 * s
+        return (self.mouse[0] + 5 * s, self.mouse[1] + 8 * s), 8 * s
 
     def blade_pos(self):
         return (self.mouse[0] + 18 * self.u, self.mouse[1] + 30 * self.u)
@@ -596,7 +625,8 @@ class BossGame:
             self.hp = 0; self.state = "lose"; self.end_t = self.ft; self.force(None); self.blade = None
             self.sfx("shatter_cursor")
             c, _ = self.cur_center()
-            self.bits.burst(c[0], c[1], 90, 600 * self.u, [(255, 255, 255), (200, 200, 200), (255, 60, 40)], size=(2, 4), life=(0.6, 1.4))
+            cols = (self.skin.colors if self.skin else [(255, 255, 255), (200, 200, 200)]) + [(255, 60, 40)]
+            self.bits.burst(c[0], c[1], 90, 600 * self.u, cols, size=(2, 4), life=(0.6, 1.4))
 
     def damage_boss(self, amt, p):
         if self.final_t is not None and not self.tired:
@@ -927,9 +957,14 @@ class BossGame:
             cx, cy = self.mouse
             if poisoned and random.random() < 0.5:
                 cx += random.uniform(-4, 4) * u
-            if poisoned:
-                B.glitch_outline(fr, cx, cy, self.cur_scale(), e)
-            B.draw_arrow(fr, cx, cy, self.cur_scale(), hit=self.hit_flash)
+            if self.skin:
+                if poisoned:
+                    self.skin.glitch(fr, cx, cy, self.cur_px(), e)
+                self.skin.draw(fr, cx, cy, self.cur_px(), hit=self.hit_flash)
+            else:
+                if poisoned:
+                    B.glitch_outline(fr, cx, cy, self.cur_scale(), e)
+                B.draw_arrow(fr, cx, cy, self.cur_scale(), hit=self.hit_flash)
         if os.environ.get("PEEL_TEST_HP"):
             B.draw_hearts(fr, 20 * u, H - 46 * u, min(5, max(0, self.hp)), 5, size=int(18 * u))
         else:
@@ -1059,7 +1094,8 @@ class BossGame:
             if r > 4.0:
                 return "win"
         else:
-            B.draw_arrow(fr, *self.mouse, self.cbase)
+            if self.skin: self.skin.draw(fr, *self.mouse, self.cur_px1)
+            else: B.draw_arrow(fr, *self.mouse, self.cbase)
             if k > 3.8:
                 f = B.font(B.KR_FONT, max(18, H // 36), True)
                 tx = f.render("떨어진 두 조각을 원래 자리에 놓으세요", True, (255, 230, 220))

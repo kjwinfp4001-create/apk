@@ -901,3 +901,133 @@ class BleedEye:
                     r = 5 * u; dy = by + L + f * f * 500 * u
                     pygame.draw.circle(dst, (255, 35, 25), (int(bx), int(dy)), int(r))
                     pygame.draw.polygon(dst, (255, 35, 25), [(bx - r * 0.8, dy - r * 0.3), (bx + r * 0.8, dy - r * 0.3), (bx, dy - r * 2.4)])
+
+
+# ---------------------------------------------------------------- 내 마우스 포인터(스킨·색) 그대로 따오기
+def _alpha_from_bw(b, w):
+    """검은 바탕/흰 바탕에 그린 두 장(BGR, int16) → RGBA"""
+    a = np.clip(255 - (w - b).max(axis=2), 0, 255).astype(np.float32)
+    rgb = np.where(a[..., None] > 0, np.clip(b * 255.0 / np.maximum(a[..., None], 1), 0, 255), 0)
+    out = np.zeros(b.shape[:2] + (4,), np.uint8)
+    out[..., 0], out[..., 1], out[..., 2] = rgb[..., 2], rgb[..., 1], rgb[..., 0]
+    out[..., 3] = a
+    return out
+
+
+def capture_cursor():
+    """지금 윈도우가 쓰는 화살표 포인터 그림 (색·스킨·크기 그대로) → (Surface, 핫스팟) / 실패면 None"""
+    tp = os.environ.get("PEEL_TEST_CURSOR")
+    if tp:
+        return pygame.image.load(tp).convert_alpha(), (0, 0)
+    try:
+        import ctypes
+        from ctypes import wintypes as wt
+        u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
+        H_ = ctypes.c_void_p
+
+        class ICONINFO(ctypes.Structure):
+            _fields_ = [("fIcon", wt.BOOL), ("xHotspot", wt.DWORD), ("yHotspot", wt.DWORD), ("hbmMask", H_), ("hbmColor", H_)]
+
+        class BITMAP(ctypes.Structure):
+            _fields_ = [("bmType", wt.LONG), ("bmWidth", wt.LONG), ("bmHeight", wt.LONG), ("bmWidthBytes", wt.LONG),
+                        ("bmPlanes", wt.WORD), ("bmBitsPixel", wt.WORD), ("bmBits", H_)]
+
+        class BMIH(ctypes.Structure):
+            _fields_ = [("biSize", wt.DWORD), ("biWidth", wt.LONG), ("biHeight", wt.LONG), ("biPlanes", wt.WORD), ("biBitCount", wt.WORD),
+                        ("biCompression", wt.DWORD), ("biSizeImage", wt.DWORD), ("biXPelsPerMeter", wt.LONG), ("biYPelsPerMeter", wt.LONG),
+                        ("biClrUsed", wt.DWORD), ("biClrImportant", wt.DWORD)]
+        u32.LoadCursorW.restype = H_; u32.LoadCursorW.argtypes = [H_, H_]
+        u32.GetIconInfo.argtypes = [H_, ctypes.POINTER(ICONINFO)]
+        u32.DrawIconEx.argtypes = [H_, ctypes.c_int, ctypes.c_int, H_, ctypes.c_int, ctypes.c_int, wt.UINT, H_, wt.UINT]
+        g32.GetObjectW.argtypes = [H_, ctypes.c_int, ctypes.c_void_p]
+        g32.CreateCompatibleDC.restype = H_; g32.CreateCompatibleDC.argtypes = [H_]
+        g32.CreateDIBSection.restype = H_
+        g32.CreateDIBSection.argtypes = [H_, ctypes.c_void_p, wt.UINT, ctypes.POINTER(ctypes.c_void_p), H_, wt.DWORD]
+        g32.SelectObject.restype = H_; g32.SelectObject.argtypes = [H_, H_]
+        g32.DeleteObject.argtypes = [H_]; g32.DeleteDC.argtypes = [H_]
+
+        hc = u32.LoadCursorW(None, H_(32512))                 # IDC_ARROW (구성표·색·크기 반영된 시스템 화살표)
+        if not hc:
+            return None
+        ii = ICONINFO()
+        if not u32.GetIconInfo(hc, ctypes.byref(ii)):
+            return None
+        bm = BITMAP()
+        if ii.hbmColor:
+            g32.GetObjectW(ii.hbmColor, ctypes.sizeof(bm), ctypes.byref(bm)); w, h = bm.bmWidth, bm.bmHeight
+        else:
+            g32.GetObjectW(ii.hbmMask, ctypes.sizeof(bm), ctypes.byref(bm)); w, h = bm.bmWidth, bm.bmHeight // 2
+        for hb in (ii.hbmMask, ii.hbmColor):
+            if hb: g32.DeleteObject(hb)
+        if w <= 0 or h <= 0 or w > 512 or h > 512:
+            return None
+
+        def render(bg):
+            dc = g32.CreateCompatibleDC(None)
+            bi = BMIH(ctypes.sizeof(BMIH), w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
+            bits = ctypes.c_void_p()
+            hb = g32.CreateDIBSection(dc, ctypes.byref(bi), 0, ctypes.byref(bits), None, 0)
+            old = g32.SelectObject(dc, hb)
+            ctypes.memset(bits, bg, w * h * 4)
+            u32.DrawIconEx(dc, 0, 0, hc, w, h, 0, None, 3)        # DI_NORMAL
+            arr = np.frombuffer((ctypes.c_ubyte * (w * h * 4)).from_address(bits.value), np.uint8).reshape(h, w, 4)[:, :, :3].astype(np.int16).copy()
+            g32.SelectObject(dc, old); g32.DeleteObject(hb); g32.DeleteDC(dc)
+            return arr
+        rgba = _alpha_from_bw(render(0), render(255))
+        if rgba[..., 3].max() == 0:
+            return None
+        surf = pygame.image.frombuffer(rgba.tobytes(), (w, h), "RGBA").convert_alpha()
+        return surf, (int(ii.xHotspot), int(ii.yHotspot))
+    except Exception:
+        return None
+
+
+class CursorSkin:
+    """따온 포인터를 크기만 바꿔 그림 + 맞았을 때 빨갛게, 독일 때 모양 따라 글리치 테두리"""
+    def __init__(self, img, hot):
+        self.img, self.hot = img, hot
+        self.h = img.get_height()
+        self.cache = {}
+        m = pygame.mask.from_surface(img)
+        self.outline = m.outline(2) or [(0, 0)]
+        self.cx, self.cy = (m.centroid() if m.count() else (0, 0))
+        px = pygame.surfarray.pixels3d(img); al = pygame.surfarray.pixels_alpha(img)
+        sel = px[al > 128]
+        self.colors = [tuple(int(v) for v in sel[i]) for i in np.linspace(0, len(sel) - 1, 6).astype(int)] if len(sel) else [(255, 255, 255)]
+        del px, al
+
+    def _get(self, size):
+        k = max(4, int(size))
+        if k not in self.cache:
+            f = k / self.h
+            im = pygame.transform.smoothscale(self.img, (max(1, int(self.img.get_width() * f)), k))
+            red = im.copy(); red.fill((255, 0, 0, 0), special_flags=pygame.BLEND_RGBA_MAX)
+            red.fill((255, 60, 60, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            self.cache[k] = (im, red)
+            if len(self.cache) > 40: self.cache.pop(next(iter(self.cache)))
+        return self.cache[k]
+
+    def draw(self, dst, x, y, size, hit=0.0):
+        im, red = self._get(size); f = int(max(4, size)) / self.h
+        pos = (x - self.hot[0] * f, y - self.hot[1] * f)
+        dst.blit(im, pos)
+        if hit > 0.02:
+            red.set_alpha(int(255 * min(1, hit))); dst.blit(red, pos)
+
+    def center(self, x, y, size):
+        f = size / self.h
+        return (x + (self.cx - self.hot[0]) * f, y + (self.cy - self.hot[1]) * f)
+
+    def glitch(self, dst, x, y, size, t):
+        f = size / self.h; s = size / 32.0
+        rnd = random.Random(int(t * 20))
+        ox, oy = x - self.hot[0] * f, y - self.hot[1] * f
+        mx, my = self.center(x, y, size)
+        for k, col in enumerate(((255, 30, 20), (255, 90, 60), (180, 0, 0))):
+            dx, dy = rnd.uniform(-3, 3) * s * 0.6, rnd.uniform(-2, 2) * s * 0.6
+            g = 1.12 + 0.06 * k
+            pts = [(mx + (ox + a * f - mx) * g + dx, my + (oy + b * f - my) * g + dy) for a, b in self.outline]
+            if len(pts) > 2: pygame.draw.polygon(dst, col, pts, max(2, int(s)))
+        for _ in range(2):
+            yy = oy + rnd.uniform(0, size * 0.7)
+            pygame.draw.line(dst, (255, 40, 30), (ox - 6 * s, yy), (ox + size * 0.5, yy), 2)
