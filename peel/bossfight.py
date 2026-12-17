@@ -175,7 +175,11 @@ class Pattern:
             if hit is not None:
                 bb = (W + 60 * u, H * 0.08)
                 mid = B.bez_cut(self.cA, 0.5)[3]
-                k2 = e - hit - 0.35
+                if cut is None and e - hit > 0.3:
+                    g.look_at = self.cA[3]                 # 1초 동안 던진 촉수를 노려봄
+                elif cut is not None and e - cut > 0.25:
+                    g.look_at = "front"                    # 자른 뒤 앞을 1.5초 응시
+                k2 = e - hit - 1.3
                 if k2 >= 0:
                     if k2 < 0.22:
                         tipB = lerp((W * 0.75, H * 0.05), (mid[0] - 30 * u, mid[1]), ease(k2 / 0.22))
@@ -188,8 +192,8 @@ class Pattern:
                         curves.append((B.reach_curve(bb, tipB, ft, 0.05, 7), 30 * u, True))
                 if cut is not None and e - cut > 0.35 and "talk" not in self.fired:
                     self.fired.add("talk"); g.say("YOU SAW NOTHING.", 1.8)
-                if cut is not None and e - cut > 1.6:
-                    self.done = True
+                if cut is not None and e - cut > 1.75:
+                    self.done = True; g.look_at = None
             return
         if k == "throw":                       # 양쪽 촉수가 다운로드에서 파일을 꺼내 3개씩 연달아
             for side in (-1, 1):
@@ -462,7 +466,7 @@ class BossGame:
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0
         self.phase = 1; self.projs = []; self.pats = []; self.next_pat = 0.0; self.bag = []
         self.inv = 0.0; self.hit_flash = 0.0; self.poison = []
-        self.blade = None; self.open_hit = None
+        self.blade = None; self.open_hit = None; self.look_at = None
         self.mouse = (W / 2, H * 0.8)
         self.end_t = None; self.ft = 0.0
         self.dmg = 0.035 if (not easy or self.real_vid) else 0.08
@@ -932,7 +936,7 @@ class BossGame:
                 self._ag_n = int(ae / 1.3); self.sfx("eye_hurt", 0.6)
             self.shake = max(self.shake, 3)
         else:
-            self.eye.draw(fr, e, *self.EC, self.look(self.mouse), anger=0.3 if self.phase == 1 else 1.0, hurt=self.hurt)
+            self.eye.draw(fr, e, *self.EC, self.look(self.mouse) if self.look_at is None else ((0.0, 0.0) if self.look_at == "front" else self.look(self.look_at)), anger=0.3 if self.phase == 1 else 1.0, hurt=self.hurt)
             if self.phase == 2 and self.bleed_eye:          # 50%부터 녹아내림, 줄수록 길어짐
                 self.bleed_eye.draw(fr, *self.EC, min(1.0, (0.5 - self.boss) / 0.5 + 0.1), e)
         curves, haz = [], []
