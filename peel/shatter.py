@@ -7,6 +7,53 @@ IS_WIN = sys.platform.startswith("win")
 OWN = {"hwnd": None}      # 우리 창은 빼기
 
 
+# ---------------------------------------------------------------- 진단 기록 (exe 옆 peel_log.txt)
+_LOG = []
+
+
+def log(*a):
+    try:
+        _LOG.append(" ".join(str(x) for x in a))
+        base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(base, "peel_log.txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(_LOG[-400:]))
+    except Exception:
+        pass
+
+
+def black_ratio(img):
+    """거의 검은 픽셀 비율 (0~1). img: Surface 또는 (h,w,3) 배열"""
+    try:
+        a = pygame.surfarray.array3d(img) if isinstance(img, pygame.Surface) else img
+        a = a[::4, ::4]
+        return float((a.max(axis=2) < 6).mean())
+    except Exception:
+        return 0.0
+
+
+def _skip_reason(u32, h, rect, mon_w, mon_h):
+    """눈에 안 보이는 창(투명 오버레이 등)이면 이유를, 아니면 None"""
+    ex = u32.GetWindowLongW(h, -20) & 0xFFFFFFFF            # GWL_EXSTYLE
+    if ex & 0x20:
+        return "transparent"                                    # WS_EX_TRANSPARENT (클릭이 통과하는 오버레이)
+    if ex & 0x80:
+        return "toolwindow"
+    if ex & 0x08000000 and ex & 0x8:
+        return "noactivate-topmost"
+    if ex & 0x80000:                                            # WS_EX_LAYERED: 투명도 확인
+        import ctypes
+        key, alpha, flags = ctypes.c_uint(0), ctypes.c_ubyte(255), ctypes.c_uint(0)
+        try:
+            if u32.GetLayeredWindowAttributes(h, ctypes.byref(key), ctypes.byref(alpha), ctypes.byref(flags)):
+                if (flags.value & 2 and alpha.value < 200) or flags.value & 1:
+                    return "layered-transparent"
+        except Exception:
+            pass
+        if rect and rect[2] >= mon_w * 0.95 and rect[3] >= mon_h * 0.9:
+            return "layered-fullscreen"
+    return None
+
+
 # ---------------------------------------------------------------- 위치 찾기
 def _win_layout(mon):
     """윈도우: 바탕화면 아이콘, 열린 창, 작업표시줄 위치"""
@@ -99,6 +146,8 @@ def _win_layout(mon):
                 bar.append(r)
                 continue
             if u32.GetWindowTextLengthW(h) == 0 or r[2] < 120 or r[3] < 60:
+                continue
+            if _skip_reason(u32, h, r, mon["width"], mon["height"]):
                 continue
             wins.append(r)
             if len(wins) >= 6:
@@ -287,9 +336,14 @@ def _win_scene(shot, mon, W, H):
                 img = full.subsurface(pygame.Rect(er.left - wr.left + (cr.x - r[0]), er.top - wr.top + (cr.y - r[1]), cr.w, cr.h)).copy()
         except Exception:
             img = None
+        how = "print"
+        if img is not None and black_ratio(img) > 0.85:  # 까맣게 찍힘 → 실패로 봄
+            img = None
         if img is None:                                  # 예비: 화면 사진에서 자르기
-            img = shot.subsurface(cr).copy()
-        return img, tuple(cr)
+            img = shot.subsurface(cr).copy(); how = "shot"
+            if black_ratio(img) > 0.85:                  # 그것도 까마면 빼기
+                return None, ("black", tuple(cr))
+        return img, (how, tuple(cr))
 
     for h in order:
         if (OWN["hwnd"] and h == OWN["hwnd"]) or not u32.IsWindowVisible(h) or u32.IsIconic(h):
@@ -302,15 +356,26 @@ def _win_scene(shot, mon, W, H):
         dwm.DwmGetWindowAttribute(h, 14, ctypes.byref(cloaked), 4)
         if cloaked.value:
             continue
+        title = ctypes.create_unicode_buffer(128); u32.GetWindowTextW(h, title, 128)
         if c == "Shell_TrayWnd":
-            img, r = grab(h)
+            img, info = grab(h)
             if img:
-                bar.append((img, r))
+                bar.append((img, info[1]))
             continue
         if u32.GetWindowTextLengthW(h) == 0:
             continue
-        img, r = grab(h)
-        if img and r[2] >= 120 and r[3] >= 60:
+        wr0 = wt.RECT(); u32.GetWindowRect(h, ctypes.byref(wr0))
+        why = _skip_reason(u32, h, (0, 0, wr0.right - wr0.left, wr0.bottom - wr0.top), W, H)
+        if why:
+            log("skip", why, c, title.value[:40]); continue
+        img, info = grab(h)
+        if info is None:
+            continue
+        if img is None:
+            log("skip", info[0], c, title.value[:40], info[1]); continue
+        r = info[1]
+        if r[2] >= 120 and r[3] >= 60:
+            log("win", info[0], c, title.value[:40], r)
             wins.append((img, r))
             if len(wins) >= 8:
                 break
@@ -325,8 +390,11 @@ def _win_scene(shot, mon, W, H):
             desk = full.subsurface(pygame.Rect(ox - vr.left, oy - vr.top, W, H)).copy()
     except Exception:
         desk = None
+    if desk is not None and black_ratio(desk) > 0.85:
+        log("desk print black"); desk = None
     if desk is None:
         desk = shot
+    log("shot black", round(black_ratio(shot), 2), "desk black", round(black_ratio(desk), 2))
     wall = None
     try:
         wall = _win_wallpaper(W, H)
@@ -361,7 +429,8 @@ def matte(crop, wall_crop):
 
 def finish_scene(desk, wall, icons, wins, bar, W, H):
     # 배경화면 파일이 실제 화면과 맞는지 확인 (아이콘 자리는 빼고)
-    if wall is not None:
+    desk_black = black_ratio(desk) > 0.85
+    if wall is not None and not desk_black:
         a = pygame.surfarray.array3d(pygame.transform.smoothscale(desk, (W // 8, H // 8))).astype(np.int16)
         b = pygame.surfarray.array3d(pygame.transform.smoothscale(wall, (W // 8, H // 8))).astype(np.int16)
         m = np.ones(a.shape[:2], bool)
@@ -372,6 +441,8 @@ def finish_scene(desk, wall, icons, wins, bar, W, H):
             wall = None
     if wall is None:
         wall = inpaint(desk, icons)
+    elif desk_black:                                  # 화면 캡처가 까맣게 나온 노트북: 배경화면 파일로 대신
+        log("desk black → wallpaper file"); desk = wall; icons = []
     ic = [(matte(desk.subsurface(pygame.Rect(r)).copy(), wall.subsurface(pygame.Rect(r)).copy()), tuple(r)) for r in icons]
     return {"wall": wall, "icons": ic, "wins": wins, "bar": bar}
 
