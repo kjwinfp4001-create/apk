@@ -56,7 +56,7 @@ class Rig:
             self.meta = json.load(f)
         self.src = {}
         for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static',
-                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash', 'hair_pin',
+                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash', 'hair_pin', 'neck', 'collar',
                   'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
@@ -74,7 +74,7 @@ class Rig:
         self.W, self.H = int(round(CW * s)), int(round(CH * s))
         P = self.meta['parts']
         self.L = {}
-        for n in ('body', 'backhair', 'head', 'hair', 'hair_pin', 'headband', 'bird'):
+        for n in ('body', 'neck', 'collar', 'backhair', 'head', 'hair', 'hair_pin', 'headband', 'bird'):
             x, y, w, h = P[n]
             self.L[n] = (_resize(self.src[n], s).astype(np.uint8), (x - CX0) * s, (y - CY0) * s)
         # 얼굴 작업 영역 (크기 s)
@@ -289,6 +289,33 @@ class Rig:
         out = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         return out, x0, y0
 
+    def _warp_forward(self, img, ox, oy, F):
+        """F(qx,qy)->(px,py): 원본 위치 -> 화면 위치 (캔버스 좌표). 거꾸로 찾아서 그림"""
+        h, w = img.shape[:2]
+        ex = np.array([ox, ox + w, ox, ox + w, ox + w / 2, ox, ox + w], np.float32)
+        ey = np.array([oy, oy, oy + h, oy + h, oy, oy + h / 2, oy + h / 2], np.float32)
+        fx, fy = F(ex, ey)
+        pad = 6
+        x0 = int(max(0, math.floor(fx.min() - pad))); y0 = int(max(0, math.floor(fy.min() - pad)))
+        x1 = int(min(self.W, math.ceil(fx.max() + pad))); y1 = int(min(self.H, math.ceil(fy.max() + pad)))
+        if x1 <= x0 or y1 <= y0:
+            return None
+        OW, OH = x1 - x0, y1 - y0
+        g = 6
+        nw, nh = max(2, OW // g + 1), max(2, OH // g + 1)
+        gxs = x0 + (np.arange(nw, dtype=np.float32) + 0.5) * (OW / nw) - 0.5
+        gys = y0 + (np.arange(nh, dtype=np.float32) + 0.5) * (OH / nh) - 0.5
+        X, Y = np.meshgrid(gxs, gys)
+        qx, qy = X.copy(), Y.copy()
+        for _ in range(5):
+            px, py = F(qx, qy)
+            qx -= (px - X)
+            qy -= (py - Y)
+        mx = cv2.resize((qx - ox).astype(np.float32), (OW, OH), interpolation=cv2.INTER_LINEAR)
+        my = cv2.resize((qy - oy).astype(np.float32), (OW, OH), interpolation=cv2.INTER_LINEAR)
+        out = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+        return out, x0, y0
+
     def _warp_affine(self, img, ox, oy, M):
         """M: 2x3 정방향(캔버스 좌표) 행렬"""
         h, w = img.shape[:2]
@@ -336,6 +363,33 @@ class Rig:
                   t=(float(nk2[0] - nk[0] + (p['head_x'] + p['yaw'] * 5) * s),
                      float(nk2[1] - nk[1] + (p['head_y'] + p['pitch'] * 5) * s)),
                   roll=p['head_roll'] + broll, yaw=p['yaw'], pitch=p['pitch'])
+        # ---- 목: 윗부분은 머리를, 아랫부분은 몸을 따라가며 휘어짐
+        T0 = lambda v: (v - CY0) * s
+        hcx, hcy, hrx, hry, hax, hay = self.head_layers['head']
+        pvx, pvy = st['pivot']; ttx, tty = st['t']
+        cr, sr = math.cos(st['roll']), math.sin(st['roll'])
+        yaw0 = p['yaw']
+
+        def neck_F(qx, qy):
+            bxp = BM[0, 0] * qx + BM[0, 1] * qy + BM[0, 2]
+            byp = BM[1, 0] * qx + BM[1, 1] * qy + BM[1, 2]
+            fxc = np.clip(1.0 - ((qx - (hcx - CX0) * s) / (hrx * s)) ** 2, 0, 1)
+            fxc = fxc * (2 - fxc)
+            ax_ = qx + fxc * yaw0 * hax * s
+            dx, dy = ax_ - pvx, qy - pvy
+            hxp = cr * dx - sr * dy + pvx + ttx
+            hyp = sr * dx + cr * dy + pvy + tty
+            wgt = 1.0 - smoothstep(T0(705), T0(795), qy)
+            return bxp + (hxp - bxp) * wgt, byp + (hyp - byp) * wgt
+        img, ox, oy = self.L['neck']
+        r = self._warp_forward(img, ox, oy, neck_F)
+        if r:
+            layers.append(r)
+        img, ox, oy = self.L['collar']
+        r = self._warp_affine(img, ox, oy, BM)
+        if r:
+            layers.append(r)
+
         roll_h = p['head_roll'] + broll
         hx, hy = p['hair_dx'] * s, p['hair_dy'] * s
         jaw = float(np.clip(p['mouth'], 0, 1)) * 7.0 * s           # 입 벌리면 턱 내려감

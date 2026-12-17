@@ -8,7 +8,7 @@ from tracker import features
 here = os.path.dirname(os.path.abspath(__file__))
 rig = Rig(os.path.join(here, 'assets')); rig.build(0.7)
 L = rig.render(rest_params(), 0.0)
-assert len(L) == 7, len(L)
+assert len(L) == 9, len(L)
 print('render ok', [l[0].shape for l in L])
 
 import mediapipe as mp
