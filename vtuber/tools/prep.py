@@ -62,6 +62,7 @@ ref_y = 770
 cols = [x for x in range(420, 605) if body[ref_y, x, 3] > 0 and
         abs(int(body[ref_y, x, 0]) - 240) < 40 and body[ref_y, x, 2] > 150]
 nx0, nx1 = min(cols), max(cols)
+patch = np.zeros(head.shape, bool)
 for x in range(nx0 - 2, nx1 + 3):
     # 이 열에서 머리 아래 처음 나오는 목 픽셀
     yf = None
@@ -80,6 +81,13 @@ for x in range(nx0 - 2, nx1 + 3):
     for y in range(560, yf):
         if head[y, x] or body_rgba[y, x, 3] == 0:
             body_rgba[y, x] = col.clip(0, 255).astype(np.uint8)
+            patch[y, x] = True
+# 열마다 색이 달라 생기는 세로 줄무늬 없애기 (가로로 부드럽게)
+blur = cv2.GaussianBlur(body_rgba.astype(np.float32), (31, 1), 0)
+inner = patch.copy()
+inner[:, :nx0 + 3] = False
+inner[:, nx1 - 2:] = False
+body_rgba[inner, :3] = blur[inner, :3].clip(0, 255).astype(np.uint8)
 save('body', body_rgba)
 meta['neck'] = [int(nx0), int(nx1)]
 

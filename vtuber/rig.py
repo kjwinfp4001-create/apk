@@ -127,11 +127,11 @@ class Rig:
         # 머리 레이어 깊이·구 형태 (1024 기준)
         self.head_layers = {
             # name: (중심x, 중심y, 반경x, 반경y, 좌우 이동량, 상하 이동량)
-            'backhair': (512, 420, 330, 380, -10, -6),
-            'head':     (507, 450, 250, 300, 16, 8),
-            'face':     (512, 520, 245, 270, 38, 19),
-            'hair':     (518, 360, 360, 400, 40, 14),
-            'headband': (515, 330, 360, 380, 26, 6),
+            'backhair': (512, 420, 330, 380, -8, -6),
+            'head':     (507, 450, 250, 300, 24, 8),
+            'face':     (507, 450, 250, 300, 29, 19),
+            'hair':     (518, 360, 330, 400, 33, 14),
+            'headband': (515, 330, 340, 380, 24, 6),
         }
 
     # ------------------------------------------------------------ 얼굴 합성
@@ -266,10 +266,15 @@ class Rig:
         qx = ca * dx + sa * dy + px
         qy = -sa * dx + ca * dy + py
         # 구 모양 돌리기
+        # 좌우 돌리기: 원기둥처럼 (같은 세로줄은 위아래 상관없이 같이 움직임 -> 턱·볼선도 이목구비와 같이 돎)
+        fx = np.clip(1.0 - ((qx - cxs) / rxs) ** 2, 0, 1)
+        fx = fx * (2 - fx)
+        fx = fx * smoothstep(cys - rys - 40 * s, cys - rys + 90 * s, qy) * (1 - smoothstep(cys + rys, cys + rys + 70 * s, qy))
+        # 위아래 끄덕: 공처럼
         f = 1.0 - ((qx - cxs) / rxs) ** 2 - ((qy - cys) / rys) ** 2
         f = np.clip(f, 0, 1)
         f = f * (2 - f)
-        sx = qx - f * (st['yaw'] * ax * s)
+        sx = qx - fx * (st['yaw'] * ax * s)
         sy = qy - f * (st['pitch'] * ay * s)
         if extra is not None:
             ex, ey = extra(qx, qy)
