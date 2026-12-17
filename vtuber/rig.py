@@ -6,7 +6,10 @@ import cv2
 # 1024 기준 화면 영역
 CX0, CY0, CW, CH = 100, 40, 824, 984
 FX0, FY0, FW, FH = 296, 410, 438, 320          # 얼굴(눈·눈썹·입) 작업 영역
-NECK = (512.0, 735.0)                            # 고개 회전 중심
+NECK = (512.0, 735.0)                            # (예전) 고개 회전 중심
+NECK_BASE = (512.0, 790.0)                       # 목 아래 관절 (옷깃)
+NECK_TOP = (512.0, 712.0)                        # 목 위 관절 (머리)
+NECK_LEN = 85.0
 CHIN, CHIN_Y = 0.12, 600.0                       # 턱 줄이기 비율, 시작 높이
 
 
@@ -356,31 +359,30 @@ class Rig:
         r = self._warp_affine(self.L['body'][0], bx, by, BM)
         if r:
             layers.append(r)
-        # 목 위치 (몸 따라 이동)
-        nk = np.array([(NECK[0] - CX0) * s, (NECK[1] - CY0) * s, 1], np.float32)
-        nk2 = BM @ nk
-        st = dict(pivot=(float(nk[0]), float(nk[1])),
-                  t=(float(nk2[0] - nk[0] + (p['head_x'] + p['yaw'] * 5) * s),
-                     float(nk2[1] - nk[1] + (p['head_y'] + p['pitch'] * 5) * s)),
+        # ---- 관절: 목 아래(어깨) 관절에서 목이 곧게 기울고, 목 위 관절에서 머리가 돎
+        NBx, NBy = (NECK_BASE[0] - CX0) * s, (NECK_BASE[1] - CY0) * s
+        NTx, NTy = (NECK_TOP[0] - CX0) * s, (NECK_TOP[1] - CY0) * s
+        phi = float(np.clip(0.4 * p['head_roll'] + 0.5 * p['head_x'] / NECK_LEN, -0.3, 0.3))
+        cphi, sphi = math.cos(phi), math.sin(phi)
+        RN = np.array([[cphi, -sphi, NBx - cphi * NBx + sphi * NBy],
+                       [sphi, cphi, NBy - sphi * NBx - cphi * NBy], [0, 0, 1]], np.float32)
+        BM3_ = np.vstack([BM, [0, 0, 1]]).astype(np.float32)
+        MN = (BM3_ @ RN)[:2]                                         # 목(곧은 막대)의 변환
+        ntp = MN @ np.array([NTx, NTy, 1], np.float32)                # 목 위 관절의 새 위치
+        st = dict(pivot=(NTx, NTy),
+                  t=(float(ntp[0] - NTx + p['yaw'] * 3 * s),
+                     float(ntp[1] - NTy + (p['pitch'] * 5 + p['head_y'] * 0.3) * s)),
                   roll=p['head_roll'] + broll, yaw=p['yaw'], pitch=p['pitch'])
-        # ---- 목: 윗부분은 머리를, 아랫부분은 몸을 따라가며 휘어짐
+        # ---- 목: 곧게 기울고, 맨 아래 옷깃 근처만 살처럼 살짝 이어짐
         T0 = lambda v: (v - CY0) * s
-        hcx, hcy, hrx, hry, hax, hay = self.head_layers['head']
-        pvx, pvy = st['pivot']; ttx, tty = st['t']
-        cr, sr = math.cos(st['roll']), math.sin(st['roll'])
-        yaw0 = p['yaw']
 
         def neck_F(qx, qy):
             bxp = BM[0, 0] * qx + BM[0, 1] * qy + BM[0, 2]
             byp = BM[1, 0] * qx + BM[1, 1] * qy + BM[1, 2]
-            fxc = np.clip(1.0 - ((qx - (hcx - CX0) * s) / (hrx * s)) ** 2, 0, 1)
-            fxc = fxc * (2 - fxc)
-            ax_ = qx + fxc * yaw0 * hax * s
-            dx, dy = ax_ - pvx, qy - pvy
-            hxp = cr * dx - sr * dy + pvx + ttx
-            hyp = sr * dx + cr * dy + pvy + tty
-            wgt = 1.0 - smoothstep(T0(705), T0(795), qy)
-            return bxp + (hxp - bxp) * wgt, byp + (hyp - byp) * wgt
+            nxp = MN[0, 0] * qx + MN[0, 1] * qy + MN[0, 2]
+            nyp = MN[1, 0] * qx + MN[1, 1] * qy + MN[1, 2]
+            wgt = smoothstep(T0(800), T0(772), qy)                   # 772 위는 곧은 목, 아래는 몸
+            return bxp + (nxp - bxp) * wgt, byp + (nyp - byp) * wgt
         img, ox, oy = self.L['neck']
         r = self._warp_forward(img, ox, oy, neck_F)
         if r:

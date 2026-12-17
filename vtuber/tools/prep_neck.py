@@ -4,7 +4,7 @@ from PIL import Image
 A = 'vtuber/assets'
 meta = json.load(open(f'{A}/meta.json'))
 x, y, w, h = meta['parts']['body']
-src = '/home/claude/apk/vtuber/assets/body.png'          # 목 떼기 전 몸 (원본)
+src = 'pack/body_full.png'                          # 목 떼기 전 몸 (원본)
 B = np.zeros((1024, 1024, 4), np.uint8); B[y:y + h, x:x + w] = np.array(Image.open(src))
 nx0, nx1 = meta['neck']
 Bf = B.astype(np.int32)
@@ -42,7 +42,7 @@ for c in range(3):
 rowc = cv2.GaussianBlur(rowc.reshape(1024, 1, 3), (1, 0), sigmaX=0.1, sigmaY=8).reshape(1024, 3)
 body[neck, :3] = (rowc[yy[neck]] * 0.97).clip(0, 255).astype(np.uint8)
 body[neck, 3] = 255
-body[neck & (yy < 792)] = 0           # 목 자리는 비움 (아래 몇 줄은 겹쳐 두어 이음새 안 보이게)
+body[neck & (yy < 768)] = 0           # 목 자리는 비움 (옷깃 근처 아래 줄은 남겨 두어 관절 이음새 안 보이게)
 save('body', body); save('neck', N); save('collar', C)
 json.dump(meta, open(f'{A}/meta.json', 'w'))
 print({k: meta['parts'][k] for k in ('body', 'neck', 'collar')}, int(neck.sum()), int(collar.sum()))
