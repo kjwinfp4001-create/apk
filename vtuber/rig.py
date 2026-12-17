@@ -5,8 +5,9 @@ import cv2
 
 # 1024 기준 화면 영역
 CX0, CY0, CW, CH = 100, 40, 824, 984
-FX0, FY0, FW, FH = 296, 410, 438, 290          # 얼굴(눈·눈썹·입) 작업 영역
+FX0, FY0, FW, FH = 296, 410, 438, 320          # 얼굴(눈·눈썹·입) 작업 영역
 NECK = (512.0, 735.0)                            # 고개 회전 중심
+CHIN, CHIN_Y = 0.12, 600.0                       # 턱 줄이기 비율, 시작 높이
 
 
 def _load(path):
@@ -54,7 +55,8 @@ class Rig:
         with open(os.path.join(assets, 'meta.json'), encoding='utf-8') as f:
             self.meta = json.load(f)
         self.src = {}
-        for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static'):
+        for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static',
+                  'mouth0', 'mouth1', 'mouth2'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
             for k in ('white', 'iris', 'lash'):
@@ -112,7 +114,9 @@ class Rig:
         m = self.meta['mouth']
         self.mouth_c = ((m['cx'] - FX0) * s, (m['top'] - FY0) * s + 1.0 * s)
         self.mouth_w = m['w'] * s
-        self.mouth_frames = [self._draw_mouth(k / 15.0) for k in range(16)]
+        mx, my, mw, mh = self.meta['mouth_sprites']
+        self.f_mouths = [(_resize(self.src['mouth%d' % i], s), int(round((mx - FX0) * s)), int(round((my - FY0) * s)))
+                         for i in range(3)]
         # 머리 레이어 깊이·구 형태 (1024 기준)
         self.head_layers = {
             # name: (중심x, 중심y, 반경x, 반경y, 좌우 이동량, 상하 이동량)
@@ -121,60 +125,6 @@ class Rig:
             'hair':     (518, 360, 360, 400, 34, 13),
             'headband': (515, 330, 360, 380, 22, 5),
         }
-
-    def _draw_mouth(self, o):
-        """o: 0..1 벌림 정도 -> (img 프리멀티플 float32, ox, oy) (얼굴 영역 좌표)"""
-        s = self.s
-        SS = 4
-        w = self.mouth_w * (0.62 + 0.30 * o)
-        h = (3.0 + 30.0 * o) * s
-        pad = 6 * s
-        W = int((w + 2 * pad) * SS) + 2
-        H = int((h + 2 * pad + 6 * s) * SS) + 2
-        cx = W / 2
-        ty = (pad + 2 * s) * SS
-        img = np.zeros((H, W, 4), np.uint8)
-        n = 40
-        pts_top, pts_bot = [], []
-        for i in range(n + 1):
-            t = i / n
-            x = (t - 0.5) * w * SS
-            # 윗선: 양끝이 살짝 올라간 미소 곡선
-            yt = ty + (1 - (2 * t - 1) ** 2) * 2.2 * s * SS * (1 - 0.4 * o)
-            # 아랫선: 둥근 반타원
-            yb = ty + math.sin(math.pi * t) ** 0.9 * h * SS
-            pts_top.append((cx + x, yt))
-            pts_bot.append((cx + x, max(yb, yt)))
-        poly = np.array(pts_top + pts_bot[::-1], np.float32)
-        poly_i = np.round(poly * 16).astype(np.int32)
-        cv2.fillPoly(img, [poly_i], (120, 38, 58, 255), cv2.LINE_AA, shift=4)
-        # 혀
-        tongue = img.copy() * 0
-        tw, th = w * 0.34 * SS, h * 0.38 * SS
-        cv2.ellipse(tongue, (int(cx * 16), int((ty + h * SS * 0.98) * 16)), (int(tw * 16), int(th * 16)), 0, 0, 360,
-                    (236, 120, 132, 255), -1, cv2.LINE_AA, shift=4)
-        inside = img[..., 3:4].astype(np.float32) / 255.0
-        ta = tongue[..., 3:4].astype(np.float32) / 255.0 * inside
-        rgb = img[..., :3].astype(np.float32) * (1 - ta) + tongue[..., :3].astype(np.float32) * ta
-        # 윗니 살짝
-        if o > 0.35:
-            teeth = np.zeros_like(img)
-            cv2.ellipse(teeth, (int(cx * 16), int(ty * 16)), (int(w * 0.30 * SS * 16), int(h * 0.16 * SS * 16)), 0, 0, 180,
-                        (255, 250, 250, 255), -1, cv2.LINE_AA, shift=4)
-            ka = teeth[..., 3:4].astype(np.float32) / 255.0 * inside * min(1, (o - 0.35) * 4)
-            rgb = rgb * (1 - ka) + teeth[..., :3].astype(np.float32) * ka
-        out = np.dstack([rgb, img[..., 3:4].astype(np.float32)])
-        # 테두리
-        line = np.zeros_like(img)
-        cv2.polylines(line, [poly_i], True, (92, 30, 48, 255), int(1.6 * s * SS) + 1, cv2.LINE_AA, shift=4)
-        la = line[..., 3:4].astype(np.float32) / 255.0 * 0.9
-        out[..., :3] = out[..., :3] * (1 - la) + line[..., :3].astype(np.float32) * la
-        out[..., 3:4] = np.maximum(out[..., 3:4], line[..., 3:4].astype(np.float32) * 0.9)
-        small = cv2.resize(out, (W // SS, H // SS), interpolation=cv2.INTER_AREA)
-        small = _premul(np.clip(small, 0, 255))
-        ox = self.mouth_c[0] - (W // SS) / 2
-        oy = self.mouth_c[1] - ty / SS
-        return small, int(round(ox)), int(round(oy))
 
     # ------------------------------------------------------------ 얼굴 합성
     def compose_face(self, p):
@@ -216,14 +166,9 @@ class Rig:
             _over(out, lash, e['x'], e['y'])
         b, bx, by = self.f_brows
         _over(out, b, bx, int(round(by - p['brow'] * 7 * s)))
-        mo = float(np.clip(p['mouth'], 0, 1))
-        if mo < 0.10:
-            m, mx, my = self.f_mouth
-            _over(out, m, mx, my)
-        else:
-            k = int(round(min(1.0, (mo - 0.10) / 0.9) * 15))
-            m, mx, my = self.mouth_frames[max(k, 1)]
-            _over(out, m, mx, my)
+        for (m, mx, my), w in zip(self.f_mouths, mouth_weights(p['mouth'])):
+            if w > 0.003:
+                _over(out, m * w if w < 0.997 else m, mx, my)
         return out
 
     # ------------------------------------------------------------ 변형 그리기
@@ -269,6 +214,10 @@ class Rig:
             ex, ey = extra(qx, qy)
             sx -= ex
             sy -= ey
+        if name in ('head', 'face'):
+            # 턱 12% 짧게 (입 아래쪽을 위로 당김)
+            yc = (CHIN_Y - CY0) * s
+            sy += CHIN * np.clip(qy - yc, 0, None) * smoothstep(yc, yc + 40 * s, qy)
         mx = cv2.resize((sx - ox).astype(np.float32), (OW, OH), interpolation=cv2.INTER_LINEAR)
         my = cv2.resize((sy - oy).astype(np.float32), (OW, OH), interpolation=cv2.INTER_LINEAR)
         out = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
@@ -375,6 +324,14 @@ class Rig:
         if r:
             layers.append(r)
         return layers
+
+
+def mouth_weights(mo):
+    """입 그림 3장(다문·조금·크게) 섞는 비율"""
+    mo = float(np.clip(mo, 0, 1))
+    t1 = float(smoothstep(0.12, 0.22, mo))
+    t2 = float(smoothstep(0.55, 0.65, mo))
+    return (1 - t1, t1 * (1 - t2), t1 * t2)
 
 
 def rest_params():
