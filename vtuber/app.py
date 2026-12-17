@@ -2,6 +2,7 @@
 import json, math, os, random, sys, time
 
 os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
+os.environ.setdefault('OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS', '0')   # MSMF 카메라 빨리 열기
 import numpy as np
 import pygame
 
@@ -331,12 +332,30 @@ class App:
     def T(self, ko, en):
         return ko if self.korean else en
 
-    def draw_text_box(self, lines, x, y, font, alpha=170):
-        surfs = [font.render(l, True, (255, 255, 255)) for l in lines]
+    def wrap(self, text, font, maxw):
+        out, cur = [], ''
+        for w in text.split(' '):
+            t = (cur + ' ' + w) if cur else w
+            if font.size(t)[0] <= maxw or not cur:
+                cur = t
+            else:
+                out.append(cur)
+                cur = w
+        out.append(cur)
+        return out
+
+    def draw_text_box(self, lines, x, y, font, alpha=170, bottom=False):
+        maxw = self.rig.W - x * 2 - 20
+        ll = []
+        for l in lines:
+            ll += self.wrap(l, font, maxw) if l else ['']
+        surfs = [font.render(l, True, (255, 255, 255)) for l in ll]
         w = max(s.get_width() for s in surfs) + 20
         h = sum(s.get_height() + 3 for s in surfs) + 14
         box = pygame.Surface((w, h), pygame.SRCALPHA)
         box.fill((20, 16, 36, alpha))
+        if bottom:
+            y = self.rig.H - h - 8
         self.screen.blit(box, (x, y))
         yy = y + 7
         for s in surfs:
@@ -349,10 +368,13 @@ class App:
         if not self.tracker.enabled:
             return self.T('카메라 꺼짐', 'camera off')
         return {
-            'loading': self.T('카메라 준비 중…', 'starting camera…'),
-            'nocam': self.T('카메라를 못 찾음 (N: 다른 카메라)', 'no camera (N: next camera)'),
-            'noface': self.T('얼굴이 안 보여요', 'no face'),
-            'ok': self.T('추적 중', 'tracking') + ' %.0f fps' % self.tracker.fps,
+            'loading': self.T('얼굴 추적 준비 중…', 'loading tracker…'),
+            'opening': self.T('카메라 여는 중… (' + self.tracker.trying + ')', 'opening camera… ' + self.tracker.trying),
+            'nocam': self.T('카메라를 못 찾음 — 다른 앱(줌·OBS 등)이 쓰는 중인지, 윈도우 설정 > 개인 정보 > 카메라 > 데스크톱 앱 허용 확인',
+                            'no camera - close other camera apps / allow camera for desktop apps'),
+            'dark': self.T('카메라 화면이 까매요 — 렌즈 가림/카메라 꺼짐 확인', 'camera image is black'),
+            'noface': self.T('얼굴이 안 보여요 (카메라 ' + self.tracker.cam_name + ')', 'no face'),
+            'ok': self.T('추적 중 (카메라 ' + self.tracker.cam_name + ')', 'tracking') + ' %.0f fps' % self.tracker.fps,
             'error': self.T('추적 오류: ', 'tracker error: ') + self.tracker.error[:60],
         }.get(st, st)
 
@@ -459,6 +481,8 @@ class App:
                 self.screen.blit(surf, (x, y), special_flags=pygame.BLEND_PREMULTIPLIED)
             if self.help_until > now:
                 self.draw_help()
+            elif self.S.get('help', True) and self.tracker.enabled and self.tracker.status != 'ok':
+                self.draw_text_box([self.status_text()], 8, 0, self.font_small, bottom=True)
             msg, until = self.toast
             if msg and until > now:
                 fs = self.font.render(msg, True, (255, 255, 255))

@@ -92,8 +92,15 @@ class Tracker(threading.Thread):
         self.error = ''
         self.fps = 0.0
         self._reopen = False
+        self.trying = ''
+        self.tried = []
+        self.cam_name = ''
+        self.dark = False
+        self.dark_since = None
+        self.skip = set()
 
     def set_camera(self, idx):
+        self.skip.discard(idx)
         self.cam_index = idx
         self._reopen = True
 
@@ -101,30 +108,68 @@ class Tracker(threading.Thread):
         with self.lock:
             return self.latest, self.latest_t
 
+    def _try(self, idx, backend, set_res):
+        try:
+            cap = cv2.VideoCapture(idx, backend)
+        except Exception:
+            return None
+        if cap is None or not cap.isOpened():
+            try:
+                cap.release()
+            except Exception:
+                pass
+            return 'closed'
+        if set_res:
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        # 켜진 직후엔 몇 장 비어 나오는 카메라가 많아서 잠깐 기다림
+        t = time.time()
+        while time.time() - t < 3.0 and self.running and not self._reopen:
+            ok, fr = cap.read()
+            if ok and fr is not None and fr.size > 0:
+                return cap
+            time.sleep(0.05)
+        cap.release()
+        return None
+
     def _open(self):
         test = os.environ.get('VTUBER_TESTIMG')
         if test:
             return _ImageCam(test)
-        backs = []
         if sys.platform == 'win32':
-            backs = [cv2.CAP_DSHOW, cv2.CAP_MSMF]
-        backs.append(cv2.CAP_ANY)
-        for b in backs:
-            try:
-                cap = cv2.VideoCapture(self.cam_index, b)
-            except Exception:
-                continue
-            if cap is not None and cap.isOpened():
-                cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                cap.set(cv2.CAP_PROP_FPS, 30)
-                ok, _ = cap.read()
-                if ok:
-                    return cap
-                cap.release()
+            backs = [('DSHOW', cv2.CAP_DSHOW), ('MSMF', cv2.CAP_MSMF), ('ANY', cv2.CAP_ANY)]
+        else:
+            backs = [('ANY', cv2.CAP_ANY)]
+        order = [self.cam_index] + [i for i in range(5) if i != self.cam_index]
+        order = [i for i in order if i not in self.skip] + [i for i in order if i in self.skip]
+        self.tried = []
+        for idx in order:
+            for name, b in backs:
+                for set_res in (True, False):
+                    if not self.running or self._reopen:
+                        return None
+                    self.status = 'opening'
+                    self.trying = '%d번 %s' % (idx, name)
+                    cap = self._try(idx, b, set_res)
+                    if cap == 'closed':
+                        self.tried.append(self.trying)
+                        break
+                    if cap is not None:
+                        self.cam_index = idx
+                        self.cam_name = '%d번' % idx
+                        return cap
+                    self.tried.append(self.trying)
+                    if not set_res:
+                        break
         return None
 
     def run(self):
+        if sys.platform == 'win32':
+            try:
+                import ctypes
+                ctypes.windll.ole32.CoInitializeEx(None, 0)
+            except Exception:
+                pass
         try:
             import mediapipe as mp
             from mediapipe.tasks.python import vision
@@ -159,8 +204,10 @@ class Tracker(threading.Thread):
             if cap is None:
                 cap = self._open()
                 if cap is None:
+                    if self._reopen:
+                        continue
                     self.status = 'nocam'
-                    for _ in range(20):
+                    for _ in range(30):
                         if not self.running or self._reopen:
                             break
                         time.sleep(0.1)
@@ -174,6 +221,18 @@ class Tracker(threading.Thread):
                 time.sleep(0.02)
                 continue
             fails = 0
+            self.dark = float(frame[::8, ::8].mean()) < 8.0
+            if self.dark:
+                if self.dark_since is None:
+                    self.dark_since = time.time()
+                elif time.time() - self.dark_since > 4.0 and self.cam_index not in self.skip:
+                    # 까만 화면만 나오는 카메라(가상 카메라 등)면 다른 카메라 찾아보기
+                    self.skip.add(self.cam_index)
+                    self.dark_since = None
+                    cap.release(); cap = None
+                    continue
+            else:
+                self.dark_since = None
             frame = cv2.flip(frame, 1)
             h, w = frame.shape[:2]
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
@@ -204,7 +263,7 @@ class Tracker(threading.Thread):
                         self.latest_t = time.time()
                     self.status = 'ok'
             else:
-                self.status = 'noface'
+                self.status = 'dark' if self.dark else 'noface'
         if cap is not None:
             cap.release()
         try:

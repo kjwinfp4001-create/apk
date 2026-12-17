@@ -35,6 +35,17 @@ jobs:
           Get-Content selftest.json
           $j = Get-Content selftest.json | ConvertFrom-Json
           if ($j.status -eq "error") { Write-Error ("추적 오류: " + $j.error); exit 1 }
+      - name: exe 실행 시험 (카메라 없는 컴퓨터에서 안 멈추는지)
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          Remove-Item Env:VTUBER_TESTIMG -ErrorAction SilentlyContinue
+          $env:VTUBER_SELFTEST = "$PWD\nocam"
+          $p = Start-Process -FilePath "dist\VTuber.exe" -PassThru -Wait
+          if (!(Test-Path "nocam.json")) { Write-Error "카메라 없을 때 exe 실패"; exit 1 }
+          Get-Content nocam.json
+          $j = Get-Content nocam.json | ConvertFrom-Json
+          if ($j.status -eq "error") { Write-Error ("추적 오류: " + $j.error); exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
