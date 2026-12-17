@@ -127,7 +127,7 @@ class Rig:
         # 머리 레이어 깊이·구 형태 (1024 기준)
         self.head_layers = {
             # name: (중심x, 중심y, 반경x, 반경y, 좌우 이동량, 상하 이동량)
-            'backhair': (512, 420, 330, 380, -8, -6),
+            'backhair': (507, 450, 250, 300, 20, 7),
             'head':     (507, 450, 250, 300, 24, 8),
             'face':     (507, 450, 250, 300, 29, 19),
             'hair':     (518, 360, 330, 400, 33, 14),
@@ -355,7 +355,7 @@ class Rig:
             wy = smoothstep(T(420), T(750), qy)
             var, sw = strand(qx, 1.0)
             gx = roll_h * (qy - T(300)) * 0.35
-            return (hx * 0.7 * var + sw + gx) * wy, hy * wy * 0.3
+            return (hx * 0.35 * var + sw * 0.6 + gx) * wy, hy * wy * 0.2
 
         img, ox, oy = self.L['backhair']
         r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
