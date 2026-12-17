@@ -74,10 +74,41 @@ def ffmpeg_exe():
         return "ffmpeg"
 
 
+TAIL = b"BAMP4END"
+
+
+def embedded_video():
+    """exe 끝에 붙여 넣은 영상이 있으면 임시 파일로 꺼내기"""
+    if not getattr(sys, "frozen", False):
+        return None
+    try:
+        with open(sys.executable, "rb") as f:
+            f.seek(-16, 2)
+            tail = f.read(16)
+            if tail[8:] != TAIL:
+                return None
+            n = int.from_bytes(tail[:8], "little")
+            f.seek(-16 - n, 2)
+            out = os.path.join(tempfile.gettempdir(), "badapple_embed_%d.mp4" % os.getpid())
+            with open(out, "wb") as g:
+                left = n
+                while left > 0:
+                    b = f.read(min(left, 1 << 20))
+                    if not b:
+                        break
+                    g.write(b); left -= len(b)
+            return out
+    except Exception:
+        return None
+
+
 def find_video():
     env = os.environ.get("BA_VIDEO")
     if env and os.path.isfile(env):
         return env
+    e = embedded_video()
+    if e:
+        return e
     for d in (here(), os.getcwd()):
         p = os.path.join(d, "badapple.mp4")
         if os.path.isfile(p):
@@ -726,6 +757,8 @@ def main():
     try:
         if video.wav and os.path.exists(video.wav):
             os.remove(video.wav)
+        if "badapple_embed_" in vpath and os.path.exists(vpath):
+            os.remove(vpath)
     except Exception:
         pass
 
