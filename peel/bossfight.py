@@ -124,11 +124,12 @@ class Pattern:
             self.set_edge(random.randrange(3))
 
     def set_edge(self, edge):
-        """잡기 촉수가 나오는 쪽: 0 왼쪽, 1 오른쪽, 2 아래"""
+        """잡기 촉수가 나오는 쪽: 0 왼쪽, 1 오른쪽, 2 아래, 3 위"""
         g = self.g; W, H, u = g.W, g.H, g.u
         self.edge = edge
-        self.base = [(-60 * u, random.uniform(0.3, 0.8) * H), (W + 60 * u, random.uniform(0.3, 0.8) * H), (random.uniform(0.2, 0.8) * W, H + 60 * u)][edge]
-        self.wall_pt = [(14 * u, self.base[1]), (W - 14 * u, self.base[1]), (self.base[0], H - 14 * u)][edge]
+        self.base = [(-60 * u, random.uniform(0.3, 0.8) * H), (W + 60 * u, random.uniform(0.3, 0.8) * H),
+                     (random.uniform(0.2, 0.8) * W, H + 60 * u), (random.uniform(0.2, 0.8) * W, -60 * u)][edge]
+        self.wall_pt = [(14 * u, self.base[1]), (W - 14 * u, self.base[1]), (self.base[0], H - 14 * u), (self.base[0], 14 * u)][edge]
         self.tip = self.base; self.cut = None; self.caught = None; self.pts = []
 
     def shoot(self, fi, a, b, sp):
@@ -974,10 +975,10 @@ class BossGame:
             if pick == "grab" and self.phase == 2:
                 pick = "throw"
             if pick == "grab":                                  # 잡기: 서로 다른 쪽에서 촉수 2개 동시에
-                edges = random.sample([0, 1, 2], 2)
+                edges = random.choice(([0, 1], [2, 3]))          # 촉수: 좌우 또는 위아래 (마주 보게)
                 pa, pb = Pattern("grab", e, self), Pattern("grab", e, self)
                 pa.set_edge(edges[0]); pb.set_edge(edges[1])
-                free = [k for k in (0, 1, 2, 3) if k not in edges]    # 3 = 위
+                free = [k for k in (0, 1, 2, 3) if k not in edges]    # 빛나는 파일: 촉수 없는 마주 보는 두 쪽
                 def edge_pt(k):
                     return [(-30 * u, random.uniform(0.25, 0.75) * H), (W + 30 * u, random.uniform(0.25, 0.75) * H),
                             (random.uniform(0.25, 0.75) * W, H + 30 * u), (random.uniform(0.25, 0.75) * W, -30 * u)][k]
