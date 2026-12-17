@@ -402,9 +402,7 @@ class BossGame:
         self.cur_px1 = (32 + (size - 1) * 16) * dpi / self.sc   # 시작 체력 = 내가 설정한 크기
         cap = B.capture_cursor()                                 # 내 포인터 그림(스킨·색) 그대로
         self.skin = B.CursorSkin(*cap) if cap else None
-        if self.skin:
-            self.cur_px1 = self.skin.h / self.sc
-            self.cur_px0 = min(self.cur_px0, self.cur_px1)
+        # 크기는 그림 크기가 아니라 윈도우 포인터 크기 설정값으로 (그림은 그 크기에 맞춰 늘림)
         self.cbase = self.cunit
         self.r_pass = 8 * self.cunit * 1.4            # 벽 틈 기준 (체력 약 3칸 크기)
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0

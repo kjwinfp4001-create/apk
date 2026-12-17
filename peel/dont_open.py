@@ -785,6 +785,10 @@ def mix_audio(audio_ev, frame_i):
 
 # ---------------------------------------------------------------- 메인
 def main():
+    try:
+        import boss as _Bc; _Bc.grab_cursor_early()        # 창 띄우기 전에 진짜 포인터 따 두기
+    except Exception:
+        pass
     with (mss.MSS() if hasattr(mss, 'MSS') else mss.mss()) as sct:
         mon = sct.monitors[1]
         shot = sct.grab(mon)

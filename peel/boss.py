@@ -891,12 +891,43 @@ def _alpha_from_bw(b, w):
     return out
 
 
+CURSOR_RAW = {"v": None}      # 프로그램 켜자마자 따 둔 포인터 (rgba 배열, 핫스팟)
+
+
+def grab_cursor_early():
+    """창을 띄우기 전에, 지금 화면에 보이는 진짜 포인터를 따 둠 (크기 바꾼 포인터 포함)"""
+    try:
+        CURSOR_RAW["v"] = _capture_raw(current=True)
+    except Exception:
+        CURSOR_RAW["v"] = None
+
+
 def capture_cursor():
-    """지금 윈도우가 쓰는 화살표 포인터 그림 (색·스킨·크기 그대로) → (Surface, 핫스팟) / 실패면 None"""
+    """포인터 그림 (색·스킨) → (Surface, 핫스팟) / 실패면 None. 크기는 게임이 설정값으로 맞춤"""
     tp = os.environ.get("PEEL_TEST_CURSOR")
     if tp:
         return pygame.image.load(tp).convert_alpha(), (0, 0)
+    best = None
+    for raw in (CURSOR_RAW["v"], _safe_raw()):
+        if raw is not None and (best is None or raw[0].shape[0] > best[0].shape[0]):
+            best = raw
+    if best is None:
+        return None
+    rgba, hot = best
+    h, w = rgba.shape[:2]
+    return pygame.image.frombuffer(rgba.tobytes(), (w, h), "RGBA").convert_alpha(), hot
+
+
+def _safe_raw():
     try:
+        return _capture_raw(current=False)
+    except Exception:
+        return None
+
+
+def _capture_raw(current=False):
+    """current=True: 지금 보이는 포인터(GetCursorInfo), False: 시스템 화살표(LoadCursor)"""
+    if True:
         import ctypes
         from ctypes import wintypes as wt
         u32, g32 = ctypes.windll.user32, ctypes.windll.gdi32
@@ -923,7 +954,28 @@ def capture_cursor():
         g32.SelectObject.restype = H_; g32.SelectObject.argtypes = [H_, H_]
         g32.DeleteObject.argtypes = [H_]; g32.DeleteDC.argtypes = [H_]
 
-        hc = u32.LoadCursorW(None, H_(32512))                 # IDC_ARROW (구성표·색·크기 반영된 시스템 화살표)
+        if current:
+            class CURSORINFO(ctypes.Structure):
+                _fields_ = [("cbSize", wt.DWORD), ("flags", wt.DWORD), ("hCursor", H_), ("x", wt.LONG), ("y", wt.LONG)]
+            ci = CURSORINFO(); ci.cbSize = ctypes.sizeof(CURSORINFO)
+            u32.GetCursorInfo.argtypes = [ctypes.POINTER(CURSORINFO)]
+            if not u32.GetCursorInfo(ctypes.byref(ci)) or not ci.hCursor or not (ci.flags & 1):
+                return None
+            arrow = u32.LoadCursorW(None, H_(32512))
+            hc = ci.hCursor
+            # 지금 포인터가 화살표가 아니면(손가락·모래시계 등) 쓰지 않음
+            if arrow and hc != arrow:
+                try:
+                    ii0 = ICONINFO()
+                    if not u32.GetIconInfo(hc, ctypes.byref(ii0)): return None
+                    for hb in (ii0.hbmMask, ii0.hbmColor):
+                        if hb: g32.DeleteObject(hb)
+                    if ii0.xHotspot > 8 or ii0.yHotspot > 8:   # 화살표는 핫스팟이 왼쪽 위
+                        return None
+                except Exception:
+                    return None
+        else:
+            hc = u32.LoadCursorW(None, H_(32512))             # IDC_ARROW (구성표·색 반영된 시스템 화살표)
         if not hc:
             return None
         ii = ICONINFO()
@@ -953,10 +1005,7 @@ def capture_cursor():
         rgba = _alpha_from_bw(render(0), render(255))
         if rgba[..., 3].max() == 0:
             return None
-        surf = pygame.image.frombuffer(rgba.tobytes(), (w, h), "RGBA").convert_alpha()
-        return surf, (int(ii.xHotspot), int(ii.yHotspot))
-    except Exception:
-        return None
+        return rgba, (int(ii.xHotspot), int(ii.yHotspot))
 
 
 class CursorSkin:
