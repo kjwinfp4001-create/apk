@@ -362,7 +362,8 @@ class Rig:
         # ---- 관절: 목 아래(어깨) 관절에서 목이 곧게 기울고, 목 위 관절에서 머리가 돎
         NBx, NBy = (NECK_BASE[0] - CX0) * s, (NECK_BASE[1] - CY0) * s
         NTx, NTy = (NECK_TOP[0] - CX0) * s, (NECK_TOP[1] - CY0) * s
-        phi = float(np.clip(0.4 * p['head_roll'] + 0.5 * p['head_x'] / NECK_LEN, -0.3, 0.3))
+        # 옆으로 옮기기는 대부분 상체가 기울어서 하고, 목은 나머지만 살짝 기움
+        phi = float(np.clip(0.35 * p['head_roll'] + 0.3 * (p['head_x'] - p['body_x']) / NECK_LEN, -0.22, 0.22))
         cphi, sphi = math.cos(phi), math.sin(phi)
         RN = np.array([[cphi, -sphi, NBx - cphi * NBx + sphi * NBy],
                        [sphi, cphi, NBy - sphi * NBx - cphi * NBy], [0, 0, 1]], np.float32)

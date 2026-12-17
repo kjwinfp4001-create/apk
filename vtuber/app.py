@@ -220,8 +220,8 @@ class Motion:
                     smile_eye=0.18, m_round=0.07, m_wide=0.07)
         for k, tau in taus.items():
             self._ease(k, tgt[k], dt, tau)
-        p['body_x'] = p['head_x'] * 0.45 + p['yaw'] * 3.0
-        p['body_roll'] = p['head_roll'] * 0.22 + p['yaw'] * 0.012
+        p['body_x'] = p['head_x'] * 0.85 + p['yaw'] * 3.0              # 상체가 같이 옮겨감
+        p['body_roll'] = p['head_roll'] * 0.22 + p['yaw'] * 0.012 + p['head_x'] * 0.0015
         p['breath'] = math.sin(t * 2 * math.pi / 3.8)
         # ---- 머리카락·리본 출렁임
         ax = p['head_x'] + p['yaw'] * 18 + p['body_x']
