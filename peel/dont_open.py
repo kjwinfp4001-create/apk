@@ -796,6 +796,9 @@ def main():
     pygame.mixer.pre_init(SR, -16, 2, 512)
     pygame.init()
     screen = pygame.display.set_mode((W, H), pygame.NOFRAME)
+    if not RECORD:
+        try: pygame.event.set_grab(True)                  # 마우스가 화면 밖(다른 모니터)으로 못 나가게
+        except Exception: pass
     pygame.display.set_caption("Peel")
     desk = pygame.image.frombytes(shot.rgb, (W, H), "RGB").convert()
     screen.blit(desk, (0, 0)); pygame.display.flip()
@@ -1152,6 +1155,8 @@ def main():
 
     # ------------------------------------------------ 오류창
     pygame.mouse.set_visible(True)                   # 경고창 OK를 누를 수 있게
+    try: pygame.event.set_grab(False)                     # 창 띄우기 전에 마우스 풀어 주기
+    except Exception: pass
     if IS_WIN and not RECORD:
         try:
             owner = pygame.display.get_wm_info()["window"]
@@ -1210,6 +1215,12 @@ def main():
 
 def _hard_exit():
     """소리·창을 모두 닫고 프로세스를 확실히 끝냄 (뒤에 남아서 파일이 '사용 중'이 되지 않게)"""
+    try:
+        pygame.event.set_grab(False)
+        if IS_WIN:
+            import ctypes; ctypes.windll.user32.ClipCursor(None)   # 마우스 가두기 확실히 풀기
+    except Exception:
+        pass
     try:
         pygame.mixer.music.stop()
     except Exception:
