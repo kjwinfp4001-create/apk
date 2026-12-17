@@ -166,9 +166,18 @@ class Rig:
             _over(out, lash, e['x'], e['y'])
         b, bx, by = self.f_brows
         _over(out, b, bx, int(round(by - p['brow'] * 7 * s)))
-        for (m, mx, my), w in zip(self.f_mouths, mouth_weights(p['mouth'])):
-            if w > 0.003:
-                _over(out, m * w if w < 0.997 else m, mx, my)
+        # 입: 그림 3장 사이를 크기까지 이어서 부드럽게 (위 입술 기준으로 늘림)
+        for i, a, sx, sy, ad in mouth_layers(p['mouth'], self.meta['mouth_boxes']):
+            if a < 0.003:
+                continue
+            m, mx, my = self.f_mouths[i]
+            b = self.meta['mouth_boxes'][i]
+            asx, asy = ((b[0] + b[2]) / 2 - FX0) * s, (b[1] - FY0) * s      # 원래 기준점
+            adx, ady = (ad[0] - FX0) * s, (ad[1] - FY0) * s                  # 그릴 기준점
+            M = np.float32([[sx, 0, adx + sx * (mx - asx)], [0, sy, ady + sy * (my - asy)]])
+            w = cv2.warpAffine(m, M, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
+                               borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            _over(out, w * a if a < 0.997 else w, 0, 0)
         return out
 
     # ------------------------------------------------------------ 변형 그리기
@@ -326,12 +335,36 @@ class Rig:
         return layers
 
 
-def mouth_weights(mo):
-    """입 그림 3장(다문·조금·크게) 섞는 비율"""
-    mo = float(np.clip(mo, 0, 1))
-    t1 = float(smoothstep(0.12, 0.22, mo))
-    t2 = float(smoothstep(0.55, 0.65, mo))
-    return (1 - t1, t1 * (1 - t2), t1 * t2)
+def _ss(e0, e1, x):
+    t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def mouth_layers(mo, boxes):
+    """입 벌림 0..1 -> [(그림번호, 투명도, 가로배율, 세로배율, 기준점(1024 좌표))]
+    0~0.5: 다문 입 -> 조금 벌린 입 (얇게 시작해서 점점 커짐)
+    0.5~1: 조금 -> 크게 (크기를 이어 주며 겹쳐 바꿈)"""
+    mo = min(max(float(mo), 0.0), 1.0)
+    (c, h, o) = boxes
+    cw, hw, hh, ow, oh = c[2] - c[0], h[2] - h[0], h[3] - h[1], o[2] - o[0], o[3] - o[1]
+    ac = ((c[0] + c[2]) / 2, (c[1] + c[3]) / 2 - 1)
+    ah = ((h[0] + h[2]) / 2, h[1])
+    ao = ((o[0] + o[2]) / 2, o[1])
+    lerp = lambda a, b, t: a + (b - a) * t
+    if mo <= 0.5:
+        u = mo / 0.5
+        a0 = 1 - _ss(0.05, 0.45, u)
+        a1 = _ss(0.0, 0.18, u)
+        sy = lerp(0.10, 1.0, u)
+        sx = lerp(cw / hw, 1.0, u)
+        ad = (lerp(ac[0], ah[0], u), lerp(ac[1], ah[1], u))
+        return [(0, a0, 1.0, 1.0, (ac[0], c[1])), (1, a1, sx, sy, ad)]
+    u = (mo - 0.5) / 0.5
+    rx, ry = ow / hw, oh / hh
+    ad = (lerp(ah[0], ao[0], u), lerp(ah[1], ao[1], u))
+    a1 = 1 - _ss(0.85, 1.0, u)
+    a2 = _ss(0.3, 0.7, u)
+    return [(1, a1, lerp(1, rx, u), lerp(1, ry, u), ad), (2, a2, lerp(1 / rx, 1, u), lerp(1 / ry, 1, u), ad)]
 
 
 def rest_params():
