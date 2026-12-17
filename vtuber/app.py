@@ -126,6 +126,7 @@ class Motion:
         self.bird_hops = 0
         self.bird_dir = 1.0
         self.track_w = 0.0                         # 0=대기 동작, 1=카메라
+        self.smile_lock = False                    # 눈웃음 고정
 
     def recalibrate(self):
         self.neutral = None
@@ -158,7 +159,7 @@ class Motion:
                     head_roll=0.035 * math.sin(t * 0.27 + 0.5),
                     head_x=4 * math.sin(t * 0.21), head_y=0.0,
                     gaze_x=self.idle_gaze[0], gaze_y=self.idle_gaze[1],
-                    brow=0.0, mouth=0.0)
+                    brow=0.0, mouth=0.0, smile_eye=0.0, m_round=0.0, m_wide=0.0)
         # 자동 깜빡임
         if now > self.next_blink and self.blink_t < 0:
             self.blink_t = now
@@ -201,16 +202,22 @@ class Motion:
                        gaze_x=clamp((raw['gx'] - n['gx']) / 0.30, -1, 1) * sgn,
                        gaze_y=clamp((raw['gy'] - n['gy']) * 2.2, -1, 1),
                        brow=clamp((raw['brow'] - n['brow']) * 2.2, -0.6, 1.0),
-                       mouth=mo, eye_L=oL, eye_R=oR)
+                       mouth=mo, eye_L=oL, eye_R=oR,
+                       smile_eye=sstep(0.35, 0.75, raw.get('smile', 0.0)),
+                       m_round=sstep(0.15, 0.5, max(raw.get('funnel', 0.0), raw.get('pucker', 0.0))),
+                       m_wide=sstep(0.25, 0.6, max(raw.get('smile', 0.0), raw.get('stretch', 0.0) * 1.3)))
         self.track_w += ((1.0 if have else 0.0) - self.track_w) * (1 - math.exp(-dt / (0.25 if have else 0.8)))
         wv = self.track_w
         for k, v in idle.items():
             tgt[k] = v if not have else (v * (1 - wv) + cam[k] * wv)
         if have and wv > 0.6:
             tgt['eye_L'], tgt['eye_R'] = cam['eye_L'], cam['eye_R']
+        if self.smile_lock:
+            tgt['smile_eye'] = 1.0
         # ---- 부드럽게 따라가기
         taus = dict(yaw=0.075, pitch=0.075, head_roll=0.08, head_x=0.12, head_y=0.12,
-                    gaze_x=0.045, gaze_y=0.06, brow=0.1, mouth=0.07, eye_L=0.025, eye_R=0.025)
+                    gaze_x=0.045, gaze_y=0.06, brow=0.1, mouth=0.07, eye_L=0.025, eye_R=0.025,
+                    smile_eye=0.13, m_round=0.07, m_wide=0.07)
         for k, tau in taus.items():
             self._ease(k, tgt[k], dt, tau)
         p['body_x'] = p['head_x'] * 0.45 + p['yaw'] * 3.0
@@ -221,7 +228,7 @@ class Motion:
         ay = p['head_y'] + p['pitch'] * 9
         self._spring(self.hair, ax, ay, 85.0, 8.5, dt)
         self._spring(self.rib, ax, ay, 42.0, 3.6, dt)
-        p['hair_dx'] = clamp((self.hair[0] - ax) * 1.3, -26, 26)
+        p['hair_dx'] = clamp((self.hair[0] - ax) * 1.3, -18, 18)
         p['hair_dy'] = clamp((self.hair[1] - ay) * 1.0, -15, 15)
         p['rib_dx'] = clamp((self.rib[0] - ax) * 1.7, -38, 38)
         p['rib_dy'] = clamp((self.rib[1] - ay) * 1.2, -20, 20)
@@ -382,7 +389,7 @@ class App:
         L = [self.T('── 52Hz VTuber ──', '-- 52Hz VTuber --'),
              self.T('B  배경 바꾸기 (초록/파랑/흰색/투명)', 'B  background'),
              self.T('Space  지금 자세를 정면으로', 'Space  recenter'),
-             self.T('M  좌우 반전', 'M  mirror'),
+             self.T('M  좌우 반전   E  눈웃음 고정', 'M  mirror   E  eye smile'),
              self.T('C  카메라 켜기/끄기   N  다른 카메라', 'C  camera on/off   N  next camera'),
              self.T('+ / -  크기   T  항상 위', '+/-  size   T  always on top'),
              self.T('H  도움말   Esc  끄기', 'H  help   Esc  quit'),
@@ -402,6 +409,9 @@ class App:
             self.make_window()
             self.say(self.T('배경: ' + BGS[S['bg']][0],
                             'background: ' + ['green', 'blue', 'white', 'transparent'][S['bg']]))
+        elif k == pygame.K_e:
+            self.motion.smile_lock = not self.motion.smile_lock
+            self.say(self.T('눈웃음 고정 ', 'eye smile ') + ('ON' if self.motion.smile_lock else 'OFF'))
         elif k == pygame.K_SPACE:
             self.motion.recalibrate()
             self.say(self.T('정면 다시 맞춤', 'recentered'))

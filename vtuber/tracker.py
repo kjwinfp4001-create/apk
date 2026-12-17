@@ -51,7 +51,9 @@ def features(P, bs, w, h):
         (bs.get('browDownLeft', 0) + bs.get('browDownRight', 0)) / 2 * 0.6
     out = dict(yaw=yaw, pitch=pitch, roll=roll, cx=cx, cy=cy, blinkL=bL, blinkR=bR,
                gx=gx, gy=gy, jaw=bs.get('jawOpen', 0.0), mg=mg, brow=brow,
-               smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2)
+               smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2,
+               funnel=bs.get('mouthFunnel', 0.0), pucker=bs.get('mouthPucker', 0.0),
+               stretch=(bs.get('mouthStretchLeft', 0) + bs.get('mouthStretchRight', 0)) / 2)
     return {k: float(v) for k, v in out.items()}
 
 

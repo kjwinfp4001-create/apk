@@ -56,7 +56,8 @@ class Rig:
             self.meta = json.load(f)
         self.src = {}
         for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static',
-                  'mouth0', 'mouth1', 'mouth2'):
+                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash',
+                  'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
             for k in ('white', 'iris', 'lash'):
@@ -73,7 +74,7 @@ class Rig:
         self.W, self.H = int(round(CW * s)), int(round(CH * s))
         P = self.meta['parts']
         self.L = {}
-        for n in ('body', 'head', 'hair', 'headband', 'bird'):
+        for n in ('body', 'backhair', 'head', 'hair', 'headband', 'bird'):
             x, y, w, h = P[n]
             self.L[n] = (_resize(self.src[n], s).astype(np.uint8), (x - CX0) * s, (y - CY0) * s)
         # 얼굴 작업 영역 (크기 s)
@@ -85,6 +86,12 @@ class Rig:
         self.f_static = place('face_static')
         self.f_brows = place('brows')
         self.f_mouth = place('mouth_line')
+        self.f_smile_eyes = place('smile_eyes')
+        self.f_smile_blush = place('smile_blush')
+        self.f_lowerlash = place('lowerlash')
+        # 눈 중심 (먼 쪽 눈 좁히기용, 1024 좌표)
+        self.eye_c = {sd: (self.meta['eyes'][sd]['x'] + self.meta['eyes'][sd]['iris'][0],
+                           self.meta['eyes'][sd]['y'] + self.meta['eyes'][sd]['iris'][1]) for sd in 'LR'}
         self.eyes = {}
         for side in 'LR':
             e = self.meta['eyes'][side]
@@ -116,33 +123,35 @@ class Rig:
         self.mouth_w = m['w'] * s
         mx, my, mw, mh = self.meta['mouth_sprites']
         self.f_mouths = [(_resize(self.src['mouth%d' % i], s), int(round((mx - FX0) * s)), int(round((my - FY0) * s)))
-                         for i in range(3)]
+                         for i in range(6)]
         # 머리 레이어 깊이·구 형태 (1024 기준)
         self.head_layers = {
             # name: (중심x, 중심y, 반경x, 반경y, 좌우 이동량, 상하 이동량)
-            'head':     (507, 450, 250, 300, 13, 7),
-            'face':     (512, 520, 245, 270, 30, 17),
-            'hair':     (518, 360, 360, 400, 34, 13),
-            'headband': (515, 330, 360, 380, 22, 5),
+            'backhair': (512, 420, 330, 380, -10, -6),
+            'head':     (507, 450, 250, 300, 16, 8),
+            'face':     (512, 520, 245, 270, 38, 19),
+            'hair':     (518, 360, 360, 400, 40, 14),
+            'headband': (515, 330, 360, 380, 26, 6),
         }
 
     # ------------------------------------------------------------ 얼굴 합성
     def compose_face(self, p):
         s = self.s
         out = np.zeros((self.fh, self.fw, 4), np.float32)
+        es = float(np.clip(p.get('smile_eye', 0.0), 0, 1))
+        close_by_smile = 1.0 - _ss(0.0, 0.5, es)                 # 눈웃음이면 원래 눈은 감김
+        lash_a = 1.0 - _ss(0.38, 0.62, es)                        # 감긴 속눈썹은 눈웃음 눈으로 바뀌며 사라짐
+        opens = {sd: min(float(np.clip(p['eye_' + sd], 0, 1)), close_by_smile) for sd in 'LR'}
         for side in 'LR':
             e = self.eyes[side]
-            o = float(np.clip(p['eye_' + side], 0.0, 1.0))
-            c = 1.0 - o
+            c = 1.0 - opens[side]
             lid = e['top'] + c * e['D'] + c * 2.5 * s            # 위 눈꺼풀 위치(열마다)
             yy = e['yy']
             m_lid = np.clip(yy - lid[None, :].astype(np.float32) + 0.5, 0, 1).astype(np.float32)
             m_bot = np.clip(e['bot'][None, :] - yy + 0.5, 0, 1).astype(np.float32)
-            # 흰자
             wl = e['white'] * m_lid[..., None]
-            # 홍채 (시선 이동)
             gx = p['gaze_x'] * 11.0 * s
-            gy = p['gaze_y'] * 5.0 * s
+            gy = p['gaze_y'] * 6.5 * s
             M = np.float32([[1, 0, gx], [0, 1, gy]])
             ir = cv2.warpAffine(e['iris'], M, (e['w'], e['h']), flags=cv2.INTER_LINEAR,
                                 borderMode=cv2.BORDER_CONSTANT, borderValue=0)
@@ -151,33 +160,76 @@ class Rig:
             eye = wl
             eye *= (1.0 - ir[..., 3:4] / 255.0)
             eye += ir
+            fade = 1.0 - _ss(0.8, 1.0, c)                         # 다 감으면 흰자 가장자리도 안 보이게
+            if fade < 0.997:
+                eye *= fade
             _over(out, eye, e['x'], e['y'])
         st, sx, sy = self.f_static
         _over(out, st, sx, sy)
-        for side in 'LR':
-            e = self.eyes[side]
-            c = 1.0 - float(np.clip(p['eye_' + side], 0.0, 1.0))
-            if c > 0.003:
-                my = (e['yy'] - (np.float32(c) * e['D'])[None, :]).astype(np.float32)
-                lash = cv2.remap(e['lash'], e['xx'], my, cv2.INTER_LINEAR,
-                                 borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-            else:
-                lash = e['lash']
-            _over(out, lash, e['x'], e['y'])
-        b, bx, by = self.f_brows
-        _over(out, b, bx, int(round(by - p['brow'] * 7 * s)))
-        # 입: 그림 3장 사이를 크기까지 이어서 부드럽게 (위 입술 기준으로 늘림)
-        for i, a, sx, sy, ad in mouth_layers(p['mouth'], self.meta['mouth_boxes']):
-            if a < 0.003:
-                continue
-            m, mx, my = self.f_mouths[i]
-            b = self.meta['mouth_boxes'][i]
-            asx, asy = ((b[0] + b[2]) / 2 - FX0) * s, (b[1] - FY0) * s      # 원래 기준점
-            adx, ady = (ad[0] - FX0) * s, (ad[1] - FY0) * s                  # 그릴 기준점
-            M = np.float32([[sx, 0, adx + sx * (mx - asx)], [0, sy, ady + sy * (my - asy)]])
-            w = cv2.warpAffine(m, M, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
+        ab = _ss(0.15, 0.9, es)
+        if ab > 0.003:
+            b, bx, by = self.f_smile_blush
+            _over(out, b * ab, bx, by)
+        if lash_a > 0.003:
+            ll, lx, ly = self.f_lowerlash
+            _over(out, ll * lash_a if lash_a < 0.997 else ll, lx, ly)
+            for side in 'LR':
+                e = self.eyes[side]
+                c = 1.0 - opens[side]
+                if c > 0.003:
+                    my = (e['yy'] - (np.float32(c) * (e['D'] + 3.0 * s))[None, :]).astype(np.float32)
+                    lash = cv2.remap(e['lash'], e['xx'], my, cv2.INTER_LINEAR,
+                                     borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+                else:
+                    lash = e['lash']
+                _over(out, lash * lash_a if lash_a < 0.997 else lash, e['x'], e['y'])
+        a_s = _ss(0.3, 0.65, es)
+        if a_s > 0.003:
+            img, ex, ey = self.f_smile_eyes
+            hh = img.shape[0]
+            k = _ss(0.3, 0.9, es)
+            syy = 0.4 + 0.6 * k
+            c = ey + hh / 2
+            dy = (1 - k) * 12 * s
+            # 위아래로 납작했다가 펴지며 나타남 (그림 가운데 기준)
+            Mx = np.float32([[1, 0, ex], [0, syy, (ey - c) * syy + c + dy]])
+            w = cv2.warpAffine(img, Mx, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-            _over(out, w * a if a < 0.997 else w, 0, 0)
+            _over(out, w * a_s if a_s < 0.997 else w, 0, 0)
+        b, bx, by = self.f_brows
+        _over(out, b, bx, int(round(by - (p['brow'] + 0.35 * es) * 7 * s)))
+        # 입: 그림 6장(다문·조금·크게·이·우·오)을 크기까지 이어 주며 섞기
+        W6 = mouth_weights(p['mouth'], p.get('m_round', 0.0), p.get('m_wide', 0.0))
+        boxes = self.meta['mouth_boxes']
+        tot = sum(W6)
+        tb = [sum(W6[k] * boxes[k][j] for k in range(6)) / tot for j in range(4)]
+        wc = W6[0]
+        S = 1.0 - wc
+        a_line = 1.0 - _ss(0.15, 0.6, S)
+        if a_line > 0.003:
+            m, mx, my = self.f_mouths[0]
+            _over(out, m * a_line if a_line < 0.997 else m, mx, my)
+        if S > 0.003:
+            grp = np.zeros_like(out)
+            order = sorted([k for k in range(1, 6) if W6[k] > 0.003], key=lambda k: -W6[k])
+            acc = 0.0
+            tcx, tty = (tb[0] + tb[2]) / 2, tb[1]
+            tw, th = max(tb[2] - tb[0], 1.0), max(tb[3] - tb[1], 1.0)
+            for k in order:
+                acc += W6[k]
+                al = W6[k] / acc
+                m, mx, my = self.f_mouths[k]
+                bx0, by0, bx1, by1 = boxes[k]
+                sxk, syk = tw / (bx1 - bx0), th / (by1 - by0)
+                # 그림의 위 가운데 -> 목표 상자의 위 가운데
+                acx, acy = ((bx0 + bx1) / 2 - FX0) * s, (by0 - FY0) * s
+                dcx, dcy = (tcx - FX0) * s, (tty - FY0) * s
+                Mm = np.float32([[sxk, 0, dcx + sxk * (mx - acx)], [0, syk, dcy + syk * (my - acy)]])
+                w = cv2.warpAffine(m, Mm, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
+                                   borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+                _over(grp, w * al if al < 0.997 else w, 0, 0)
+            ga = _ss(0.0, 0.3, S)
+            _over(out, grp * ga if ga < 0.997 else grp, 0, 0)
         return out
 
     # ------------------------------------------------------------ 변형 그리기
@@ -276,29 +328,65 @@ class Rig:
         nk = np.array([(NECK[0] - CX0) * s, (NECK[1] - CY0) * s, 1], np.float32)
         nk2 = BM @ nk
         st = dict(pivot=(float(nk[0]), float(nk[1])),
-                  t=(float(nk2[0] - nk[0] + (p['head_x'] + p['yaw'] * 9) * s),
+                  t=(float(nk2[0] - nk[0] + (p['head_x'] + p['yaw'] * 5) * s),
                      float(nk2[1] - nk[1] + (p['head_y'] + p['pitch'] * 5) * s)),
                   roll=p['head_roll'] + broll, yaw=p['yaw'], pitch=p['pitch'])
-        # ---- 머리(살)
-        img, ox, oy = self.L['head']
-        r = self._warp_head(img, ox, oy, 'head', st)
-        if r:
-            layers.append(r)
-        # ---- 얼굴
-        face = self.compose_face(p)
-        r = self._warp_head(np.clip(face, 0, 255).astype(np.uint8), (FX0 - CX0) * s, (FY0 - CY0) * s, 'face', st)
-        if r:
-            layers.append(r)
-        # ---- 머리카락 (흔들림)
-        hx, hy = p['hair_dx'] * s, p['hair_dy'] * s
         roll_h = p['head_roll'] + broll
-        sway = math.sin(t * 1.25) * 1.3 * s
+        hx, hy = p['hair_dx'] * s, p['hair_dy'] * s
+        jaw = float(np.clip(p['mouth'], 0, 1)) * 7.0 * s           # 입 벌리면 턱 내려감
+        yaw = p['yaw']
+        T = lambda v: (v - CY0) * s                                 # 1024 y -> 캔버스
+        X = lambda v: (v - CX0) * s
+        eL, eR = self.eye_c['L'], self.eye_c['R']
+        qL, qR = 0.22 * max(0.0, yaw), 0.22 * max(0.0, -yaw)        # 먼 쪽 눈 좁히기
 
+        def strand(qx, amp):
+            # 가닥마다 조금씩 다르게 (옆 가닥끼리 흔들림이 어긋나게)
+            return 0.65 + 0.35 * np.sin(qx / s * 0.045 + 1.3), \
+                   amp * s * (np.sin(t * 1.25 + qx / s * 0.025) + 0.45 * np.sin(t * 2.1 + qx / s * 0.06))
+
+        # ---- 뒷머리 (머리 뒤, 반대쪽으로 살짝 + 끝 흔들림)
+        def back_extra(qx, qy):
+            wy = smoothstep(T(420), T(750), qy)
+            var, sw = strand(qx, 1.0)
+            gx = roll_h * (qy - T(300)) * 0.35
+            return (hx * 0.7 * var + sw + gx) * wy, hy * wy * 0.3
+
+        img, ox, oy = self.L['backhair']
+        r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
+        if r:
+            layers.append(r)
+
+        # ---- 머리(살): 턱
+        def head_extra(qx, qy):
+            return 0.0 * qx, jaw * smoothstep(T(675), T(730), qy)
+        img, ox, oy = self.L['head']
+        r = self._warp_head(img, ox, oy, 'head', st, head_extra)
+        if r:
+            layers.append(r)
+
+        # ---- 얼굴: 먼 쪽 눈 좁히기 + 코 더 움직이기 + 턱
+        def face_extra(qx, qy):
+            dx = 0.0 * qx
+            for (cx_, cy_), q in ((eL, qL), (eR, qR)):
+                if q > 0:
+                    b = np.exp(-((qx - X(cx_)) / (75 * s)) ** 2 - ((qy - T(cy_)) / (60 * s)) ** 2)
+                    dx = dx - q * (qx - X(cx_)) * b
+            bn = np.exp(-((qx - X(517)) / (45 * s)) ** 2 - ((qy - T(615)) / (40 * s)) ** 2)
+            dx = dx + yaw * 7 * s * bn
+            return dx, jaw * smoothstep(T(675), T(730), qy)
+        face = self.compose_face(p)
+        r = self._warp_head(np.clip(face, 0, 255).astype(np.uint8), (FX0 - CX0) * s, (FY0 - CY0) * s, 'face', st, face_extra)
+        if r:
+            layers.append(r)
+
+        # ---- 앞머리 (가닥마다 따로, 눈 위 가운데는 덜 움직이게)
         def hair_extra(qx, qy):
-            wy = smoothstep((260 - CY0) * s, (650 - CY0) * s, qy)
-            root = (250 - CY0) * s
-            gx = roll_h * (qy - root) * 0.30
-            return (hx + sway + gx) * wy, hy * wy * 0.4
+            wy = smoothstep(T(260), T(650), qy)
+            cd = 0.5 + 0.5 * np.minimum(1.0, np.abs(qx - X(515)) / (220 * s))
+            var, sw = strand(qx, 1.3)
+            gx = roll_h * (qy - T(250)) * 0.30
+            return (hx * var * cd + sw * cd + gx) * wy, hy * wy * 0.4 * var
         img, ox, oy = self.L['hair']
         r = self._warp_head(img, ox, oy, 'hair', st, hair_extra)
         if r:
@@ -340,35 +428,26 @@ def _ss(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def mouth_layers(mo, boxes):
-    """입 벌림 0..1 -> [(그림번호, 투명도, 가로배율, 세로배율, 기준점(1024 좌표))]
-    0~0.5: 다문 입 -> 조금 벌린 입 (얇게 시작해서 점점 커짐)
-    0.5~1: 조금 -> 크게 (크기를 이어 주며 겹쳐 바꿈)"""
-    mo = min(max(float(mo), 0.0), 1.0)
-    (c, h, o) = boxes
-    cw, hw, hh, ow, oh = c[2] - c[0], h[2] - h[0], h[3] - h[1], o[2] - o[0], o[3] - o[1]
-    ac = ((c[0] + c[2]) / 2, (c[1] + c[3]) / 2 - 1)
-    ah = ((h[0] + h[2]) / 2, h[1])
-    ao = ((o[0] + o[2]) / 2, o[1])
-    lerp = lambda a, b, t: a + (b - a) * t
-    if mo <= 0.5:
-        u = mo / 0.5
-        a0 = 1 - _ss(0.05, 0.45, u)
-        a1 = _ss(0.0, 0.18, u)
-        sy = lerp(0.10, 1.0, u)
-        sx = lerp(cw / hw, 1.0, u)
-        ad = (lerp(ac[0], ah[0], u), lerp(ac[1], ah[1], u))
-        return [(0, a0, 1.0, 1.0, (ac[0], c[1])), (1, a1, sx, sy, ad)]
-    u = (mo - 0.5) / 0.5
-    rx, ry = ow / hw, oh / hh
-    ad = (lerp(ah[0], ao[0], u), lerp(ah[1], ao[1], u))
-    a1 = 1 - _ss(0.85, 1.0, u)
-    a2 = _ss(0.3, 0.7, u)
-    return [(1, a1, lerp(1, rx, u), lerp(1, ry, u), ad), (2, a2, lerp(1 / rx, 1, u), lerp(1 / ry, 1, u), ad)]
+def mouth_weights(mo, rnd, wide):
+    """입 그림 6장 비율: [다문, 조금, 크게, 이, 우, 오]"""
+    o = min(max(float(mo), 0.0), 1.0)
+    if o <= 0.5:
+        u = o / 0.5
+        wc, wh, wo = 1 - u, u, 0.0
+    else:
+        u = (o - 0.5) / 0.5
+        wc, wh, wo = 0.0, 1 - u, u
+    g = _ss(0.05, 0.25, o)
+    rr = min(max(float(rnd), 0.0), 1.0) * g
+    ii = min(max(float(wide), 0.0), 1.0) * g * (1 - _ss(0.5, 0.8, o)) * (1 - rr)
+    aa = 1.0 - rr - ii
+    uo = _ss(0.2, 0.55, o)
+    return [wc * aa, wh * aa, wo * aa, ii, rr * (1 - uo), rr * uo]
 
 
 def rest_params():
-    return dict(yaw=0.0, pitch=0.0, head_roll=0.0, head_x=0.0, head_y=0.0,
+    return dict(smile_eye=0.0, m_round=0.0, m_wide=0.0,
+                yaw=0.0, pitch=0.0, head_roll=0.0, head_x=0.0, head_y=0.0,
                 body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, mouth=0.0,
                 hair_dx=0.0, hair_dy=0.0, rib_dx=0.0, rib_dy=0.0,

@@ -4,7 +4,8 @@ import numpy as np, cv2
 from PIL import Image
 
 SRC = 'src'
-OUT = '../assets'          # tools 폴더에서 실행
+import os as _os
+OUT = _os.environ.get('PREP_OUT', 'vtuber/assets')
 os.makedirs(OUT, exist_ok=True)
 meta = {'canvas': [1024, 1024], 'parts': {}}
 
@@ -69,8 +70,13 @@ for x in range(nx0 - 2, nx1 + 3):
             yf = y; break
     if yf is None:
         continue
-    col = body[min(yf + 3, 1023), x].astype(np.float32)
-    col[:3] *= 0.97
+    # 턱 밑 그림자 중 가장 어두운 색으로 (갸웃할 때 밝은 띠 안 생기게)
+    seg = body[yf + 2:min(yf + 45, 1024), x].astype(np.float32)
+    seg = seg[seg[:, 3] > 200]
+    if len(seg):
+        col = seg[np.argmin(seg[:, :3].sum(1))].copy()
+    else:
+        col = body[min(yf + 3, 1023), x].astype(np.float32)
     for y in range(560, yf):
         if head[y, x] or body_rgba[y, x, 3] == 0:
             body_rgba[y, x] = col.clip(0, 255).astype(np.uint8)
