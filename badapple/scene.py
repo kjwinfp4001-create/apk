@@ -271,6 +271,37 @@ def _win_scene(shot, mon, W, H):
     cls = ctypes.create_unicode_buffer(256)
     wins, bar = [], []
 
+    shot_a = pygame.surfarray.array3d(shot).transpose(1, 0, 2)      # (H, W, 3)
+    covered = np.zeros((H, W), bool)                                 # 위쪽 창에 가려진 곳
+
+    def bad_capture(a, sh, vis):
+        """찍은 그림이 실제 화면과 많이 다르거나 더 까마면 실패로 보기"""
+        if not vis.any():
+            return False
+        diff = np.abs(a[vis].astype(np.int16) - sh[vis].astype(np.int16)).mean()
+        dark = (a[vis].max(axis=1) < 12).mean() - (sh[vis].max(axis=1) < 12).mean()
+        return diff > 28 or dark > 0.15
+
+    def fix_with_shot(img, cr):
+        """일부 노트북은 창 찍기가 검게 나옴 → 화면 사진으로 고치기"""
+        x, y, w, h = cr
+        vis = ~covered[y:y + h, x:x + w]
+        sh = shot_a[y:y + h, x:x + w]
+        if img is not None:
+            a = pygame.surfarray.array3d(img).transpose(1, 0, 2)
+            if a.shape[:2] != sh.shape[:2] or bad_capture(a, sh, vis):
+                img = None
+        if img is None:
+            out = sh.copy()
+            if (~vis).any():                      # 가려진 부분: 보이는 부분 색으로 채우기
+                col = np.median(sh[vis], axis=0) if vis.any() else np.array([235, 235, 240])
+                out[~vis] = col.astype(np.uint8)
+        else:
+            out = a.copy()
+            out[vis] = sh[vis]                    # 보이는 부분은 항상 실제 화면 그대로
+        covered[y:y + h, x:x + w] = True
+        return pygame.image.frombuffer(np.ascontiguousarray(out).tobytes(), (w, h), "RGB").convert()
+
     def grab(h):
         wr = wt.RECT(); u32.GetWindowRect(h, ctypes.byref(wr))
         er = wt.RECT()
@@ -287,8 +318,11 @@ def _win_scene(shot, mon, W, H):
                 img = full.subsurface(pygame.Rect(er.left - wr.left + (cr.x - r[0]), er.top - wr.top + (cr.y - r[1]), cr.w, cr.h)).copy()
         except Exception:
             img = None
-        if img is None:                                  # 예비: 화면 사진에서 자르기
-            img = shot.subsurface(cr).copy()
+        try:
+            img = fix_with_shot(img, tuple(cr))
+        except Exception:
+            if img is None:
+                img = shot.subsurface(cr).copy()
         return img, tuple(cr)
 
     for h in order:
@@ -325,6 +359,13 @@ def _win_scene(shot, mon, W, H):
             desk = full.subsurface(pygame.Rect(ox - vr.left, oy - vr.top, W, H)).copy()
     except Exception:
         desk = None
+    if desk is not None:                         # 바탕화면 찍기도 검게 나오면 화면 사진 사용
+        try:
+            d = pygame.surfarray.array3d(desk).transpose(1, 0, 2)
+            if d.shape[:2] != shot_a.shape[:2] or bad_capture(d, shot_a, ~covered):
+                desk = None
+        except Exception:
+            pass
     if desk is None:
         desk = shot
     wall = None
