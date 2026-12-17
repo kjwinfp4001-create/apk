@@ -1,6 +1,7 @@
 # AsciiApple - 배드애플을 글자로 재생 (하양: ·  검정: #)
 # exe 옆에 badapple.mp4 를 두고 실행.  ESC: 즉시 종료
-import os, sys, glob, time, subprocess, tempfile, threading
+# exe 옆에 lyrics.txt 가 있으면 검정 자리를 그 글자(가사)로 채움
+import os, sys, glob, time, subprocess, tempfile, threading, unicodedata
 
 IS_WIN = sys.platform.startswith("win")
 NOWIN = 0x08000000 if IS_WIN else 0
@@ -39,6 +40,35 @@ def find_video():
     return None
 
 
+def load_lyrics():
+    """lyrics.txt → 두 칸 폭 글자들 (빈칸·줄바꿈은 빼고, 영어·숫자는 전각으로)"""
+    for d in (here(), os.getcwd()):
+        p = os.path.join(d, "lyrics.txt")
+        if not os.path.isfile(p):
+            continue
+        raw = open(p, "rb").read()
+        txt = None
+        for enc in ("utf-8-sig", "utf-16", "cp932", "cp949"):
+            try:
+                txt = raw.decode(enc); break
+            except Exception:
+                pass
+        if not txt:
+            continue
+        out = []
+        for ch in txt:
+            if ch.isspace():
+                continue
+            o = ord(ch)
+            if 0x21 <= o <= 0x7E:
+                ch = chr(o + 0xFEE0)
+            if unicodedata.east_asian_width(ch) in ("W", "F"):
+                out.append(ch)
+        if out:
+            return out
+    return None
+
+
 def setup_console():
     if not IS_WIN:
         return
@@ -62,26 +92,47 @@ def key_esc():
     return False
 
 
-def frames(path):
-    """영상 → 글자 화면들 (뒤에서 계속 읽음)"""
+def frames(path, lyrics=None):
+    """영상 → 칸(True=검정) 정보들 (뒤에서 계속 읽음)"""
     out = []
     state = {"done": False}
+    cw = COLS // 2 if lyrics else COLS          # 가사 글자는 두 칸 폭
     p = subprocess.Popen([ffmpeg_exe(), "-v", "error", "-i", path, "-vf",
-                          f"fps={FPS},scale={COLS}:{ROWS}:flags=area,format=gray", "-f", "rawvideo", "-"],
+                          f"fps={FPS},scale={cw}:{ROWS}:flags=area,format=gray", "-f", "rawvideo", "-"],
                          stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, creationflags=NOWIN)
     table = [WHITE if v >= 128 else BLACK for v in range(256)]
 
     def read():
-        n = COLS * ROWS
+        n = cw * ROWS
         while True:
             b = p.stdout.read(n)
             if len(b) < n:
                 break
-            lines = ["".join(table[v] for v in b[r * COLS:(r + 1) * COLS]) for r in range(ROWS)]
-            out.append("\n".join(lines))
+            if lyrics:
+                out.append(b)
+            else:
+                lines = ["".join(table[v] for v in b[r * cw:(r + 1) * cw]) for r in range(ROWS)]
+                out.append("\n".join(lines))
         state["done"] = True
     threading.Thread(target=read, daemon=True).start()
     return out, state
+
+
+def lyric_screen(b, lyrics, start):
+    """검정 칸을 가사로 이어서 채우기 (프레임마다 조금씩 흘러감)"""
+    cw = COLS // 2
+    L = len(lyrics)
+    k = start
+    rows = []
+    for r in range(ROWS):
+        line = []
+        for v in b[r * cw:(r + 1) * cw]:
+            if v < 128:
+                line.append(lyrics[k % L]); k += 1
+            else:
+                line.append(WHITE + WHITE)
+        rows.append("".join(line))
+    return "\n".join(rows)
 
 
 def main():
@@ -100,7 +151,8 @@ def main():
                        creationflags=NOWIN, check=True, stdin=subprocess.DEVNULL)
     except Exception:
         wav = None
-    fr, st = frames(vpath)
+    lyrics = load_lyrics()
+    fr, st = frames(vpath, lyrics)
     t0 = time.time()
     while len(fr) < 10 and not st["done"] and time.time() - t0 < 20:
         time.sleep(0.02)
@@ -135,7 +187,8 @@ def main():
                 break
             if i != last and i < len(fr):
                 last = i
-                w.write(b"\x1b[H" + fr[i].encode("utf-8"))
+                scr = lyric_screen(fr[i], lyrics, i * 2) if lyrics else fr[i]
+                w.write(b"\x1b[H" + scr.encode("utf-8"))
                 w.flush()
             time.sleep(0.004)
     finally:
