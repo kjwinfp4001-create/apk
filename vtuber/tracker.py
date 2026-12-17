@@ -49,9 +49,10 @@ def features(P, bs, w, h):
     brow = bs.get('browInnerUp', 0) * 0.6 + \
         (bs.get('browOuterUpLeft', 0) + bs.get('browOuterUpRight', 0)) / 2 * 0.4 - \
         (bs.get('browDownLeft', 0) + bs.get('browDownRight', 0)) / 2 * 0.6
-    return dict(yaw=yaw, pitch=pitch, roll=roll, cx=cx, cy=cy, blinkL=bL, blinkR=bR,
-                gx=gx, gy=gy, jaw=bs.get('jawOpen', 0.0), mg=mg, brow=brow,
-                smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2)
+    out = dict(yaw=yaw, pitch=pitch, roll=roll, cx=cx, cy=cy, blinkL=bL, blinkR=bR,
+               gx=gx, gy=gy, jaw=bs.get('jawOpen', 0.0), mg=mg, brow=brow,
+               smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2)
+    return {k: float(v) for k, v in out.items()}
 
 
 class _ImageCam:
