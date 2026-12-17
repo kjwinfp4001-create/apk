@@ -56,7 +56,7 @@ class Rig:
             self.meta = json.load(f)
         self.src = {}
         for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static',
-                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash',
+                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash', 'hair_pin',
                   'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
@@ -74,7 +74,7 @@ class Rig:
         self.W, self.H = int(round(CW * s)), int(round(CH * s))
         P = self.meta['parts']
         self.L = {}
-        for n in ('body', 'backhair', 'head', 'hair', 'headband', 'bird'):
+        for n in ('body', 'backhair', 'head', 'hair', 'hair_pin', 'headband', 'bird'):
             x, y, w, h = P[n]
             self.L[n] = (_resize(self.src[n], s).astype(np.uint8), (x - CX0) * s, (y - CY0) * s)
         # 얼굴 작업 영역 (크기 s)
@@ -392,7 +392,8 @@ class Rig:
             var, sw = strand(qx, 1.3)
             gx = roll_h * (qy - T(250)) * 0.30
             return (hx * var * cd + sw * cd + gx) * wy, hy * wy * 0.4 * var
-        img, ox, oy = self.L['hair']
+        acc = int(p.get('acc', 0))                                  # 0 머리띠, 1 핀, 2 둘 다
+        img, ox, oy = self.L['hair_pin' if acc in (1, 2) else 'hair']
         r = self._warp_head(img, ox, oy, 'hair', st, hair_extra)
         if r:
             layers.append(r)
@@ -405,10 +406,11 @@ class Rig:
             root = (300 - CY0) * s
             gx = roll_h * (qy - root) * 0.45
             return (rx_ + rsway + gx) * w, ry_ * w * 0.4
-        img, ox, oy = self.L['headband']
-        r = self._warp_head(img, ox, oy, 'headband', st, band_extra)
-        if r:
-            layers.append(r)
+        if acc in (0, 2):
+            img, ox, oy = self.L['headband']
+            r = self._warp_head(img, ox, oy, 'headband', st, band_extra)
+            if r:
+                layers.append(r)
         # ---- 새 (몸 따라 + 콩콩)
         img, ox, oy = self.L['bird']
         h, w = img.shape[:2]
@@ -451,7 +453,7 @@ def mouth_weights(mo, rnd, wide):
 
 
 def rest_params():
-    return dict(smile_eye=0.0, m_round=0.0, m_wide=0.0,
+    return dict(acc=0, smile_eye=0.0, m_round=0.0, m_wide=0.0,
                 yaw=0.0, pitch=0.0, head_roll=0.0, head_x=0.0, head_y=0.0,
                 body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, mouth=0.0,

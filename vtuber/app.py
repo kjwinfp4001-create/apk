@@ -28,7 +28,7 @@ def settings_path():
 
 
 def load_settings():
-    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None)
+    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None, acc=0)
     try:
         with open(settings_path(), encoding='utf-8') as f:
             s.update(json.load(f))
@@ -390,6 +390,7 @@ class App:
              self.T('B  배경 바꾸기 (초록/파랑/흰색/투명)', 'B  background'),
              self.T('Space  지금 자세를 정면으로', 'Space  recenter'),
              self.T('M  좌우 반전   E  눈웃음 고정', 'M  mirror   E  eye smile'),
+             self.T('P  머리 장식 (머리띠/핀/둘 다)', 'P  hair accessory'),
              self.T('C  카메라 켜기/끄기   N  다른 카메라', 'C  camera on/off   N  next camera'),
              self.T('+ / -  크기   T  항상 위', '+/-  size   T  always on top'),
              self.T('H  도움말   Esc  끄기', 'H  help   Esc  quit'),
@@ -409,6 +410,9 @@ class App:
             self.make_window()
             self.say(self.T('배경: ' + BGS[S['bg']][0],
                             'background: ' + ['green', 'blue', 'white', 'transparent'][S['bg']]))
+        elif k == pygame.K_p:
+            S['acc'] = (int(S.get('acc', 0)) + 1) % 3
+            self.say(self.T('머리 장식: ', 'hair: ') + [self.T('머리띠', 'headband'), self.T('핀', 'pin'), self.T('둘 다', 'both')][S['acc']])
         elif k == pygame.K_e:
             self.motion.smile_lock = not self.motion.smile_lock
             self.say(self.T('눈웃음 고정 ', 'eye smile ') + ('ON' if self.motion.smile_lock else 'OFF'))
@@ -482,6 +486,7 @@ class App:
             raw, rt = self.tracker.get()
             have = raw is not None and (now - rt) < 0.6 and self.tracker.enabled
             self.motion.update(raw, have, now, t, dt, self.S['mirror'])
+            self.motion.p['acc'] = int(self.S.get('acc', 0))
             # 그리기
             bg = BGS[self.S['bg']][1]
             self.screen.fill(bg)
