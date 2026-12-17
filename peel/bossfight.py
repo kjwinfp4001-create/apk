@@ -120,10 +120,16 @@ class Pattern:
                     pts.append(p)
                 self.waves.append({"t": w * 1.6, "pts": pts, "aim": None})
         if kind == "grab":
-            edge = random.randrange(3)
-            self.base = [(-60 * u, random.uniform(0.3, 0.8) * H), (W + 60 * u, random.uniform(0.3, 0.8) * H), (random.uniform(0.2, 0.8) * W, H + 60 * u)][edge]
-            self.wall_pt = [(14 * u, self.base[1]), (W - 14 * u, self.base[1]), (self.base[0], H - 14 * u)][edge]
-            self.tip = self.base; self.cut = None; self.caught = None; self.pts = []
+            self.glow_spawn = []
+            self.set_edge(random.randrange(3))
+
+    def set_edge(self, edge):
+        """잡기 촉수가 나오는 쪽: 0 왼쪽, 1 오른쪽, 2 아래"""
+        g = self.g; W, H, u = g.W, g.H, g.u
+        self.edge = edge
+        self.base = [(-60 * u, random.uniform(0.3, 0.8) * H), (W + 60 * u, random.uniform(0.3, 0.8) * H), (random.uniform(0.2, 0.8) * W, H + 60 * u)][edge]
+        self.wall_pt = [(14 * u, self.base[1]), (W - 14 * u, self.base[1]), (self.base[0], H - 14 * u)][edge]
+        self.tip = self.base; self.cut = None; self.caught = None; self.pts = []
 
     def shoot(self, fi, a, b, sp):
         """패턴마다 1~2개는 빛나는 파일"""
@@ -338,6 +344,11 @@ class Pattern:
                         self.glow_left = 0; g.shoot(0, p, g.EC, 500 * u, glow=True, quiet=True)
             if not alive: self.done = True
         elif k == "grab":                      # 촉수가 잡으러 옴 → 잡히면 내동댕이 / 빛나는 파일로 자르기
+            for j, (gs, ge) in enumerate(self.glow_spawn):   # 촉수가 없는 쪽에서 빛나는 파일 (촉수 수만큼)
+                if e >= 0.35 + j * 0.25 and ("gl", j) not in self.fired:
+                    self.fired.add(("gl", j))
+                    tgt = (W * random.uniform(0.35, 0.65), H * random.uniform(0.35, 0.65))
+                    g.shoot(random.randrange(len(g.files)), gs, (gs[0] + (tgt[0] - gs[0]) * 2, gs[1] + (tgt[1] - gs[1]) * 2), 620 * u, glow=True)
             if e < 0.5:
                 if 0 not in self.fired: self.fired.add(0); g.sfx("beat"); g.flash = 0.6
                 g.alarm = True
@@ -370,7 +381,8 @@ class Pattern:
                 curves.append((c, 34 * u, True))
                 self.pts = [B.bez(c, i / 16) for i in range(17)]
                 cc, r = g.cur_center()
-                if math.hypot(self.tip[0] - cc[0], self.tip[1] - cc[1]) < 26 * u + r and g.inv <= 0:
+                other = any(q is not self and q.kind == "grab" and q.caught is not None for q in g.pats)
+                if not other and g.forced is None and math.hypot(self.tip[0] - cc[0], self.tip[1] - cc[1]) < 26 * u + r and g.inv <= 0:
                     self.caught = ft; self.caught_at = cc; g.sfx("hit"); g.sfx("roar", 0.4)
                 elif g.blade_hits(self.pts, 34 * u):
                     self.cut = ft; self.cut_tip = self.tip; g.sfx("rip", 0.7); g.sfx("eye_hurt", 0.5)
@@ -953,12 +965,26 @@ class BossGame:
         if not self.tired and not getattr(self, "final_over", False) and len(self.pats) < conc and e >= self.next_pat:
             if not self.bag:
                 self.bag = ["throw", "aim", "fan", "sweep", "wall", "rain", "turrets", "grab"]
-                if self.phase == 2: self.bag += ["laser", "wall", "grab"]
+                if self.phase == 2:                              # 50% 아래: 잡아서 내려찍기 없음
+                    self.bag = [k for k in self.bag if k != "grab"] + ["laser", "wall"]
                 random.shuffle(self.bag)
             kinds = [p.kind for p in self.pats]
             pick = self.bag[-1] if os.environ.get("PEEL_TEST_PATS") else next((k for k in self.bag if k not in kinds and not (k == "grab" and "grab" in kinds)), self.bag[0])
             self.bag.remove(pick)
-            self.pats.append(Pattern(pick, e, self))
+            if pick == "grab" and self.phase == 2:
+                pick = "throw"
+            if pick == "grab":                                  # 잡기: 서로 다른 쪽에서 촉수 2개 동시에
+                edges = random.sample([0, 1, 2], 2)
+                pa, pb = Pattern("grab", e, self), Pattern("grab", e, self)
+                pa.set_edge(edges[0]); pb.set_edge(edges[1])
+                free = [k for k in (0, 1, 2, 3) if k not in edges]    # 3 = 위
+                def edge_pt(k):
+                    return [(-30 * u, random.uniform(0.25, 0.75) * H), (W + 30 * u, random.uniform(0.25, 0.75) * H),
+                            (random.uniform(0.25, 0.75) * W, H + 30 * u), (random.uniform(0.25, 0.75) * W, -30 * u)][k]
+                pa.glow_spawn = [(edge_pt(k), k) for k in free[:2]]
+                self.pats += [pa, pb]
+            else:
+                self.pats.append(Pattern(pick, e, self))
             self.next_pat = e + (0.2 if len(self.pats) >= conc else 0.9 if conc > 1 else 0.2)
             if random.random() < 0.25 and not final: self.say(random.choice(TALK))
         for p in list(self.pats):
