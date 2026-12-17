@@ -1,0 +1,44 @@
+name: 버츄얼 아바타 exe
+on:
+  workflow_dispatch:
+  push:
+    paths: ["vtuber/**", ".github/workflows/vtuber.yml"]
+jobs:
+  exe:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pygame numpy mediapipe pyinstaller
+      - name: 얼굴 추적 모델 받기
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task" -OutFile "vtuber/face_landmarker.task"
+          try { Invoke-WebRequest -Uri "https://storage.googleapis.com/mediapipe-assets/business-person.png" -OutFile "testface.png" } catch { Write-Host "시험 사진 없음" }
+      - name: 코드 시험 (그리기 + 얼굴 추적)
+        shell: pwsh
+        run: |
+          if (Test-Path "testface.png") { $env:VTUBER_TESTIMG = "$PWD\testface.png" }
+          python vtuber/ci_test.py
+      - name: exe 만들기
+        run: pyinstaller --onefile --noconsole --name VTuber --icon vtuber/icon.ico --paths vtuber --add-data "vtuber/assets;assets" --add-data "vtuber/face_landmarker.task;." --add-data "vtuber/icon.png;." --collect-all mediapipe --exclude-module tkinter vtuber/app.py
+      - name: exe 실행 시험 (사진을 카메라 대신 넣어서 12초)
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          if (Test-Path "testface.png") { $env:VTUBER_TESTIMG = "$PWD\testface.png" }
+          $env:VTUBER_SELFTEST = "$PWD\selftest"
+          $p = Start-Process -FilePath "dist\VTuber.exe" -PassThru -Wait
+          if (!(Test-Path "selftest.json")) { Write-Error "exe 실행 실패"; exit 1 }
+          Get-Content selftest.json
+          $j = Get-Content selftest.json | ConvertFrom-Json
+          if ($j.status -eq "error") { Write-Error ("추적 오류: " + $j.error); exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with: { name: selftest, path: "selftest.*" }
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "vtuber-${{ github.run_number }}", files: "dist/VTuber.exe" }

@@ -1,0 +1,497 @@
+# 52Hz VTuber - 카메라를 따라 움직이는 버츄얼 아바타
+import json, math, os, random, sys, time
+
+os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
+import numpy as np
+import pygame
+
+from rig import Rig, rest_params, CH, CW
+from tracker import Tracker
+
+IS_WIN = sys.platform == 'win32'
+KEY = (31, 24, 48)                                   # 투명 모드 색 (테두리색 비슷하게)
+BGS = [('초록', (0, 255, 0)), ('파랑', (0, 0, 255)), ('흰색', (255, 255, 255)), ('투명', KEY)]
+HEIGHTS = [420, 520, 620, 720, 820, 920, 1020]
+
+
+def resource(p):
+    base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(base, p)
+
+
+def settings_path():
+    root = os.environ.get('APPDATA') or os.path.expanduser('~')
+    d = os.path.join(root, 'VTuber52')
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, 'settings.json')
+
+
+def load_settings():
+    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None)
+    try:
+        with open(settings_path(), encoding='utf-8') as f:
+            s.update(json.load(f))
+    except Exception:
+        pass
+    return s
+
+
+def save_settings(s):
+    try:
+        with open(settings_path(), 'w', encoding='utf-8') as f:
+            json.dump(s, f)
+    except Exception:
+        pass
+
+
+def clamp(v, a, b):
+    return a if v < a else b if v > b else v
+
+
+def sstep(e0, e1, x):
+    t = clamp((x - e0) / (e1 - e0), 0.0, 1.0)
+    return t * t * (3 - 2 * t)
+
+
+# ------------------------------------------------------------ 윈도우 API
+class Win:
+    def __init__(self):
+        self.ok = IS_WIN
+        if self.ok:
+            import ctypes
+            from ctypes import wintypes
+            self.ct = ctypes
+            self.wt = wintypes
+            self.u = ctypes.windll.user32
+
+    def hwnd(self):
+        try:
+            return pygame.display.get_wm_info()['window']
+        except Exception:
+            return None
+
+    def set_colorkey(self, on, color):
+        if not self.ok:
+            return
+        h = self.hwnd()
+        if not h:
+            return
+        GWL_EXSTYLE, WS_EX_LAYERED, LWA_COLORKEY = -20, 0x80000, 0x1
+        st = self.u.GetWindowLongW(h, GWL_EXSTYLE)
+        if on:
+            self.u.SetWindowLongW(h, GWL_EXSTYLE, st | WS_EX_LAYERED)
+            cref = color[0] | (color[1] << 8) | (color[2] << 16)
+            self.u.SetLayeredWindowAttributes(h, cref, 0, LWA_COLORKEY)
+        else:
+            self.u.SetWindowLongW(h, GWL_EXSTYLE, st & ~WS_EX_LAYERED)
+
+    def set_topmost(self, on):
+        if not self.ok:
+            return
+        h = self.hwnd()
+        if h:
+            self.u.SetWindowPos(h, -1 if on else -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+
+    def cursor(self):
+        pt = self.wt.POINT()
+        self.u.GetCursorPos(self.ct.byref(pt))
+        return pt.x, pt.y
+
+    def rect(self):
+        r = self.wt.RECT()
+        self.u.GetWindowRect(self.hwnd(), self.ct.byref(r))
+        return r.left, r.top
+
+    def move(self, x, y):
+        h = self.hwnd()
+        if h:
+            self.u.SetWindowPos(h, 0, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+
+# ------------------------------------------------------------ 움직임 상태
+class Motion:
+    def __init__(self):
+        self.p = rest_params()
+        self.neutral = None
+        self.calib = []
+        self.idle_gaze = (0.0, 0.0)
+        self.next_gaze = 0.0
+        self.next_blink = time.time() + 2.0
+        self.blink_t = -1.0
+        self.hair = [0.0, 0.0, 0.0, 0.0]          # x, y, vx, vy
+        self.rib = [0.0, 0.0, 0.0, 0.0]
+        self.bird_next = time.time() + 3.0
+        self.bird_t = -1.0
+        self.bird_hops = 0
+        self.bird_dir = 1.0
+        self.track_w = 0.0                         # 0=대기 동작, 1=카메라
+
+    def recalibrate(self):
+        self.neutral = None
+        self.calib = []
+
+    def _ease(self, k, target, dt, tau):
+        a = 1.0 - math.exp(-dt / max(tau, 1e-4))
+        self.p[k] += (target - self.p[k]) * a
+
+    def _spring(self, st, ax, ay, k, c, dt):
+        for _ in range(2):
+            h = dt / 2
+            fx = k * (ax - st[0]) - c * st[2]
+            fy = k * (ay - st[1]) - c * st[3]
+            st[2] += fx * h; st[3] += fy * h
+            st[0] += st[2] * h; st[1] += st[3] * h
+
+    def update(self, raw, have, now, t, dt, mirror):
+        p = self.p
+        tgt = {}
+        # ---- 대기 동작 (카메라 없을 때)
+        if now > self.next_gaze:
+            if random.random() < 0.35:
+                self.idle_gaze = (0.0, 0.0)
+            else:
+                self.idle_gaze = (random.uniform(-0.55, 0.55), random.uniform(-0.35, 0.3))
+            self.next_gaze = now + random.uniform(1.0, 3.2)
+        idle = dict(yaw=0.13 * math.sin(t * 0.45) + 0.05 * math.sin(t * 1.1),
+                    pitch=0.07 * math.sin(t * 0.33 + 1.0),
+                    head_roll=0.035 * math.sin(t * 0.27 + 0.5),
+                    head_x=4 * math.sin(t * 0.21), head_y=0.0,
+                    gaze_x=self.idle_gaze[0], gaze_y=self.idle_gaze[1],
+                    brow=0.0, mouth=0.0)
+        # 자동 깜빡임
+        if now > self.next_blink and self.blink_t < 0:
+            self.blink_t = now
+        blink_o = 1.0
+        if self.blink_t >= 0:
+            e = now - self.blink_t
+            if e < 0.07:
+                blink_o = 1 - e / 0.07
+            elif e < 0.11:
+                blink_o = 0.0
+            elif e < 0.24:
+                blink_o = (e - 0.11) / 0.13
+            else:
+                self.blink_t = -1
+                self.next_blink = now + random.uniform(1.8, 5.5)
+                if random.random() < 0.15:
+                    self.next_blink = now + 0.25        # 두 번 깜빡
+        idle['eye_L'] = idle['eye_R'] = blink_o
+
+        # ---- 카메라
+        sgn = 1.0 if mirror else -1.0
+        if have:
+            if self.neutral is None:
+                self.calib.append(raw)
+                if len(self.calib) >= 20:
+                    keys = ('yaw', 'pitch', 'roll', 'cx', 'cy', 'gx', 'gy', 'brow')
+                    self.neutral = {k: float(np.median([c[k] for c in self.calib])) for k in keys}
+            n = self.neutral or {k: raw[k] for k in ('yaw', 'pitch', 'roll', 'cx', 'cy', 'gx', 'gy', 'brow')}
+            yaw = clamp((raw['yaw'] - n['yaw']) / 0.5, -1.2, 1.2)
+            pitch = clamp((raw['pitch'] - n['pitch']) / 0.16, -1.2, 1.2)
+            roll = clamp(raw['roll'] - n['roll'], -0.3, 0.3) * 0.85
+            oL = 1.0 - sstep(0.30, 0.66, raw['blinkL'])
+            oR = 1.0 - sstep(0.30, 0.66, raw['blinkR'])
+            if not mirror:
+                oL, oR = oR, oL
+            mo = max(sstep(0.04, 0.42, raw['jaw']), sstep(0.012, 0.11, raw['mg']))
+            cam = dict(yaw=yaw * sgn, pitch=pitch, head_roll=roll * sgn,
+                       head_x=clamp((raw['cx'] - n['cx']) * 170, -32, 32) * sgn,
+                       head_y=clamp((raw['cy'] - n['cy']) * 110, -22, 22),
+                       gaze_x=clamp((raw['gx'] - n['gx']) / 0.30, -1, 1) * sgn,
+                       gaze_y=clamp((raw['gy'] - n['gy']) * 2.2, -1, 1),
+                       brow=clamp((raw['brow'] - n['brow']) * 2.2, -0.6, 1.0),
+                       mouth=mo, eye_L=oL, eye_R=oR)
+        self.track_w += ((1.0 if have else 0.0) - self.track_w) * (1 - math.exp(-dt / (0.25 if have else 0.8)))
+        wv = self.track_w
+        for k, v in idle.items():
+            tgt[k] = v if not have else (v * (1 - wv) + cam[k] * wv)
+        if have and wv > 0.6:
+            tgt['eye_L'], tgt['eye_R'] = cam['eye_L'], cam['eye_R']
+        # ---- 부드럽게 따라가기
+        taus = dict(yaw=0.075, pitch=0.075, head_roll=0.08, head_x=0.12, head_y=0.12,
+                    gaze_x=0.045, gaze_y=0.06, brow=0.1, mouth=0.045, eye_L=0.025, eye_R=0.025)
+        for k, tau in taus.items():
+            self._ease(k, tgt[k], dt, tau)
+        p['body_x'] = p['head_x'] * 0.45 + p['yaw'] * 3.0
+        p['body_roll'] = p['head_roll'] * 0.22 + p['yaw'] * 0.012
+        p['breath'] = math.sin(t * 2 * math.pi / 3.8)
+        # ---- 머리카락·리본 출렁임
+        ax = p['head_x'] + p['yaw'] * 18 + p['body_x']
+        ay = p['head_y'] + p['pitch'] * 9
+        self._spring(self.hair, ax, ay, 85.0, 8.5, dt)
+        self._spring(self.rib, ax, ay, 42.0, 3.6, dt)
+        p['hair_dx'] = clamp((self.hair[0] - ax) * 1.3, -26, 26)
+        p['hair_dy'] = clamp((self.hair[1] - ay) * 1.0, -15, 15)
+        p['rib_dx'] = clamp((self.rib[0] - ax) * 1.7, -38, 38)
+        p['rib_dy'] = clamp((self.rib[1] - ay) * 1.2, -20, 20)
+        # ---- 새 콩콩
+        if self.bird_t < 0 and now > self.bird_next:
+            self.bird_t = now
+            self.bird_hops = 2 if random.random() < 0.35 else 1
+            self.bird_dir = random.choice((-1.0, 1.0))
+        hop, sq, rot = 0.0, 0.0, 0.0
+        if self.bird_t >= 0:
+            e = now - self.bird_t
+            if e < 0.10:                               # 준비 (웅크림)
+                sq = 0.10 * math.sin(e / 0.10 * math.pi / 2)
+            elif e < 0.48:                             # 점프
+                ph = (e - 0.10) / 0.38
+                hop = 15 * math.sin(ph * math.pi)
+                sq = -0.07 * math.sin(ph * math.pi)
+                rot = 0.10 * self.bird_dir * math.sin(ph * math.pi)
+            elif e < 0.66:                             # 착지
+                ph = (e - 0.48) / 0.18
+                sq = 0.11 * math.sin(ph * math.pi) * (1 - ph * 0.3)
+            else:
+                self.bird_hops -= 1
+                if self.bird_hops > 0:
+                    self.bird_t = now
+                else:
+                    self.bird_t = -1
+                    self.bird_next = now + random.uniform(3.5, 8.5)
+        p['bird_hop'] = hop + 1.2 * math.sin(t * 2 * math.pi / 3.8 + 0.4)
+        p['bird_sq'] = sq
+        p['bird_rot'] = rot - clamp(self.hair[2] * 0.002, -0.08, 0.08)
+
+
+# ------------------------------------------------------------ 앱
+class App:
+    def __init__(self):
+        if IS_WIN:
+            try:
+                import ctypes
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except Exception:
+                pass
+        pygame.init()
+        self.S = load_settings()
+        info = pygame.display.Info()
+        self.screen_h = info.current_h or 900
+        if not self.S.get('height'):
+            hh = int(self.screen_h * 0.72)
+            self.S['height'] = min(HEIGHTS, key=lambda v: abs(v - hh))
+        self.rig = Rig(resource('assets'))
+        self.win = Win()
+        self.motion = Motion()
+        self.tracker = Tracker(resource('face_landmarker.task'), self.S.get('cam', 0))
+        self.tracker.enabled = bool(self.S.get('camera', True))
+        self.tracker.start()
+        self.font = None
+        self.font_small = None
+        self.korean = False
+        self.drag = None
+        self.help_until = time.time() + 8.0 if self.S.get('help', True) else 0
+        self.toast = ('', 0.0)
+        self.make_window()
+
+    # ---- 창
+    def make_window(self):
+        H = int(self.S['height'])
+        s = H / CH
+        self.rig.build(s)
+        transparent = BGS[self.S['bg']][0] == '투명'
+        flags = pygame.NOFRAME if transparent else 0
+        if self.S.get('pos') and IS_WIN:
+            os.environ['SDL_VIDEO_WINDOW_POS'] = '%d,%d' % tuple(self.S['pos'])
+        self.screen = pygame.display.set_mode((self.rig.W, self.rig.H), flags)
+        pygame.display.set_caption('52Hz VTuber')
+        try:
+            pygame.display.set_icon(pygame.image.load(resource('icon.png')))
+        except Exception:
+            pass
+        self.win.set_colorkey(transparent, KEY)
+        self.win.set_topmost(bool(self.S.get('top')))
+        self._fonts()
+
+    def _fonts(self):
+        size = max(13, int(self.rig.H * 0.022))
+        path = None
+        for name in ('malgungothic', 'malgun gothic', 'applegothic', 'nanumgothic', 'notosanscjkkr', 'gulim'):
+            try:
+                path = pygame.font.match_font(name)
+            except Exception:
+                path = None
+            if path:
+                break
+        self.korean = bool(path)
+        self.font = pygame.font.Font(path, size) if path else pygame.font.Font(None, size + 4)
+        self.font_small = pygame.font.Font(path, int(size * 0.85)) if path else pygame.font.Font(None, size + 1)
+
+    def remember_pos(self):
+        if IS_WIN:
+            try:
+                self.S['pos'] = list(self.win.rect())
+            except Exception:
+                pass
+
+    def say(self, msg):
+        self.toast = (msg, time.time() + 1.8)
+
+    # ---- 글자
+    def T(self, ko, en):
+        return ko if self.korean else en
+
+    def draw_text_box(self, lines, x, y, font, alpha=170):
+        surfs = [font.render(l, True, (255, 255, 255)) for l in lines]
+        w = max(s.get_width() for s in surfs) + 20
+        h = sum(s.get_height() + 3 for s in surfs) + 14
+        box = pygame.Surface((w, h), pygame.SRCALPHA)
+        box.fill((20, 16, 36, alpha))
+        self.screen.blit(box, (x, y))
+        yy = y + 7
+        for s in surfs:
+            self.screen.blit(s, (x + 10, yy))
+            yy += s.get_height() + 3
+        return w, h
+
+    def status_text(self):
+        st = self.tracker.status
+        if not self.tracker.enabled:
+            return self.T('카메라 꺼짐', 'camera off')
+        return {
+            'loading': self.T('카메라 준비 중…', 'starting camera…'),
+            'nocam': self.T('카메라를 못 찾음 (N: 다른 카메라)', 'no camera (N: next camera)'),
+            'noface': self.T('얼굴이 안 보여요', 'no face'),
+            'ok': self.T('추적 중', 'tracking') + ' %.0f fps' % self.tracker.fps,
+            'error': self.T('추적 오류: ', 'tracker error: ') + self.tracker.error[:60],
+        }.get(st, st)
+
+    def draw_help(self):
+        L = [self.T('── 52Hz VTuber ──', '-- 52Hz VTuber --'),
+             self.T('B  배경 바꾸기 (초록/파랑/흰색/투명)', 'B  background'),
+             self.T('Space  지금 자세를 정면으로', 'Space  recenter'),
+             self.T('M  좌우 반전', 'M  mirror'),
+             self.T('C  카메라 켜기/끄기   N  다른 카메라', 'C  camera on/off   N  next camera'),
+             self.T('+ / -  크기   T  항상 위', '+/-  size   T  always on top'),
+             self.T('H  도움말   Esc  끄기', 'H  help   Esc  quit'),
+             self.T('투명 모드: 끌어서 창 이동', 'transparent: drag to move'),
+             '',
+             self.status_text()]
+        self.draw_text_box(L, 10, 10, self.font_small)
+
+    # ---- 키
+    def on_key(self, k, mod):
+        S = self.S
+        if k == pygame.K_ESCAPE:
+            return False
+        if k == pygame.K_b:
+            self.remember_pos()
+            S['bg'] = (S['bg'] + 1) % len(BGS)
+            self.make_window()
+            self.say(self.T('배경: ' + BGS[S['bg']][0],
+                            'background: ' + ['green', 'blue', 'white', 'transparent'][S['bg']]))
+        elif k == pygame.K_SPACE:
+            self.motion.recalibrate()
+            self.say(self.T('정면 다시 맞춤', 'recentered'))
+        elif k == pygame.K_m:
+            S['mirror'] = not S['mirror']
+            self.say(self.T('좌우 반전 ', 'mirror ') + ('ON' if not S['mirror'] else 'OFF'))
+        elif k == pygame.K_c:
+            S['camera'] = not S.get('camera', True)
+            self.tracker.enabled = S['camera']
+            self.say(self.T('카메라 켜짐', 'camera on') if S['camera'] else self.T('카메라 꺼짐', 'camera off'))
+        elif k == pygame.K_n:
+            S['cam'] = (int(S.get('cam', 0)) + 1) % 4
+            self.tracker.set_camera(S['cam'])
+            self.motion.recalibrate()
+            self.say(self.T('카메라 %d번' % S['cam'], 'camera #%d' % S['cam']))
+        elif k in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS, pygame.K_MINUS, pygame.K_KP_MINUS):
+            up = k in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS)
+            cur = min(range(len(HEIGHTS)), key=lambda i: abs(HEIGHTS[i] - S['height']))
+            cur = clamp(cur + (1 if up else -1), 0, len(HEIGHTS) - 1)
+            S['height'] = HEIGHTS[cur]
+            self.remember_pos()
+            self.make_window()
+        elif k == pygame.K_t:
+            S['top'] = not S.get('top', False)
+            self.win.set_topmost(S['top'])
+            self.say(self.T('항상 위 ', 'always on top ') + ('ON' if S['top'] else 'OFF'))
+        elif k == pygame.K_h or k == pygame.K_F1:
+            self.help_until = 0 if self.help_until > time.time() else time.time() + 1e9
+            S['help'] = self.help_until > time.time()
+        return True
+
+    # ---- 반복
+    def run(self):
+        clock = pygame.time.Clock()
+        t0 = time.time()
+        running = True
+        selftest = os.environ.get('VTUBER_SELFTEST')
+        tracked_frames = 0
+        frames = 0
+        while running:
+            dt = clock.tick(60) / 1000.0
+            dt = min(dt, 0.1)
+            now = time.time()
+            t = now - t0
+            for ev in pygame.event.get():
+                if ev.type == pygame.QUIT:
+                    running = False
+                elif ev.type == pygame.KEYDOWN:
+                    if not self.on_key(ev.key, ev.mod):
+                        running = False
+                elif ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                    if IS_WIN and BGS[self.S['bg']][0] == '투명':
+                        try:
+                            self.drag = (self.win.cursor(), self.win.rect())
+                        except Exception:
+                            self.drag = None
+                elif ev.type == pygame.MOUSEBUTTONUP and ev.button == 1:
+                    if self.drag:
+                        self.remember_pos()
+                    self.drag = None
+            if self.drag:
+                try:
+                    (cx0, cy0), (wx0, wy0) = self.drag
+                    cx, cy = self.win.cursor()
+                    self.win.move(wx0 + cx - cx0, wy0 + cy - cy0)
+                except Exception:
+                    self.drag = None
+            raw, rt = self.tracker.get()
+            have = raw is not None and (now - rt) < 0.6 and self.tracker.enabled
+            self.motion.update(raw, have, now, t, dt, self.S['mirror'])
+            # 그리기
+            bg = BGS[self.S['bg']][1]
+            self.screen.fill(bg)
+            for img, x, y in self.rig.render(self.motion.p, t):
+                h, w = img.shape[:2]
+                surf = pygame.image.frombuffer(img, (w, h), 'RGBA')
+                self.screen.blit(surf, (x, y), special_flags=pygame.BLEND_PREMULTIPLIED)
+            if self.help_until > now:
+                self.draw_help()
+            msg, until = self.toast
+            if msg and until > now:
+                fs = self.font.render(msg, True, (255, 255, 255))
+                box = pygame.Surface((fs.get_width() + 24, fs.get_height() + 12), pygame.SRCALPHA)
+                box.fill((20, 16, 36, 190))
+                bx = (self.rig.W - box.get_width()) // 2
+                by = self.rig.H - box.get_height() - 16
+                self.screen.blit(box, (bx, by))
+                self.screen.blit(fs, (bx + 12, by + 6))
+            pygame.display.flip()
+            frames += 1
+            tracked_frames += 1 if have else 0
+            if selftest and t > 12.0:
+                pygame.image.save(self.screen, selftest + '.png')
+                rep = dict(status=self.tracker.status, error=self.tracker.error, cam_fps=self.tracker.fps,
+                           frames=frames, draw_fps=frames / t, tracked_frames=tracked_frames,
+                           params={k: round(float(v), 3) for k, v in self.motion.p.items()}, raw=raw)
+                with open(selftest + '.json', 'w', encoding='utf-8') as f:
+                    json.dump(rep, f, ensure_ascii=False, indent=1, default=str)
+                running = False
+        if selftest:
+            self.tracker.running = False
+            pygame.quit()
+            return
+        self.remember_pos()
+        save_settings(self.S)
+        self.tracker.running = False
+        pygame.quit()
+
+
+def main():
+    App().run()
+
+
+if __name__ == '__main__':
+    main()
