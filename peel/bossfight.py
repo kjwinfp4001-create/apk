@@ -137,6 +137,60 @@ class Pattern:
         sp = (1.15 if g.phase == 2 else 1.0) * 1.4 * u
         cur = g.mouse
         k = self.kind
+        if k == "opening":                     # 시작 연출: 천천히 4개 → 빛나는 파일이 빗나가 눈에 맞음 → 다른 촉수가 잘라 버림
+            base = (-60 * u, H * 0.22); hold = (W * 0.22, H * 0.3)
+            hit = None if g.open_hit is None else g.open_hit - self.t0
+            if hit is None and e > 9.5:                # 혹시 안 맞으면 그냥 맞은 걸로
+                g.open_hit = ft; hit = e
+            cut = getattr(self, "cut_e", None)
+            # 촉수 A (던지는 촉수)
+            if e < 0.6: tip = lerp(base, hold, ease(e / 0.6))
+            else: tip = (hold[0] + math.sin(e * 3) * 15 * u, hold[1] + math.cos(e * 2.3) * 10 * u)
+            if 5.1 < e < 5.7:                          # 휘청
+                tip = (tip[0] + math.sin(e * 40) * 28 * u, tip[1] + math.sin(e * 31) * 22 * u)
+            cA = B.reach_curve(base, tip, ft, 0.12, -1)
+            if cut is None:
+                curves.append((cA, 24 * u, True)); self.cA = cA
+                for n in range(4):                     # 일반 파일 4개 (반 속도, 맞으면 하트만, 독 없음)
+                    if e >= 0.9 + n * 1.2 and n not in self.fired:
+                        self.fired.add(n); g.shoot(random.randrange(len(g.files)), cA[3], cur, 950 * sp * 0.5)
+                        g.projs[-1].nopois = True
+                if e >= 5.7 and "glow" not in self.fired:   # 5번째: 빛나는 파일이 빗나가 눈으로
+                    self.fired.add("glow"); g.sfx("swing")
+                    g.shoot(0, cA[3], g.EC, 560 * u, glow=True, quiet=True, keep=True); g.projs[-1].script = True
+                if 0.6 < e < 5.7:
+                    g.draw_held_file(0, cA[3])
+            else:
+                kk = ease(min(1, (e - cut) / 0.6))       # 잘린 촉수: 반만 남아 움츠러듦
+                curves.append((B.bez_cut(self.cA, 0.5 * (1 - kk) + 0.02), 24 * u, False))
+                fall = e - cut                           # 잘린 끝부분: 떨어지며 부서짐
+                if fall < 0.9:
+                    rev = B.bez_cut(self.cA[::-1], 0.5)[::-1]
+                    dy = 900 * u * fall * fall; rot = fall * 0.8
+                    piece = [(x + 40 * u * fall, y + dy + (x - rev[0][0]) * rot * 0.3) for x, y in rev]
+                    curves.append((piece, 22 * u * (1 - fall), True))
+                    if int(fall * 20) % 3 == 0:
+                        g.bits.burst(piece[2][0], piece[2][1], 4, 200 * u, [(255, 40, 30), (120, 0, 0)], size=(2, 4), life=(0.3, 0.6))
+            # 촉수 B (자르는 촉수): 눈에 맞고 0.35초 뒤 오른쪽 위에서 휘둘러 옴
+            if hit is not None:
+                bb = (W + 60 * u, H * 0.08)
+                mid = B.bez_cut(self.cA, 0.5)[3]
+                k2 = e - hit - 0.35
+                if k2 >= 0:
+                    if k2 < 0.22:
+                        tipB = lerp((W * 0.75, H * 0.05), (mid[0] - 30 * u, mid[1]), ease(k2 / 0.22))
+                    else:
+                        tipB = lerp((mid[0] - 30 * u, mid[1]), bb, ease(min(1, (k2 - 0.22) / 0.6)))
+                    if k2 >= 0.22 and cut is None:
+                        self.cut_e = e; g.sfx("rip", 0.9); g.sfx("hit", 0.8); g.shake = max(g.shake, 16)
+                        g.bits.burst(mid[0], mid[1], 70, 800 * u, [(255, 40, 30), (255, 255, 255), (120, 0, 0)])
+                    if k2 < 0.85:
+                        curves.append((B.reach_curve(bb, tipB, ft, 0.05, 7), 30 * u, True))
+                if cut is not None and e - cut > 0.35 and "talk" not in self.fired:
+                    self.fired.add("talk"); g.say("YOU SAW NOTHING.", 1.8)
+                if cut is not None and e - cut > 1.6:
+                    self.done = True
+            return
         if k == "throw":                       # 양쪽 촉수가 다운로드에서 파일을 꺼내 3개씩 연달아
             for side in (-1, 1):
                 base = (W / 2 + side * (W / 2 + 60 * u), H * 0.3)
@@ -408,7 +462,7 @@ class BossGame:
         self.boss = 1.0; self.chip = 1.0; self.hurt = 0.0; self.shake = 0.0
         self.phase = 1; self.projs = []; self.pats = []; self.next_pat = 0.0; self.bag = []
         self.inv = 0.0; self.hit_flash = 0.0; self.poison = []
-        self.blade = None
+        self.blade = None; self.open_hit = None
         self.mouse = (W / 2, H * 0.8)
         self.end_t = None; self.ft = 0.0
         self.dmg = 0.035 if (not easy or self.real_vid) else 0.08
@@ -607,7 +661,7 @@ class BossGame:
         self.inv = 0
         self.damage_player(force=True)
 
-    def damage_player(self, force=False):
+    def damage_player(self, force=False, poison=True):
         if (self.inv > 0 and not force) or self.state not in ("fight",):
             return
         if self.final_t is not None and self.tired:
@@ -615,7 +669,8 @@ class BossGame:
         self.hp -= (1 if not self.real_vid or random.random() < 0.3 else 0)
         if self.real_vid: self.hp = max(1.0, self.hp)
         self.inv = 0.6; self.hit_flash = 1.0; self.shake = max(self.shake, 12)
-        self.poison.append([0.35, 1.5])                  # 독: 1.5초 동안 0.35칸 더
+        if poison:
+            self.poison.append([0.35, 1.5])              # 독: 1.5초 동안 0.35칸 더
         self.sfx("hit")
         c, _ = self.cur_center()
         self.bits.burst(c[0], c[1], 30, 500 * self.u, [(255, 255, 255), (255, 60, 40), (170, 60, 200)])
@@ -887,6 +942,10 @@ class BossGame:
             for i, (bx, by) in enumerate(((-60 * u, H * 0.3), (W + 60 * u, H * 0.35), (-60 * u, H * 0.75), (W + 60 * u, H * 0.8))):
                 tip = (W / 2 + (bx - W / 2) * 0.35, by + math.sin(e * 7 + i) * 60 * u)
                 curves.append((B.reach_curve((bx, by), tip, e * 2.5, 0.3, i), 26 * u, True))
+        if not getattr(self, "_opened", False):            # 보스전 시작 연출 (매번)
+            self._opened = True; self.open_hit = None
+            if not os.environ.get("PEEL_NO_OPEN"):
+                self.pats.append(Pattern("opening", e, self))
         if not self.tired and not getattr(self, "final_over", False) and len(self.pats) < conc and e >= self.next_pat:
             if not self.bag:
                 self.bag = ["throw", "aim", "fan", "sweep", "wall", "rain", "turrets", "grab"]
@@ -908,13 +967,18 @@ class BossGame:
         for p in self.projs:
             p.update(dt, W, H)
             d = math.hypot(p.x - c[0], p.y - c[1])
+            if getattr(p, "script", False):
+                if math.hypot(p.x - self.EC[0], (p.y - self.EC[1]) * 1.6) < self.eye.S * 0.3:
+                    p.alive = False; self.open_hit = e
+                    self.damage_boss(self.dmg / 4, (p.x, p.y)); self.sfx("eye_hit")
+                continue
             if p.glow:
                 if pressed and self.blade is None and d < 60 * u + r:     # 빛나는 파일만 잡을 수 있음
                     self.blade = {"img": p.img, "uses": 3, "cd": 0.0}
                     p.alive = False; self.sfx("snap", 0.8); pressed = False
                 continue
             if d < 22 * u + r:
-                p.alive = False; self.damage_player()
+                p.alive = False; self.damage_player(poison=not getattr(p, "nopois", False))
         # 빛나는 파일(칼): 누르고 있는 동안만
         if self.blade:
             if not down:
@@ -1165,7 +1229,7 @@ class Bot:
         # 빛나는 파일 잡기
         best = None
         for p in g.projs:
-            if not p.glow: continue
+            if not p.glow or getattr(p, "script", False): continue
             d = math.hypot(p.x - c[0], p.y - c[1])
             if best is None or d < best[0]: best = (d, p)
         if best and best[0] < 500 * u:
