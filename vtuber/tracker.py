@@ -53,7 +53,8 @@ def features(P, bs, w, h):
                gx=gx, gy=gy, jaw=bs.get('jawOpen', 0.0), mg=mg, brow=brow,
                smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2,
                funnel=bs.get('mouthFunnel', 0.0), pucker=bs.get('mouthPucker', 0.0),
-               stretch=(bs.get('mouthStretchLeft', 0) + bs.get('mouthStretchRight', 0)) / 2)
+               stretch=(bs.get('mouthStretchLeft', 0) + bs.get('mouthStretchRight', 0)) / 2,
+               wide=(bs.get('eyeWideLeft', 0) + bs.get('eyeWideRight', 0)) / 2)
     return {k: float(v) for k, v in out.items()}
 
 

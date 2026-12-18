@@ -8,6 +8,7 @@ import pygame
 
 from rig import Rig, rest_params, CH, CW
 from tracker import Tracker
+from extras import Mic, VirtualCam
 
 IS_WIN = sys.platform == 'win32'
 KEY = (31, 24, 48)                                   # 투명 모드 색 (테두리색 비슷하게)
@@ -28,7 +29,8 @@ def settings_path():
 
 
 def load_settings():
-    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None, acc=0)
+    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None, acc=0,
+             mic=False, vcam=False)
     try:
         with open(settings_path(), encoding='utf-8') as f:
             s.update(json.load(f))
@@ -127,6 +129,9 @@ class Motion:
         self.bird_dir = 1.0
         self.track_w = 0.0                         # 0=대기 동작, 1=카메라
         self.smile_lock = False                    # 눈웃음 고정
+        self.eye_v = {}
+        self.hl = [0.0, 0.0, 0.0, 0.0]
+        self.voice = None                          # (크기, 오, 이) 마이크
 
     def recalibrate(self):
         self.neutral = None
@@ -168,10 +173,10 @@ class Motion:
             e = now - self.blink_t
             if e < 0.07:
                 blink_o = 1 - e / 0.07
-            elif e < 0.11:
+            elif e < 0.13:
                 blink_o = 0.0
-            elif e < 0.24:
-                blink_o = (e - 0.11) / 0.13
+            elif e < 0.26:
+                blink_o = (e - 0.13) / 0.13
             else:
                 self.blink_t = -1
                 self.next_blink = now + random.uniform(1.8, 5.5)
@@ -191,8 +196,11 @@ class Motion:
             yaw = clamp((raw['yaw'] - n['yaw']) / 0.5, -1.2, 1.2)
             pitch = clamp((raw['pitch'] - n['pitch']) / 0.16, -1.2, 1.2)
             roll = clamp(raw['roll'] - n['roll'], -0.3, 0.3) * 0.85
+            wide = 0.3 * sstep(0.15, 0.5, raw.get('wide', 0.0))       # 놀라면 눈 크게
             oL = 1.0 - sstep(0.30, 0.66, raw['blinkL'])
             oR = 1.0 - sstep(0.30, 0.66, raw['blinkR'])
+            oL = oL + wide * sstep(0.9, 1.0, oL)
+            oR = oR + wide * sstep(0.9, 1.0, oR)
             if not mirror:
                 oL, oR = oR, oL
             mo = max(sstep(0.04, 0.42, raw['jaw']), sstep(0.012, 0.11, raw['mg']))
@@ -214,14 +222,39 @@ class Motion:
             tgt['eye_L'], tgt['eye_R'] = cam['eye_L'], cam['eye_R']
         if self.smile_lock:
             tgt['smile_eye'] = 1.0
+        # 마이크: 카메라 입과 목소리 입 중 큰 쪽
+        if self.voice is not None:
+            lv, vr, vw = self.voice
+            if lv > tgt['mouth']:
+                tgt['mouth'] = lv * 0.9
+                g = sstep(0.05, 0.3, lv)
+                tgt['m_round'] = max(tgt['m_round'], vr * g)
+                tgt['m_wide'] = max(tgt['m_wide'], vw * g * (1 - vr))
         # ---- 부드럽게 따라가기
         taus = dict(yaw=0.075, pitch=0.075, head_roll=0.08, head_x=0.12, head_y=0.12,
                     gaze_x=0.045, gaze_y=0.06, brow=0.1, mouth=0.07, eye_L=0.025, eye_R=0.025,
                     smile_eye=0.18, m_round=0.07, m_wide=0.07)
         for k, tau in taus.items():
+            if k in ('eye_L', 'eye_R'):
+                continue
             self._ease(k, tgt[k], dt, tau)
+        # 눈 뜨고 감기: 살짝 튕기는 스프링 (깜빡임 끝에 통통)
+        for k in ('eye_L', 'eye_R'):
+            v = self.eye_v.get(k, 0.0)
+            for _ in range(3):
+                h = dt / 3
+                v += (1400.0 * (tgt[k] - p[k]) - 42.0 * v) * h
+                p[k] += v * h
+            p[k] = clamp(p[k], 0.0, 1.3)
+            self.eye_v[k] = v
+        # 하이라이트: 눈동자보다 살짝 늦게 따라옴 + 반짝
+        hx_t, hy_t = p['gaze_x'] * 11 + p['yaw'] * 6, p['gaze_y'] * 9 + p['pitch'] * 3
+        self._spring(self.hl, hx_t, hy_t, 140.0, 9.0, dt)
+        p['hl_x'] = clamp((self.hl[0] - hx_t) * 0.6, -4, 4) + 0.35 * math.sin(t * 2.7)
+        p['hl_y'] = clamp((self.hl[1] - hy_t) * 0.6, -3, 3) + 0.25 * math.sin(t * 2.1 + 1)
         p['body_x'] = p['head_x'] * 0.85 + p['yaw'] * 3.0              # 상체가 같이 옮겨감
         p['body_roll'] = p['head_roll'] * 0.22 + p['yaw'] * 0.012 + p['head_x'] * 0.0015
+        self._ease('body_yaw', clamp(p['yaw'] * 0.5 + p['head_x'] * 0.004, -0.8, 0.8), dt, 0.22)   # 몸도 조금 늦게 같이 돌아감
         p['breath'] = math.sin(t * 2 * math.pi / 3.8)
         # ---- 머리카락·리본 출렁임
         ax = p['head_x'] + p['yaw'] * 18 + p['body_x']
@@ -290,7 +323,13 @@ class App:
         self.drag = None
         self.help_until = time.time() + 8.0 if self.S.get('help', True) else 0
         self.toast = ('', 0.0)
+        self.mic = Mic()
+        self.vcam = VirtualCam()
         self.make_window()
+        if self.S.get('mic') and not os.environ.get('VTUBER_SELFTEST'):
+            self.mic.start()
+        if self.S.get('vcam') and not os.environ.get('VTUBER_SELFTEST'):
+            self.vcam.start(self.rig.W, self.rig.H)
 
     # ---- 창
     def make_window(self):
@@ -332,8 +371,8 @@ class App:
             except Exception:
                 pass
 
-    def say(self, msg):
-        self.toast = (msg, time.time() + 1.8)
+    def say(self, msg, sec=1.8):
+        self.toast = (msg, time.time() + sec)
 
     # ---- 글자
     def T(self, ko, en):
@@ -393,6 +432,8 @@ class App:
              self.T('P  머리 장식 (머리띠/핀/둘 다)', 'P  hair accessory'),
              self.T('C  카메라 켜기/끄기   N  다른 카메라', 'C  camera on/off   N  next camera'),
              self.T('+ / -  크기   T  항상 위', '+/-  size   T  always on top'),
+             self.T('V  마이크 립싱크 켜기/끄기', 'V  mic lip sync'),
+             self.T('K  가상 카메라 (줌·디스코드에서 카메라로)', 'K  virtual camera'),
              self.T('H  도움말   Esc  끄기', 'H  help   Esc  quit'),
              self.T('투명 모드: 끌어서 창 이동', 'transparent: drag to move'),
              '',
@@ -442,6 +483,28 @@ class App:
             S['top'] = not S.get('top', False)
             self.win.set_topmost(S['top'])
             self.say(self.T('항상 위 ', 'always on top ') + ('ON' if S['top'] else 'OFF'))
+        elif k == pygame.K_v:
+            if self.mic.on:
+                self.mic.stop()
+                S['mic'] = False
+                self.say(self.T('마이크 립싱크 OFF', 'mic OFF'))
+            elif self.mic.start():
+                S['mic'] = True
+                self.say(self.T('마이크 립싱크 ON — 말하면 입이 움직여요', 'mic ON'))
+            else:
+                S['mic'] = False
+                self.say(self.T('마이크를 못 열었어요', 'mic failed'), 4.0)
+        elif k == pygame.K_k:
+            if self.vcam.on:
+                self.vcam.stop()
+                S['vcam'] = False
+                self.say(self.T('가상 카메라 OFF', 'virtual camera OFF'))
+            elif self.vcam.start(self.rig.W, self.rig.H):
+                S['vcam'] = True
+                self.say(self.T('가상 카메라 ON — 줌·디스코드에서 "OBS Virtual Camera" 선택', 'virtual camera ON'), 5.0)
+            else:
+                S['vcam'] = False
+                self.say(self.T('가상 카메라 안 됨 — OBS Studio를 설치하면 돼요', 'install OBS Studio for virtual camera'), 5.0)
         elif k == pygame.K_h or k == pygame.K_F1:
             self.help_until = 0 if self.help_until > time.time() else time.time() + 1e9
             S['help'] = self.help_until > time.time()
@@ -487,6 +550,7 @@ class App:
             have = raw is not None and (now - rt) < 0.6 and self.tracker.enabled
             self.motion.update(raw, have, now, t, dt, self.S['mirror'])
             self.motion.p['acc'] = int(self.S.get('acc', 0))
+            self.motion.voice = self.mic.get() if self.mic.on else None
             # 그리기
             bg = BGS[self.S['bg']][1]
             self.screen.fill(bg)
@@ -494,6 +558,8 @@ class App:
                 h, w = img.shape[:2]
                 surf = pygame.image.frombuffer(img, (w, h), 'RGBA')
                 self.screen.blit(surf, (x, y), special_flags=pygame.BLEND_PREMULTIPLIED)
+            if self.vcam.on:
+                self.vcam.send(self.screen)                     # 글자(도움말) 넣기 전에 보냄
             if self.help_until > now:
                 self.draw_help()
             elif self.S.get('help', True) and self.tracker.enabled and self.tracker.status != 'ok':
@@ -525,6 +591,8 @@ class App:
         self.remember_pos()
         save_settings(self.S)
         self.tracker.running = False
+        self.mic.stop()
+        self.vcam.stop()
         pygame.quit()
 
 

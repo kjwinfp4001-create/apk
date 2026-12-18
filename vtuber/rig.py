@@ -10,6 +10,35 @@ NECK = (512.0, 735.0)                            # (예전) 고개 회전 중심
 NECK_BASE = (512.0, 790.0)                       # 목 아래 관절 (옷깃)
 NECK_TOP = (512.0, 712.0)                        # 목 위 관절 (머리)
 NECK_LEN = 85.0
+HEAD_DROP = 13.0                                 # 목 25% 짧게: 머리 전체를 아래로
+BODY_TURN = 16.0                                 # 몸 돌리기 최대 이동(px)
+
+# 머리카락 가닥 (끝 좌표, 뿌리 좌표, 굵기, 무리) - 1024 기준
+#  무리: side 옆머리(크고 느리게) / bang 앞머리(작고 빠르게) / flick 옆으로 뻗은 가닥 / ahoge 더듬이 / back 뒷머리
+STRANDS = {
+    'hair': [
+        ((224, 505), (300, 300), 30, 'side'), ((293, 608), (330, 330), 28, 'side'), ((324, 653), (360, 340), 28, 'side'),
+        ((400, 445), (430, 270), 30, 'bang'), ((535, 564), (470, 280), 32, 'bang'), ((585, 556), (560, 280), 28, 'bang'),
+        ((645, 635), (650, 330), 26, 'side'), ((704, 642), (690, 320), 28, 'side'), ((742, 568), (720, 330), 26, 'side'),
+        ((799, 484), (730, 300), 30, 'side'),
+        ((275, 205), (380, 215), 18, 'flick'), ((840, 345), (760, 300), 18, 'flick'),
+        ((583, 105), (565, 190), 14, 'ahoge'),
+    ],
+    'backhair': [
+        ((250, 547), (300, 420), 30, 'back'), ((324, 653), (350, 430), 28, 'back'), ((366, 705), (380, 450), 28, 'back'),
+        ((404, 739), (410, 470), 26, 'back'), ((440, 745), (440, 480), 26, 'back'),
+        ((590, 754), (590, 480), 26, 'back'), ((617, 729), (615, 470), 26, 'back'), ((665, 690), (650, 450), 28, 'back'),
+        ((704, 641), (690, 430), 28, 'back'), ((724, 545), (710, 420), 30, 'back'),
+    ],
+}
+# 무리별 (스프링 세기, 감쇠, 따라가는 정도, 최대 이동, 혼자 살랑 크기, 살랑 빠르기)
+STRAND_GROUP = {
+    'side':  (38.0, 3.2, 1.5, 26.0, 1.6, 1.05),
+    'bang':  (95.0, 8.0, 0.9, 12.0, 0.8, 1.7),
+    'flick': (60.0, 2.5, 1.3, 18.0, 1.2, 1.4),
+    'ahoge': (55.0, 1.8, 1.6, 22.0, 2.0, 1.9),
+    'back':  (30.0, 3.0, 1.0, 16.0, 1.0, 0.85),
+}
 CHIN, CHIN_Y = 0.12, 600.0                       # 턱 줄이기 비율, 시작 높이
 
 
@@ -63,7 +92,7 @@ class Rig:
                   'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
-            for k in ('white', 'iris', 'lash'):
+            for k in ('white', 'iris', 'lash', 'hl'):
                 self.src[f'eye{side}_{k}'] = _premul(_load(os.path.join(assets, f'eye{side}_{k}.png')))
         # 몸 아래쪽을 늘려 붙여서 기울여도 바닥이 안 비게
         b = self.src['body']
@@ -102,6 +131,7 @@ class Rig:
             white = _resize(self.src[f'eye{side}_white'], s)
             iris = _resize(self.src[f'eye{side}_iris'], s)
             lash = _resize(self.src[f'eye{side}_lash'], s)
+            hlimg = _resize(self.src[f'eye{side}_hl'], s)
             h, w = white.shape[:2]
             ww = e['w']
             top = np.array(e['top'], np.float32)
@@ -117,7 +147,7 @@ class Rig:
             DS = (np.interp(cols, xs, D) * s).astype(np.float32)
             inr = ((cols >= xl - 1) & (cols <= xr + 1)).astype(np.float32)
             yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-            self.eyes[side] = dict(x=ex, y=ey, w=w, h=h, white=white, iris=iris, lash=lash,
+            self.eyes[side] = dict(x=ex, y=ey, w=w, h=h, white=white, iris=iris, lash=lash, hl=hlimg,
                                    top=topS, bot=botS, D=DS, inr=inr, yy=yy, xx=xx,
                                    lx=xx.copy(), ly=yy.copy())
         # 입 (벌린 모양 미리 그리기)
@@ -144,25 +174,43 @@ class Rig:
         es = float(np.clip(p.get('smile_eye', 0.0), 0, 1))
         close_by_smile = 1.0 - _ss(0.0, 0.5, es)                 # 눈웃음이면 원래 눈은 감김
         lash_a = 1.0 - _ss(0.38, 0.62, es)                        # 감긴 속눈썹은 눈웃음 눈으로 바뀌며 사라짐
-        opens = {sd: min(float(np.clip(p['eye_' + sd], 0, 1)), close_by_smile) for sd in 'LR'}
+        UPs = self.meta.get('eye_up', 9) * 0.85 * s
+        opens, cls, wids = {}, {}, {}
+        for sd in 'LR':
+            o_raw = float(np.clip(p['eye_' + sd], 0, 1.3))
+            o = min(min(o_raw, 1.0), close_by_smile)
+            # 크게 뜨기(1 넘음) + 위를 보면 윗눈꺼풀 살짝 올라감
+            wid = (max(0.0, o_raw - 1.0) / 0.3 + max(0.0, -p['gaze_y']) * 0.35) * _ss(0.85, 1.0, o)
+            wids[sd] = min(wid, 1.2)
+            # 아래를 보면 윗눈꺼풀 살짝 내려옴
+            cls[sd] = float(np.clip(1.0 - o + max(0.0, p['gaze_y']) * 0.12, 0, 1))
+            opens[sd] = 1.0 - cls[sd]
         for side in 'LR':
             e = self.eyes[side]
-            c = 1.0 - opens[side]
-            lid = e['top'] + c * e['D'] + c * 2.5 * s            # 위 눈꺼풀 위치(열마다)
+            c = cls[side]
+            up = wids[side] * UPs
+            lid = e['top'] + c * e['D'] + c * 2.5 * s - up         # 위 눈꺼풀 위치(열마다)
             yy = e['yy']
             m_lid = np.clip(yy - lid[None, :].astype(np.float32) + 0.5, 0, 1).astype(np.float32)
             m_bot = np.clip(e['bot'][None, :] - yy + 0.5, 0, 1).astype(np.float32)
             wl = e['white'] * m_lid[..., None]
             gx = p['gaze_x'] * 11.0 * s
-            gy = p['gaze_y'] * 6.5 * s
+            gy = p['gaze_y'] * 9.0 * s
+            clip = m_lid * m_bot * e['inr'][None, :]
             M = np.float32([[1, 0, gx], [0, 1, gy]])
             ir = cv2.warpAffine(e['iris'], M, (e['w'], e['h']), flags=cv2.INTER_LINEAR,
                                 borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-            clip = m_lid * m_bot * e['inr'][None, :]
             ir *= clip[..., None]
+            # 하이라이트: 눈동자보다 살짝 늦게 따라오며 반짝
+            Mh = np.float32([[1, 0, gx + p.get('hl_x', 0.0) * s], [0, 1, gy + p.get('hl_y', 0.0) * s]])
+            hl = cv2.warpAffine(e['hl'], Mh, (e['w'], e['h']), flags=cv2.INTER_LINEAR,
+                                borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            hl *= clip[..., None]
             eye = wl
             eye *= (1.0 - ir[..., 3:4] / 255.0)
             eye += ir
+            eye *= (1.0 - hl[..., 3:4] / 255.0)
+            eye += hl
             fade = 1.0 - _ss(0.8, 1.0, c)                         # 다 감으면 흰자 가장자리도 안 보이게
             if fade < 0.997:
                 eye *= fade
@@ -178,9 +226,10 @@ class Rig:
             _over(out, ll * lash_a if lash_a < 0.997 else ll, lx, ly)
             for side in 'LR':
                 e = self.eyes[side]
-                c = 1.0 - opens[side]
-                if c > 0.003:
-                    my = (e['yy'] - (np.float32(c) * (e['D'] + 3.0 * s))[None, :]).astype(np.float32)
+                c = cls[side]
+                up = wids[side] * UPs
+                if c > 0.003 or up > 0.05:
+                    my = (e['yy'] - (np.float32(c) * (e['D'] + 3.0 * s) - np.float32(up))[None, :]).astype(np.float32)
                     lash = cv2.remap(e['lash'], e['xx'], my, cv2.INTER_LINEAR,
                                      borderMode=cv2.BORDER_CONSTANT, borderValue=0)
                 else:
@@ -287,6 +336,62 @@ class Rig:
         out = cv2.remap(img, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
         return out, x0, y0
 
+    def _strand_update(self, p, t):
+        """가닥마다 스프링: 머리가 움직이면 시간차로 따라옴"""
+        if not hasattr(self, '_sp'):
+            self._sp = {k: [[0.0, 0.0, 0.0, 0.0] for _ in v] for k, v in STRANDS.items()}
+            self._sp_t = t
+            self._sp_anchor = None
+        dt = min(max(t - self._sp_t, 0.0), 0.1)
+        self._sp_t = t
+        ax = p['head_x'] + p['yaw'] * 18 + p['body_x']
+        ay = p['head_y'] + p['pitch'] * 9
+        if self._sp_anchor is None:
+            for k in self._sp:
+                for st_ in self._sp[k]:
+                    st_[0], st_[1] = ax, ay
+        self._sp_anchor = (ax, ay)
+        offs = {}
+        for k, lst in STRANDS.items():
+            o = []
+            for i, (tip, root, wd, grp) in enumerate(lst):
+                kk, cc, gain, mx, amp, fq = STRAND_GROUP[grp]
+                kk *= 0.85 + 0.3 * ((i * 37) % 10) / 10            # 가닥마다 조금씩 다르게
+                st_ = self._sp[k][i]
+                for _ in range(3):
+                    h = dt / 3
+                    st_[2] += (kk * (ax - st_[0]) - cc * st_[2]) * h
+                    st_[3] += (kk * (ay - st_[1]) - cc * st_[3]) * h
+                    st_[0] += st_[2] * h
+                    st_[1] += st_[3] * h
+                ph = i * 1.7 + (0.0 if k == 'hair' else 3.0)
+                dx = float(np.clip((st_[0] - ax) * gain, -mx, mx)) + amp * math.sin(t * fq + ph)
+                dy = float(np.clip((st_[1] - ay) * gain * 0.6, -mx, mx)) + (amp * 0.6 * math.sin(t * fq * 1.3 + ph)
+                                                                             if grp in ('ahoge', 'flick') else 0.0)
+                o.append((dx, dy))
+            offs[k] = o
+        self._sp_off = offs
+
+    def _strand_field(self, key, qx, qy, roll_h):
+        """가닥별 변형을 부드럽게 합친 이동량 (캔버스 좌표 입력/출력)"""
+        s = self.s
+        X = qx / s + CX0
+        Y = qy / s + CY0
+        sx = np.zeros_like(X); sy = np.zeros_like(Y); sw = np.zeros_like(X)
+        for (tip, root, wd, grp), (ox_, oy_) in zip(STRANDS[key], self._sp_off[key]):
+            vx, vy = tip[0] - root[0], tip[1] - root[1]
+            L2 = vx * vx + vy * vy
+            tt = ((X - root[0]) * vx + (Y - root[1]) * vy) / L2
+            tc = np.clip(tt, 0, 1)
+            px, py = root[0] + tc * vx, root[1] + tc * vy
+            d2 = (X - px) ** 2 + (Y - py) ** 2
+            w = np.exp(-d2 / (wd * wd)) * np.clip(tt, 0, 1) ** 1.6
+            # 갸웃하면 끝이 아래로 처짐 (가닥 길이만큼)
+            gx = roll_h * (Y - root[1]) * 0.3
+            sx += w * (ox_ + gx); sy += w * oy_; sw += w
+        n = np.maximum(1.0, sw)
+        return sx / n * s, sy / n * s
+
     def _warp_forward(self, img, ox, oy, F):
         """F(qx,qy)->(px,py): 원본 위치 -> 화면 위치 (캔버스 좌표). 거꾸로 찾아서 그림"""
         h, w = img.shape[:2]
@@ -351,7 +456,24 @@ class Rig:
                       [sa, ca, piv[1] - sa * piv[0] - ca * piv[1]], [0, 0, 1]], np.float32)
         Tm = np.array([[1, 0, p['body_x'] * s], [0, 1, 0], [0, 0, 1]], np.float32)
         BM = (Tm @ R @ S)[:2]
-        r = self._warp_affine(self.L['body'][0], bx, by, BM)
+        # 몸 돌리기: 원통처럼 가운데는 많이, 어깨 끝은 덜 움직임 (먼 쪽은 좁아짐)
+        byaw = float(p.get('body_yaw', 0.0))
+        BCX, BR = (512 - CX0) * s, 300.0 * s
+        bamp = byaw * BODY_TURN * s
+
+        def body_dx(qx):
+            u = np.clip((qx - BCX) / BR, -1.0, 1.0)
+            return bamp * np.sqrt(1.0 - u * u)
+
+        def body_F(qx, qy):
+            qx2 = qx + body_dx(qx)
+            return (BM[0, 0] * qx2 + BM[0, 1] * qy + BM[0, 2],
+                    BM[1, 0] * qx2 + BM[1, 1] * qy + BM[1, 2])
+        turn = abs(bamp) > 0.25
+        if turn:
+            r = self._warp_forward(self.L['body'][0], bx, by, body_F)
+        else:
+            r = self._warp_affine(self.L['body'][0], bx, by, BM)
         if r:
             layers.append(r)
         # ---- 관절: 목 아래(어깨) 관절에서 목이 곧게 기울고, 목 위 관절에서 머리가 돎
@@ -363,18 +485,18 @@ class Rig:
         RN = np.array([[cphi, -sphi, NBx - cphi * NBx + sphi * NBy],
                        [sphi, cphi, NBy - sphi * NBx - cphi * NBy], [0, 0, 1]], np.float32)
         BM3_ = np.vstack([BM, [0, 0, 1]]).astype(np.float32)
-        MN = (BM3_ @ RN)[:2]                                         # 목(곧은 막대)의 변환
+        TB = np.array([[1, 0, bamp], [0, 1, 0], [0, 0, 1]], np.float32)   # 목은 몸 가운데라 통째로 따라감
+        MN = (BM3_ @ TB @ RN)[:2]                                         # 목(곧은 막대)의 변환
         ntp = MN @ np.array([NTx, NTy, 1], np.float32)                # 목 위 관절의 새 위치
         st = dict(pivot=(NTx, NTy),
                   t=(float(ntp[0] - NTx + p['yaw'] * 3 * s),
-                     float(ntp[1] - NTy + (p['pitch'] * 5 + p['head_y'] * 0.3) * s)),
+                     float(ntp[1] - NTy + (p['pitch'] * 5 + p['head_y'] * 0.3 + HEAD_DROP) * s)),
                   roll=p['head_roll'] + broll, yaw=p['yaw'], pitch=p['pitch'])
         # ---- 목: 곧게 기울고, 맨 아래 옷깃 근처만 살처럼 살짝 이어짐
         T0 = lambda v: (v - CY0) * s
 
         def neck_F(qx, qy):
-            bxp = BM[0, 0] * qx + BM[0, 1] * qy + BM[0, 2]
-            byp = BM[1, 0] * qx + BM[1, 1] * qy + BM[1, 2]
+            bxp, byp = body_F(qx, qy)
             nxp = MN[0, 0] * qx + MN[0, 1] * qy + MN[0, 2]
             nyp = MN[1, 0] * qx + MN[1, 1] * qy + MN[1, 2]
             wgt = smoothstep(T0(800), T0(772), qy)                   # 772 위는 곧은 목, 아래는 몸
@@ -384,7 +506,7 @@ class Rig:
         if r:
             layers.append(r)
         img, ox, oy = self.L['collar']
-        r = self._warp_affine(img, ox, oy, BM)
+        r = self._warp_forward(img, ox, oy, body_F) if turn else self._warp_affine(img, ox, oy, BM)
         if r:
             layers.append(r)
 
@@ -403,11 +525,10 @@ class Rig:
                    amp * s * (np.sin(t * 1.25 + qx / s * 0.025) + 0.45 * np.sin(t * 2.1 + qx / s * 0.06))
 
         # ---- 뒷머리 (머리 뒤, 반대쪽으로 살짝 + 끝 흔들림)
+        self._strand_update(p, t)
+
         def back_extra(qx, qy):
-            wy = smoothstep(T(420), T(750), qy)
-            var, sw = strand(qx, 1.0)
-            gx = roll_h * (qy - T(300)) * 0.35
-            return (hx * 0.35 * var + sw * 0.6 + gx) * wy, hy * wy * 0.2
+            return self._strand_field('backhair', qx, qy, roll_h)
 
         img, ox, oy = self.L['backhair']
         r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
@@ -439,11 +560,7 @@ class Rig:
 
         # ---- 앞머리 (가닥마다 따로, 눈 위 가운데는 덜 움직이게)
         def hair_extra(qx, qy):
-            wy = smoothstep(T(260), T(650), qy)
-            cd = 0.5 + 0.5 * np.minimum(1.0, np.abs(qx - X(515)) / (220 * s))
-            var, sw = strand(qx, 1.3)
-            gx = roll_h * (qy - T(250)) * 0.30
-            return (hx * var * cd + sw * cd + gx) * wy, hy * wy * 0.4 * var
+            return self._strand_field('hair', qx, qy, roll_h)
         acc = int(p.get('acc', 0))                                  # 0 머리띠, 1 핀, 2 둘 다
         img, ox, oy = self.L['hair_pin' if acc in (1, 2) else 'hair']
         r = self._warp_head(img, ox, oy, 'hair', st, hair_extra)
@@ -475,7 +592,8 @@ class Rig:
         R2 = np.array([[ca2, -sa2, fx - ca2 * fx + sa2 * fy], [sa2, ca2, fy - sa2 * fx - ca2 * fy], [0, 0, 1]], np.float32)
         T2 = np.array([[1, 0, 0], [0, 1, -p['bird_hop'] * s], [0, 0, 1]], np.float32)
         BM3 = np.vstack([BM, [0, 0, 1]]).astype(np.float32)
-        M2 = (BM3 @ T2 @ R2 @ S2)[:2]
+        TB2 = np.array([[1, 0, float(body_dx(np.float32(fx)))], [0, 1, 0], [0, 0, 1]], np.float32)
+        M2 = (BM3 @ TB2 @ T2 @ R2 @ S2)[:2]
         r = self._warp_affine(img, ox, oy, M2)
         if r:
             layers.append(r)
@@ -505,7 +623,7 @@ def mouth_weights(mo, rnd, wide):
 
 
 def rest_params():
-    return dict(acc=0, smile_eye=0.0, m_round=0.0, m_wide=0.0,
+    return dict(acc=0, smile_eye=0.0, m_round=0.0, m_wide=0.0, hl_x=0.0, hl_y=0.0, body_yaw=0.0,
                 yaw=0.0, pitch=0.0, head_roll=0.0, head_x=0.0, head_y=0.0,
                 body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, mouth=0.0,
