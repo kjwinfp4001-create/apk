@@ -30,7 +30,7 @@ def settings_path():
 
 def load_settings():
     s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None, acc=0,
-             mic=False, vcam=False)
+             mic=False, vcam=False, fox=True, keys={})
     try:
         with open(settings_path(), encoding='utf-8') as f:
             s.update(json.load(f))
@@ -45,6 +45,28 @@ def save_settings(s):
             json.dump(s, f)
     except Exception:
         pass
+
+
+# 키 설정: 동작 이름 -> 기본 키 (pygame 키 이름, Ctrl 누르면 'ctrl+' 붙음)
+ACTIONS = [
+    ('bg', '배경 바꾸기', ['b']), ('recenter', '지금 자세를 정면으로', ['space']),
+    ('mirror', '좌우 반전', ['m']), ('smile', '눈웃음 고정', ['e']), ('acc', '머리 장식', ['p']),
+    ('camera', '카메라 켜기/끄기', ['c']), ('camnext', '다른 카메라', ['n']),
+    ('sizeup', '크기 키우기', ['=', '+', '[+]']), ('sizedown', '크기 줄이기', ['-', '[-]']),
+    ('top', '항상 위', ['t']), ('mic', '마이크 립싱크', ['v']), ('vcam', '가상 카메라', ['k']),
+    ('fox', '여우 빼기/끼기', ['ctrl+1']), ('help', '도움말', ['h', 'f1']),
+]
+MOD_KEYS = (pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
+            pygame.K_LMETA, pygame.K_RMETA, pygame.K_CAPSLOCK, pygame.K_NUMLOCK)
+
+
+def key_token(k, mod):
+    name = pygame.key.name(k)
+    return ('ctrl+' if mod & pygame.KMOD_CTRL else '') + name
+
+
+def pretty_key(tok):
+    return '+'.join(w.capitalize() if len(w) > 1 else w.upper() for w in tok.split('+')) if tok != '+' else '+'
 
 
 def clamp(v, a, b):
@@ -322,6 +344,8 @@ class App:
         self.korean = False
         self.drag = None
         self.help_until = time.time() + 8.0 if self.S.get('help', True) else 0
+        self.rb = None
+        self.build_keymap()
         self.toast = ('', 0.0)
         self.mic = Mic()
         self.vcam = VirtualCam()
@@ -425,65 +449,65 @@ class App:
         }.get(st, st)
 
     def draw_help(self):
-        L = [self.T('── 52Hz VTuber ──', '-- 52Hz VTuber --'),
-             self.T('B  배경 바꾸기 (초록/파랑/흰색/투명)', 'B  background'),
-             self.T('Space  지금 자세를 정면으로', 'Space  recenter'),
-             self.T('M  좌우 반전   E  눈웃음 고정', 'M  mirror   E  eye smile'),
-             self.T('P  머리 장식 (머리띠/핀/둘 다)', 'P  hair accessory'),
-             self.T('C  카메라 켜기/끄기   N  다른 카메라', 'C  camera on/off   N  next camera'),
-             self.T('+ / -  크기   T  항상 위', '+/-  size   T  always on top'),
-             self.T('V  마이크 립싱크 켜기/끄기', 'V  mic lip sync'),
-             self.T('K  가상 카메라 (줌·디스코드에서 카메라로)', 'K  virtual camera'),
-             self.T('H  도움말   Esc  끄기', 'H  help   Esc  quit'),
-             self.T('투명 모드: 끌어서 창 이동', 'transparent: drag to move'),
-             '',
-             self.status_text()]
+        L = [self.T('── 52Hz VTuber ──', '-- 52Hz VTuber --')]
+        for name, ko, _ in ACTIONS:
+            keys = self.keymap.get(name) or []
+            L.append((' / '.join(pretty_key(x) for x in keys[:2]) if keys else '-') + '   ' + ko)
+        L += [self.T('Ctrl+Shift+S  키 바꾸기', 'Ctrl+Shift+S  change keys'),
+              self.T('Esc  끄기   (투명 모드: 끌어서 창 이동)', 'Esc  quit'), '',
+              self.status_text()]
         self.draw_text_box(L, 10, 10, self.font_small)
 
     # ---- 키
     def on_key(self, k, mod):
         S = self.S
+        if (mod & pygame.KMOD_CTRL) and (mod & pygame.KMOD_SHIFT) and k == pygame.K_s:
+            self.rb = None if self.rb else dict(sel=0, wait=False)          # 키 바꾸기 창
+            return True
+        if self.rb is not None:
+            return self.on_key_rebind(k, mod)
         if k == pygame.K_ESCAPE:
             return False
-        if k == pygame.K_b:
+        act = self.action_for(k, mod)
+        if act == 'bg':
             self.remember_pos()
             S['bg'] = (S['bg'] + 1) % len(BGS)
             self.make_window()
             self.say(self.T('배경: ' + BGS[S['bg']][0],
                             'background: ' + ['green', 'blue', 'white', 'transparent'][S['bg']]))
-        elif k == pygame.K_p:
+        elif act == 'acc':
             S['acc'] = (int(S.get('acc', 0)) + 1) % 3
             self.say(self.T('머리 장식: ', 'hair: ') + [self.T('머리띠', 'headband'), self.T('핀', 'pin'), self.T('둘 다', 'both')][S['acc']])
-        elif k == pygame.K_e:
+        elif act == 'smile':
             self.motion.smile_lock = not self.motion.smile_lock
             self.say(self.T('눈웃음 고정 ', 'eye smile ') + ('ON' if self.motion.smile_lock else 'OFF'))
-        elif k == pygame.K_SPACE:
+        elif act == 'recenter':
             self.motion.recalibrate()
             self.say(self.T('정면 다시 맞춤', 'recentered'))
-        elif k == pygame.K_m:
+        elif act == 'mirror':
             S['mirror'] = not S['mirror']
             self.say(self.T('좌우 반전 ', 'mirror ') + ('ON' if not S['mirror'] else 'OFF'))
-        elif k == pygame.K_c:
+        elif act == 'camera':
             S['camera'] = not S.get('camera', True)
             self.tracker.enabled = S['camera']
             self.say(self.T('카메라 켜짐', 'camera on') if S['camera'] else self.T('카메라 꺼짐', 'camera off'))
-        elif k == pygame.K_n:
+        elif act == 'camnext':
             S['cam'] = (int(S.get('cam', 0)) + 1) % 4
             self.tracker.set_camera(S['cam'])
             self.motion.recalibrate()
             self.say(self.T('카메라 %d번' % S['cam'], 'camera #%d' % S['cam']))
-        elif k in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS, pygame.K_MINUS, pygame.K_KP_MINUS):
-            up = k in (pygame.K_PLUS, pygame.K_EQUALS, pygame.K_KP_PLUS)
+        elif act in ('sizeup', 'sizedown'):
+            up = act == 'sizeup'
             cur = min(range(len(HEIGHTS)), key=lambda i: abs(HEIGHTS[i] - S['height']))
             cur = clamp(cur + (1 if up else -1), 0, len(HEIGHTS) - 1)
             S['height'] = HEIGHTS[cur]
             self.remember_pos()
             self.make_window()
-        elif k == pygame.K_t:
+        elif act == 'top':
             S['top'] = not S.get('top', False)
             self.win.set_topmost(S['top'])
             self.say(self.T('항상 위 ', 'always on top ') + ('ON' if S['top'] else 'OFF'))
-        elif k == pygame.K_v:
+        elif act == 'mic':
             if self.mic.on:
                 self.mic.stop()
                 S['mic'] = False
@@ -494,7 +518,7 @@ class App:
             else:
                 S['mic'] = False
                 self.say(self.T('마이크를 못 열었어요', 'mic failed'), 4.0)
-        elif k == pygame.K_k:
+        elif act == 'vcam':
             if self.vcam.on:
                 self.vcam.stop()
                 S['vcam'] = False
@@ -505,10 +529,74 @@ class App:
             else:
                 S['vcam'] = False
                 self.say(self.T('가상 카메라 안 됨 — OBS Studio를 설치하면 돼요', 'install OBS Studio for virtual camera'), 5.0)
-        elif k == pygame.K_h or k == pygame.K_F1:
+        elif act == 'fox':
+            S['fox'] = not S.get('fox', True)
+            self.say(self.T('여우 끼움', 'fox on') if S['fox'] else self.T('여우 뺌', 'fox off'))
+        elif act == 'help':
             self.help_until = 0 if self.help_until > time.time() else time.time() + 1e9
             S['help'] = self.help_until > time.time()
         return True
+
+    def action_for(self, k, mod):
+        tok = key_token(k, mod)
+        for name, keys in self.keymap.items():
+            if tok in keys:
+                return name
+        return None
+
+    def build_keymap(self):
+        ov = self.S.get('keys') or {}
+        self.keymap = {n: list(ov.get(n, d)) for n, _, d in ACTIONS}
+
+    def on_key_rebind(self, k, mod):
+        rb = self.rb
+        if k == pygame.K_ESCAPE:
+            if rb['wait']:
+                rb['wait'] = False
+            else:
+                self.rb = None
+            return True
+        n = len(ACTIONS)
+        if not rb['wait']:
+            if k == pygame.K_UP:
+                rb['sel'] = (rb['sel'] - 1) % n
+            elif k == pygame.K_DOWN:
+                rb['sel'] = (rb['sel'] + 1) % n
+            elif k in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                rb['wait'] = True
+            elif k in (pygame.K_BACKSPACE, pygame.K_DELETE):
+                name, _, d = ACTIONS[rb['sel']]
+                (self.S.setdefault('keys', {})).pop(name, None)
+                self.build_keymap()
+                self.say(self.T('처음 키로 되돌림', 'reset'))
+            return True
+        if k in MOD_KEYS:
+            return True
+        tok = key_token(k, mod)
+        name = ACTIONS[rb['sel']][0]
+        keys = self.S.setdefault('keys', {})
+        for other in self.keymap:                         # 같은 키를 쓰던 다른 동작은 비움
+            if other != name and tok in self.keymap[other]:
+                keys[other] = [x for x in self.keymap[other] if x != tok]
+        keys[name] = [tok]
+        self.build_keymap()
+        rb['wait'] = False
+        self.say(self.T('키 바뀜: ', 'key set: ') + pretty_key(tok))
+        return True
+
+    def draw_rebind(self):
+        rb = self.rb
+        L = [self.T('── 키 바꾸기 ──', '-- key bindings --'),
+             self.T('↑↓ 고르기   Enter 바꾸기   Backspace 처음 키로', 'Up/Down select  Enter change  Backspace reset'),
+             self.T('Ctrl+Shift+S 또는 Esc 닫기', 'Ctrl+Shift+S / Esc close'), '']
+        for i, (name, ko, _) in enumerate(ACTIONS):
+            keys = self.keymap[name]
+            if rb['sel'] == i and rb['wait']:
+                ks = self.T('[ 바꿀 키를 누르세요 ]', '[ press a key ]')
+            else:
+                ks = ' / '.join(pretty_key(x) for x in keys) if keys else self.T('(없음)', '(none)')
+            L.append(('▶ ' if rb['sel'] == i else '   ') + ks + '   ' + ko)
+        self.draw_text_box(L, 10, 10, self.font_small)
 
     # ---- 반복
     def run(self):
@@ -550,6 +638,7 @@ class App:
             have = raw is not None and (now - rt) < 0.6 and self.tracker.enabled
             self.motion.update(raw, have, now, t, dt, self.S['mirror'])
             self.motion.p['acc'] = int(self.S.get('acc', 0))
+            self.motion.p['fox'] = 1.0 if self.S.get('fox', True) else 0.0
             self.motion.voice = self.mic.get() if self.mic.on else None
             # 그리기
             bg = BGS[self.S['bg']][1]
@@ -560,7 +649,9 @@ class App:
                 self.screen.blit(surf, (x, y), special_flags=pygame.BLEND_PREMULTIPLIED)
             if self.vcam.on:
                 self.vcam.send(self.screen)                     # 글자(도움말) 넣기 전에 보냄
-            if self.help_until > now:
+            if self.rb is not None:
+                self.draw_rebind()
+            elif self.help_until > now:
                 self.draw_help()
             elif self.S.get('help', True) and self.tracker.enabled and self.tracker.status != 'ok':
                 self.draw_text_box([self.status_text()], 8, 0, self.font_small, bottom=True)

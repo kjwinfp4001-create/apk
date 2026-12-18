@@ -11,6 +11,7 @@ NECK_BASE = (512.0, 790.0)                       # 목 아래 관절 (옷깃)
 NECK_TOP = (512.0, 712.0)                        # 목 위 관절 (머리)
 NECK_LEN = 85.0
 HEAD_DROP = 13.0                                 # 목 25% 짧게: 머리 전체를 아래로
+BACK_BEHIND_BODY = True                          # 뒷머리를 맨 뒤(몸·목 뒤)에 그림
 SHOW_BACKHAIR = False                            # 뒷머리·밑머리 레이어 (지금은 뺌)
 RIBBON_STRAND = 9                                # 리본이 따라 흔들릴 옆머리 가닥 (오른쪽 옆머리)
 BOW_KNOT = (701.0, 207.0)                        # 리본 매듭 (고리 흔들림 중심)
@@ -27,6 +28,11 @@ STRANDS = {
         ((275, 205), (380, 215), 18, 'flick'), ((840, 345), (760, 300), 18, 'flick'),
         ((583, 105), (565, 190), 14, 'ahoge'),
     ],
+    # 여우 (귀·꼬리) — 새 여우 그림 기준 좌표
+    'fox': [
+        ((177, 667), (231, 739), 24, 'ear'), ((343, 614), (336, 729), 24, 'ear'),
+        ((146, 789), (246, 824), 36, 'tail'), ((160, 852), (251, 834), 36, 'tail'), ((181, 884), (261, 842), 34, 'tail'),
+    ],
     'backhair': [
         ((250, 547), (300, 420), 30, 'back'), ((324, 653), (350, 430), 28, 'back'), ((366, 705), (380, 450), 28, 'back'),
         ((404, 739), (410, 470), 26, 'back'), ((440, 745), (440, 480), 26, 'back'),
@@ -41,10 +47,13 @@ STRAND_GROUP = {
     'flick': (60.0, 2.5, 0.65, 9.0, 0.6, 1.4),
     'ahoge': (55.0, 1.8, 1.6, 22.0, 2.0, 1.9),
     'back':  (30.0, 3.0, 1.0, 16.0, 1.0, 0.85),
+    'ear':   (45.0, 3.8, 1.8, 13.0, 1.1, 1.15),
+    'tail':  (36.0, 3.0, 2.3, 22.0, 2.0, 1.0),
 }
 STRAND_OWN = 0.6                                 # 가닥 자기 움직임 비율 (나머지는 이웃 가닥 따라감)
 STRAND_MIX = 110.0                               # 이 거리 안의 가닥끼리 움직임 섞기
 STRAND_WIDE = 2.8                                # 가닥 영향 넓이(제곱 배율)
+EYE_K, EYE_IN = 1.0, 0.0                          # 눈 크기 비율, 미간 좁힘(px)
 CHIN, CHIN_Y = 0.12, 600.0                       # 턱 줄이기 비율, 시작 높이
 
 
@@ -320,6 +329,19 @@ class Rig:
         dx, dy = X - px - tx, Y - py - ty
         qx = ca * dx + sa * dy + px
         qy = -sa * dx + ca * dy + py
+        if name == 'face' and (EYE_K != 1.0 or EYE_IN != 0.0):
+            # 눈 조금 작게 + 미간 좁히기 (눈 중심 기준 축소, 가운데로 이동)
+            mxc = (self.eye_c['L'][0] + self.eye_c['R'][0]) / 2
+            for sd, sg in (('L', 1), ('R', -1)):
+                ecx, ecy = self.eye_c[sd]
+                cxs0, cys0 = (ecx - CX0) * s, (ecy - CY0) * s          # 원본 눈 중심
+                cxo = cxs0 + sg * EYE_IN * s                            # 옮긴 눈 중심
+                rr = np.sqrt(((qx - cxo) / (105 * s)) ** 2 + ((qy - cys0) / (80 * s)) ** 2)
+                wgt = 1.0 - smoothstep(1.0, 1.6, rr)
+                nx = cxs0 + (qx - cxo) / EYE_K
+                ny = cys0 + (qy - cys0) / EYE_K
+                qx = qx + (nx - qx) * wgt
+                qy = qy + (ny - qy) * wgt
         # 구 모양 돌리기
         # 좌우 돌리기: 원기둥처럼 (같은 세로줄은 위아래 상관없이 같이 움직임 -> 턱·볼선도 이목구비와 같이 돎)
         fx = np.clip(1.0 - ((qx - cxs) / rxs) ** 2, 0, 1)
@@ -560,6 +582,7 @@ class Rig:
         def under_extra(qx, qy):
             dx, dy = self._strand_field('backhair', qx, qy, roll_h)
             return dx * 0.5, dy * 0.5
+        n_back0 = len(layers)
         if SHOW_BACKHAIR:
             img, ox, oy = self.L['hair_under']
             r = self._warp_head(img, ox, oy, 'backhair', st, under_extra)
@@ -570,6 +593,10 @@ class Rig:
             r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
             if r:
                 layers.append(r)
+            if BACK_BEHIND_BODY:                                     # 뒷머리는 몸·목보다 뒤
+                back = layers[n_back0:]
+                del layers[n_back0:]
+                layers[0:0] = back
 
         # ---- 머리(살): 턱
         def head_extra(qx, qy):
@@ -634,23 +661,29 @@ class Rig:
             r = self._warp_head(img, ox, oy, 'headband', st, band_extra)
             if r:
                 layers.append(r)
-        # ---- 새 (몸 따라 + 콩콩)
-        img, ox, oy = self.L['bird']
-        h, w = img.shape[:2]
-        fx, fy = ox + w * 0.48, oy + h * 0.92                 # 발 위치
-        sq = p['bird_sq']
-        ang = p['bird_rot']
-        ca2, sa2 = math.cos(ang), math.sin(ang)
-        # 발 기준: 납작/늘림 -> 회전 -> 들썩
-        S2 = np.array([[1 + sq * 0.5, 0, fx * (-sq * 0.5)], [0, 1 - sq, fy * sq], [0, 0, 1]], np.float32)
-        R2 = np.array([[ca2, -sa2, fx - ca2 * fx + sa2 * fy], [sa2, ca2, fy - sa2 * fx - ca2 * fy], [0, 0, 1]], np.float32)
-        T2 = np.array([[1, 0, 0], [0, 1, -p['bird_hop'] * s], [0, 0, 1]], np.float32)
-        BM3 = np.vstack([BM, [0, 0, 1]]).astype(np.float32)
-        TB2 = np.array([[1, 0, float(body_dx(np.float32(fx)))], [0, 1, 0], [0, 0, 1]], np.float32)
-        M2 = (BM3 @ TB2 @ T2 @ R2 @ S2)[:2]
-        r = self._warp_affine(img, ox, oy, M2)
-        if r:
-            layers.append(r)
+        # ---- 여우 (몸 따라 + 콩콩, 귀·꼬리는 앞머리처럼 흔들림)
+        if p.get('fox', 1.0) > 0.5:
+            img, ox, oy = self.L['bird']
+            h, w = img.shape[:2]
+            fx, fy = ox + w * 0.48, oy + h * 0.92                 # 발 위치
+            sq = p['bird_sq']
+            ang = p['bird_rot']
+            ca2, sa2 = math.cos(ang), math.sin(ang)
+            S2 = np.array([[1 + sq * 0.5, 0, fx * (-sq * 0.5)], [0, 1 - sq, fy * sq], [0, 0, 1]], np.float32)
+            R2 = np.array([[ca2, -sa2, fx - ca2 * fx + sa2 * fy], [sa2, ca2, fy - sa2 * fx - ca2 * fy], [0, 0, 1]], np.float32)
+            T2 = np.array([[1, 0, 0], [0, 1, -p['bird_hop'] * s], [0, 0, 1]], np.float32)
+            BM3 = np.vstack([BM, [0, 0, 1]]).astype(np.float32)
+            TB2 = np.array([[1, 0, float(body_dx(np.float32(fx)))], [0, 1, 0], [0, 0, 1]], np.float32)
+            M2 = BM3 @ TB2 @ T2 @ R2 @ S2
+
+            def fox_F(qx, qy):
+                dx_, dy_ = self._strand_field('fox', qx, qy, 0.0)
+                ux, uy = qx + dx_, qy + dy_
+                return (M2[0, 0] * ux + M2[0, 1] * uy + M2[0, 2],
+                        M2[1, 0] * ux + M2[1, 1] * uy + M2[1, 2])
+            r = self._warp_forward(img, ox, oy, fox_F)
+            if r:
+                layers.append(r)
         return layers
 
 
@@ -682,4 +715,4 @@ def rest_params():
                 body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, mouth=0.0,
                 hair_dx=0.0, hair_dy=0.0, rib_dx=0.0, rib_dy=0.0,
-                bird_hop=0.0, bird_sq=0.0, bird_rot=0.0)
+                bird_hop=0.0, bird_sq=0.0, bird_rot=0.0, fox=1.0)
