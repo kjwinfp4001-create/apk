@@ -39,6 +39,8 @@ STRAND_GROUP = {
     'ahoge': (55.0, 1.8, 1.6, 22.0, 2.0, 1.9),
     'back':  (30.0, 3.0, 1.0, 16.0, 1.0, 0.85),
 }
+STRAND_MIX = 110.0                               # 이 거리 안의 가닥끼리 움직임 섞기
+STRAND_WIDE = 4.0                                # 가닥 영향 넓이(제곱 배율)
 CHIN, CHIN_Y = 0.12, 600.0                       # 턱 줄이기 비율, 시작 높이
 
 
@@ -369,7 +371,16 @@ class Rig:
                 dy = float(np.clip((st_[1] - ay) * gain * 0.6, -mx, mx)) + (amp * 0.6 * math.sin(t * fq * 1.3 + ph)
                                                                              if grp in ('ahoge', 'flick') else 0.0)
                 o.append((dx, dy))
-            offs[k] = o
+            # 옆 가닥끼리 너무 따로 놀면 머리카락이 접혀 보여서, 가까운 가닥끼리 움직임을 섞음
+            tips = [st[0] for st in lst]
+            sm = []
+            for i, ti in enumerate(tips):
+                sx = sy = sw = 0.0
+                for j, tj in enumerate(tips):
+                    w = math.exp(-((ti[0] - tj[0]) ** 2 + (ti[1] - tj[1]) ** 2) / (STRAND_MIX ** 2))
+                    sx += w * o[j][0]; sy += w * o[j][1]; sw += w
+                sm.append((sx / sw, sy / sw))
+            offs[k] = sm
         self._sp_off = offs
 
     def _strand_field(self, key, qx, qy, roll_h):
@@ -383,9 +394,10 @@ class Rig:
             L2 = vx * vx + vy * vy
             tt = ((X - root[0]) * vx + (Y - root[1]) * vy) / L2
             tc = np.clip(tt, 0, 1)
-            px, py = root[0] + tc * vx, root[1] + tc * vy
+            te = np.maximum(tt, 0)                                 # 끝 너머로는 계속 이어지게 (끝에서 접히지 않게)
+            px, py = root[0] + te * vx, root[1] + te * vy
             d2 = (X - px) ** 2 + (Y - py) ** 2
-            w = np.exp(-d2 / (wd * wd)) * np.clip(tt, 0, 1) ** 1.6
+            w = np.exp(-d2 / (wd * wd * STRAND_WIDE)) * np.clip(tt, 0, 1) ** 1.6
             # 갸웃하면 끝이 아래로 처짐 (가닥 길이만큼)
             gx = roll_h * (Y - root[1]) * 0.3
             sx += w * (ox_ + gx); sy += w * oy_; sw += w
