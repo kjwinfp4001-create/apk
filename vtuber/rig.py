@@ -674,7 +674,7 @@ class Rig:
             T2 = np.array([[1, 0, 0], [0, 1, -p['bird_hop'] * s], [0, 0, 1]], np.float32)
             BM3 = np.vstack([BM, [0, 0, 1]]).astype(np.float32)
             TB2 = np.array([[1, 0, float(body_dx(np.float32(fx)))], [0, 1, 0], [0, 0, 1]], np.float32)
-            M2 = BM3 @ TB2 @ T2 @ R2 @ S2
+            M2 = BM3 @ TB2                                         # 몸에 딱 붙음 (콩콩·기울임 없음)
 
             def fox_F(qx, qy):
                 dx_, dy_ = self._strand_field('fox', qx, qy, 0.0)
