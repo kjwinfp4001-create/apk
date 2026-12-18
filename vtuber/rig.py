@@ -11,6 +11,7 @@ NECK_BASE = (512.0, 790.0)                       # 목 아래 관절 (옷깃)
 NECK_TOP = (512.0, 712.0)                        # 목 위 관절 (머리)
 NECK_LEN = 85.0
 HEAD_DROP = 13.0                                 # 목 25% 짧게: 머리 전체를 아래로
+RIBBON_STRAND = 9                                # 리본이 따라 흔들릴 옆머리 가닥 (오른쪽 옆머리)
 BOW_KNOT = (701.0, 207.0)                        # 리본 매듭 (고리 흔들림 중심)
 BODY_TURN = 16.0                                 # 몸 돌리기 최대 이동(px)
 
@@ -597,26 +598,27 @@ class Rig:
         if r:
             layers.append(r)
         # ---- 머리띠 (리본 꼬리 흔들림)
-        rx_, ry_ = p['rib_dx'] * s, p['rib_dy'] * s
-        rsway = math.sin(t * 1.7 + 1.0) * 2.0 * s
+        # 리본은 옆머리(오른쪽 옆머리 가닥)와 똑같이 흔들림
+        sdx, sdy = self._sp_off['hair'][RIBBON_STRAND]
+        rx_, ry_ = sdx * s, sdy * s
+        rsway = 0.0
 
         # 리본 고리(튀어나온 부분): 매듭을 중심으로 살짝 돌며 흔들림 (머리 움직임에 늦게 따라옴)
-        bth = float(np.clip(p['rib_dx'] * 0.006, -0.14, 0.14)) + 0.035 * math.sin(t * 2.3 + 0.4) - roll_h * 0.35
-        bth2 = 0.025 * math.sin(t * 3.1 + 2.0)                       # 왼쪽·오른쪽 고리가 조금 어긋나게
+        bth = float(np.clip(sdx / 90.0, -0.35, 0.35)) - roll_h * 0.35   # 고리 끝이 옆머리만큼 움직이게 (고리 길이 약 90)
+        bth2 = 0.0   
         KX, KY = (BOW_KNOT[0] - CX0) * s, (BOW_KNOT[1] - CY0) * s
 
         def band_extra(qx, qy):
-            w = smoothstep((300 - CY0) * s, (630 - CY0) * s, qy) * smoothstep((735 - CX0) * s, (790 - CX0) * s, qx)
-            root = (300 - CY0) * s
-            gx = roll_h * (qy - root) * 0.45
-            dx, dy = (rx_ + rsway + gx) * w, ry_ * w * 0.4
-            # 리본 고리
+            # 리본(고리+꼬리)은 매듭을 중심으로 돎. 매듭에서 멀수록 각도는 줄여서 끝은 옆머리만큼(sdx) 움직임
             X = qx / s + CX0; Y = qy / s + CY0
+            w = smoothstep(300, 630, Y) * smoothstep(735, 790, X)
+            gx = roll_h * (qy - (300 - CY0) * s) * 0.45                 # 갸웃하면 꼬리 처짐
+            dx, dy = gx * w, ry_ * w * 0.4
             d = np.sqrt((X - BOW_KNOT[0]) ** 2 + (Y - BOW_KNOT[1]) ** 2)
             yc = 0.001975 * (X - 525) ** 2 + 147                    # 머리띠 띠 가운데 선 (왼쪽)
             not_band = np.where(X < 700, smoothstep(26, 40, np.abs(Y - yc)), 1.0)
-            wb = smoothstep(22, 95, d) * not_band * (1 - smoothstep(280, 325, Y)) * smoothstep(585, 615, X)
-            th = bth + np.where(X < BOW_KNOT[0], bth2, -bth2)
+            wb = smoothstep(22, 95, d) * not_band * smoothstep(585, 615, X)
+            th = bth * np.minimum(1.0, 90.0 / np.maximum(d, 1.0))
             ux, uy = qx - KX, qy - KY
             ct, st_ = np.cos(th), np.sin(th)
             dx = dx + wb * (ct * ux - st_ * uy - ux)
