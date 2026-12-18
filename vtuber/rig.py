@@ -11,6 +11,7 @@ NECK_BASE = (512.0, 790.0)                       # 목 아래 관절 (옷깃)
 NECK_TOP = (512.0, 712.0)                        # 목 위 관절 (머리)
 NECK_LEN = 85.0
 HEAD_DROP = 13.0                                 # 목 25% 짧게: 머리 전체를 아래로
+BOW_KNOT = (701.0, 207.0)                        # 리본 매듭 (고리 흔들림 중심)
 BODY_TURN = 16.0                                 # 몸 돌리기 최대 이동(px)
 
 # 머리카락 가닥 (끝 좌표, 뿌리 좌표, 굵기, 무리) - 1024 기준
@@ -599,11 +600,28 @@ class Rig:
         rx_, ry_ = p['rib_dx'] * s, p['rib_dy'] * s
         rsway = math.sin(t * 1.7 + 1.0) * 2.0 * s
 
+        # 리본 고리(튀어나온 부분): 매듭을 중심으로 살짝 돌며 흔들림 (머리 움직임에 늦게 따라옴)
+        bth = float(np.clip(p['rib_dx'] * 0.006, -0.14, 0.14)) + 0.035 * math.sin(t * 2.3 + 0.4) - roll_h * 0.35
+        bth2 = 0.025 * math.sin(t * 3.1 + 2.0)                       # 왼쪽·오른쪽 고리가 조금 어긋나게
+        KX, KY = (BOW_KNOT[0] - CX0) * s, (BOW_KNOT[1] - CY0) * s
+
         def band_extra(qx, qy):
             w = smoothstep((300 - CY0) * s, (630 - CY0) * s, qy) * smoothstep((735 - CX0) * s, (790 - CX0) * s, qx)
             root = (300 - CY0) * s
             gx = roll_h * (qy - root) * 0.45
-            return (rx_ + rsway + gx) * w, ry_ * w * 0.4
+            dx, dy = (rx_ + rsway + gx) * w, ry_ * w * 0.4
+            # 리본 고리
+            X = qx / s + CX0; Y = qy / s + CY0
+            d = np.sqrt((X - BOW_KNOT[0]) ** 2 + (Y - BOW_KNOT[1]) ** 2)
+            yc = 0.001975 * (X - 525) ** 2 + 147                    # 머리띠 띠 가운데 선 (왼쪽)
+            not_band = np.where(X < 700, smoothstep(26, 40, np.abs(Y - yc)), 1.0)
+            wb = smoothstep(22, 95, d) * not_band * (1 - smoothstep(280, 325, Y)) * smoothstep(585, 615, X)
+            th = bth + np.where(X < BOW_KNOT[0], bth2, -bth2)
+            ux, uy = qx - KX, qy - KY
+            ct, st_ = np.cos(th), np.sin(th)
+            dx = dx + wb * (ct * ux - st_ * uy - ux)
+            dy = dy + wb * (st_ * ux + ct * uy - uy)
+            return dx, dy
         if acc in (0, 2):
             img, ox, oy = self.L['headband']
             r = self._warp_head(img, ox, oy, 'headband', st, band_extra)
