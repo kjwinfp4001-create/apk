@@ -4,6 +4,44 @@ import math, threading, time
 import numpy as np
 
 
+def formants(x, sr):
+    """소리에서 모음 소리 높낮이(F1, F2)를 찾음 (LPC). 못 찾으면 None"""
+    x = np.asarray(x, np.float64)
+    x = x - x.mean()
+    if len(x) < 256 or np.max(np.abs(x)) < 1e-5:
+        return None
+    x = np.append(x[0], x[1:] - 0.97 * x[:-1]) * np.hamming(len(x))
+    order = int(sr / 1000) + 2
+    r = np.correlate(x, x, 'full')[len(x) - 1:len(x) + order]
+    if r[0] <= 0:
+        return None
+    r[0] *= 1.0001
+    try:
+        R = np.array([[r[abs(i - j)] for j in range(order)] for i in range(order)])
+        a = np.linalg.solve(R, r[1:order + 1])
+    except Exception:
+        return None
+    roots = np.roots(np.concatenate(([1.0], -a)))
+    roots = roots[np.imag(roots) > 0.01]
+    ang = np.arctan2(np.imag(roots), np.real(roots))
+    fr = ang * sr / (2 * np.pi)
+    bw = -sr / np.pi * np.log(np.abs(roots) + 1e-9)
+    ok = (fr > 220) & (fr < 3600) & (bw < 450)
+    fr = np.sort(fr[ok])
+    if len(fr) < 2:
+        return None
+    return float(fr[0]), float(fr[1])
+
+
+def vowel_shape(f1, f2):
+    """(F1, F2) -> (입 크기 곱, 우/오 쪽, 이 쪽)"""
+    cl = lambda v: min(max(v, 0.0), 1.0)
+    openness = 0.4 + 0.6 * cl((f1 - 320.0) / 450.0)           # 아는 크게, 이·우는 작게
+    rnd = cl((1250.0 - f2) / 450.0) * cl((700.0 - f1) / 250.0 + 0.4)    # 우·오: F2 낮음
+    wid = cl((f2 - 1750.0) / 650.0) * cl((650.0 - f1) / 250.0 + 0.3)    # 이·에: F2 높음
+    return openness, rnd, wid
+
+
 class Mic:
     """마이크 소리 크기 -> 입 벌림 (0~1), 소리 높낮이 -> 이/오 모양"""
 
@@ -15,6 +53,8 @@ class Mic:
         self.error = ''
         self.stream = None
         self.floor = -55.0        # 주변 소음 (자동으로 맞춰짐)
+        self.buf = np.zeros(0, np.float32)
+        self.fhist = []
         self.lock = threading.Lock()
 
     def start(self):
@@ -38,20 +78,36 @@ class Mic:
                 t = (db - (self.floor + 6.0)) / 26.0
                 t = min(max(t, 0.0), 1.0)
                 lv = t * t * (3 - 2 * t)
-                # 소리 높낮이: 낮은 소리 많으면 오/우, 높은 소리 많으면 이
+                # 모음 구분: 소리에서 F1·F2를 찾아 입 모양 결정 (못 찾으면 예전 방식)
+                self.buf = np.concatenate((self.buf, x))[-1024:]
                 rnd = wid = 0.0
-                if lv > 0.05:
-                    sp = np.abs(np.fft.rfft(x * np.hanning(len(x))))
-                    f = np.fft.rfftfreq(len(x), 1.0 / sr)
-                    lo = sp[(f > 250) & (f < 900)].sum()
-                    hi = sp[(f > 1800) & (f < 4000)].sum()
-                    r = hi / (lo + 1e-6)
-                    rnd = min(max((0.12 - r) / 0.08, 0.0), 1.0)
-                    wid = min(max((r - 0.35) / 0.3, 0.0), 1.0)
+                opn = 1.0
+                if lv > 0.05 and len(self.buf) >= 768:
+                    ff = formants(self.buf, sr)
+                    if ff is not None:
+                        self.fhist.append(ff)
+                        self.fhist = self.fhist[-3:]
+                        f1 = float(np.median([a for a, _ in self.fhist]))
+                        f2 = float(np.median([b for _, b in self.fhist]))
+                        opn, rnd, wid = vowel_shape(f1, f2)
+                    else:
+                        sp = np.abs(np.fft.rfft(x * np.hanning(len(x))))
+                        f = np.fft.rfftfreq(len(x), 1.0 / sr)
+                        lo = sp[(f > 250) & (f < 900)].sum()
+                        hi = sp[(f > 1800) & (f < 4000)].sum()
+                        r = hi / (lo + 1e-6)
+                        rnd = min(max((0.12 - r) / 0.08, 0.0), 1.0)
+                        wid = min(max((r - 0.35) / 0.3, 0.0), 1.0)
+                        opn = 0.6
+                else:
+                    self.fhist = []
+                lv *= opn
+                # 입 벌림: 열 때는 빠르게, 닫을 때는 살짝 천천히 (말할 때 자연스럽게)
+                a_ = 0.75 if lv > self.level else 0.35
                 with self.lock:
-                    self.level = lv
-                    self.round += (rnd - self.round) * 0.3
-                    self.wide += (wid - self.wide) * 0.3
+                    self.level += (lv - self.level) * a_
+                    self.round += (rnd - self.round) * 0.4
+                    self.wide += (wid - self.wide) * 0.4
 
             self.stream = sd.InputStream(channels=1, samplerate=sr, blocksize=512, dtype='float32', callback=cb)
             self.stream.start()
