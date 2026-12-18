@@ -206,33 +206,28 @@ class Rig:
         boxes = self.meta['mouth_boxes']
         tot = sum(W6)
         tb = [sum(W6[k] * boxes[k][j] for k in range(6)) / tot for j in range(4)]
-        wc = W6[0]
-        S = 1.0 - wc
-        a_line = 1.0 - _ss(0.15, 0.6, S)
-        if a_line > 0.003:
+        # 잔상 없이: 한 번에 한 장만 그리고, 크기·위치는 섞인 값(tb)으로 이어지게
+        S = 1.0 - W6[0]
+        if S < 0.12:
             m, mx, my = self.f_mouths[0]
-            _over(out, m * a_line if a_line < 0.997 else m, mx, my)
-        if S > 0.003:
-            grp = np.zeros_like(out)
-            order = sorted([k for k in range(1, 6) if W6[k] > 0.003], key=lambda k: -W6[k])
-            acc = 0.0
+            _over(out, m, mx, my)
+        else:
+            prev = getattr(self, '_mouth_k', 1)
+            k = max(range(1, 6), key=lambda i: W6[i])
+            if prev in range(1, 6) and W6[prev] > W6[k] - 0.1:
+                k = prev                                     # 비슷할 때는 그대로 (깜빡임 방지)
+            self._mouth_k = k
             tcx, tty = (tb[0] + tb[2]) / 2, tb[1]
             tw, th = max(tb[2] - tb[0], 1.0), max(tb[3] - tb[1], 1.0)
-            for k in order:
-                acc += W6[k]
-                al = W6[k] / acc
-                m, mx, my = self.f_mouths[k]
-                bx0, by0, bx1, by1 = boxes[k]
-                sxk, syk = tw / (bx1 - bx0), th / (by1 - by0)
-                # 그림의 위 가운데 -> 목표 상자의 위 가운데
-                acx, acy = ((bx0 + bx1) / 2 - FX0) * s, (by0 - FY0) * s
-                dcx, dcy = (tcx - FX0) * s, (tty - FY0) * s
-                Mm = np.float32([[sxk, 0, dcx + sxk * (mx - acx)], [0, syk, dcy + syk * (my - acy)]])
-                w = cv2.warpAffine(m, Mm, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
-                                   borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-                _over(grp, w * al if al < 0.997 else w, 0, 0)
-            ga = _ss(0.0, 0.3, S)
-            _over(out, grp * ga if ga < 0.997 else grp, 0, 0)
+            m, mx, my = self.f_mouths[k]
+            bx0, by0, bx1, by1 = boxes[k]
+            sxk, syk = tw / (bx1 - bx0), th / (by1 - by0)
+            acx, acy = ((bx0 + bx1) / 2 - FX0) * s, (by0 - FY0) * s
+            dcx, dcy = (tcx - FX0) * s, (tty - FY0) * s
+            Mm = np.float32([[sxk, 0, dcx + sxk * (mx - acx)], [0, syk, dcy + syk * (my - acy)]])
+            w = cv2.warpAffine(m, Mm, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
+                               borderMode=cv2.BORDER_CONSTANT, borderValue=0)
+            _over(out, w, 0, 0)
         return out
 
     # ------------------------------------------------------------ 변형 그리기
