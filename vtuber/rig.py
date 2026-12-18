@@ -11,6 +11,7 @@ NECK_BASE = (512.0, 790.0)                       # 목 아래 관절 (옷깃)
 NECK_TOP = (512.0, 712.0)                        # 목 위 관절 (머리)
 NECK_LEN = 85.0
 HEAD_DROP = 13.0                                 # 목 25% 짧게: 머리 전체를 아래로
+SHOW_BACKHAIR = False                            # 뒷머리·밑머리 레이어 (지금은 뺌)
 RIBBON_STRAND = 9                                # 리본이 따라 흔들릴 옆머리 가닥 (오른쪽 옆머리)
 BOW_KNOT = (701.0, 207.0)                        # 리본 매듭 (고리 흔들림 중심)
 BODY_TURN = 16.0                                 # 몸 돌리기 최대 이동(px)
@@ -557,14 +558,16 @@ class Rig:
         def under_extra(qx, qy):
             dx, dy = self._strand_field('backhair', qx, qy, roll_h)
             return dx * 0.5, dy * 0.5
-        img, ox, oy = self.L['hair_under']
-        r = self._warp_head(img, ox, oy, 'backhair', st, under_extra)
-        if r:
-            layers.append(r)
-        img, ox, oy = self.L['backhair']
-        r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
-        if r:
-            layers.append(r)
+        if SHOW_BACKHAIR:
+            img, ox, oy = self.L['hair_under']
+            r = self._warp_head(img, ox, oy, 'backhair', st, under_extra)
+            if r:
+                layers.append(r)
+        if SHOW_BACKHAIR:
+            img, ox, oy = self.L['backhair']
+            r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
+            if r:
+                layers.append(r)
 
         # ---- 머리(살): 턱
         def head_extra(qx, qy):
@@ -604,23 +607,23 @@ class Rig:
         rsway = 0.0
 
         # 리본 고리(튀어나온 부분): 매듭을 중심으로 살짝 돌며 흔들림 (머리 움직임에 늦게 따라옴)
-        bth = float(np.clip(sdx / 90.0, -0.35, 0.35)) - roll_h * 0.35   # 고리 끝이 옆머리만큼 움직이게 (고리 길이 약 90)
+        bth = float(np.clip(sdx / 90.0 * 0.22, -0.08, 0.08)) - roll_h * 0.1   # 고리는 살짝만
         bth2 = 0.0   
         KX, KY = (BOW_KNOT[0] - CX0) * s, (BOW_KNOT[1] - CY0) * s
 
         def band_extra(qx, qy):
-            # 리본(고리+꼬리)은 매듭을 중심으로 돎. 매듭에서 멀수록 각도는 줄여서 끝은 옆머리만큼(sdx) 움직임
             X = qx / s + CX0; Y = qy / s + CY0
-            w = smoothstep(300, 630, Y) * smoothstep(735, 790, X)
-            gx = roll_h * (qy - (300 - CY0) * s) * 0.45                 # 갸웃하면 꼬리 처짐
-            dx, dy = gx * w, ry_ * w * 0.4
+            # 꼬리: 옆머리 가닥처럼 매듭 쪽은 거의 그대로, 끝으로 갈수록 크게 흔들림
+            tw = np.clip((Y - 230) / 380.0, 0, 1) ** 1.3 * smoothstep(712, 745, X)
+            gx = roll_h * (qy - (230 - CY0) * s) * 0.45 * tw              # 갸웃하면 꼬리 처짐
+            dx = (rx_ * tw + gx); dy = ry_ * tw * 0.4
+            # 고리: 매듭을 중심으로 아주 살짝만 돎 (리본은 빳빳해서)
             d = np.sqrt((X - BOW_KNOT[0]) ** 2 + (Y - BOW_KNOT[1]) ** 2)
             yc = 0.001975 * (X - 525) ** 2 + 147                    # 머리띠 띠 가운데 선 (왼쪽)
             not_band = np.where(X < 700, smoothstep(26, 40, np.abs(Y - yc)), 1.0)
-            wb = smoothstep(22, 95, d) * not_band * smoothstep(585, 615, X)
-            th = bth * np.minimum(1.0, 90.0 / np.maximum(d, 1.0))
+            wb = smoothstep(22, 95, d) * not_band * smoothstep(585, 615, X) * (1 - smoothstep(260, 310, Y))
             ux, uy = qx - KX, qy - KY
-            ct, st_ = np.cos(th), np.sin(th)
+            ct, st_ = math.cos(bth), math.sin(bth)
             dx = dx + wb * (ct * ux - st_ * uy - ux)
             dy = dy + wb * (st_ * ux + ct * uy - uy)
             return dx, dy
