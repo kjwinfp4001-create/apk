@@ -39,8 +39,9 @@ STRAND_GROUP = {
     'ahoge': (55.0, 1.8, 1.6, 22.0, 2.0, 1.9),
     'back':  (30.0, 3.0, 1.0, 16.0, 1.0, 0.85),
 }
+STRAND_OWN = 0.6                                 # 가닥 자기 움직임 비율 (나머지는 이웃 가닥 따라감)
 STRAND_MIX = 110.0                               # 이 거리 안의 가닥끼리 움직임 섞기
-STRAND_WIDE = 4.0                                # 가닥 영향 넓이(제곱 배율)
+STRAND_WIDE = 2.8                                # 가닥 영향 넓이(제곱 배율)
 CHIN, CHIN_Y = 0.12, 600.0                       # 턱 줄이기 비율, 시작 높이
 
 
@@ -90,7 +91,7 @@ class Rig:
             self.meta = json.load(f)
         self.src = {}
         for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static',
-                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash', 'hair_pin', 'neck', 'collar',
+                  'backhair', 'smile_eyes', 'smile_blush', 'lowerlash', 'hair_pin', 'neck', 'collar', 'hair_under',
                   'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
@@ -108,7 +109,7 @@ class Rig:
         self.W, self.H = int(round(CW * s)), int(round(CH * s))
         P = self.meta['parts']
         self.L = {}
-        for n in ('body', 'neck', 'collar', 'backhair', 'head', 'hair', 'hair_pin', 'headband', 'bird'):
+        for n in ('body', 'neck', 'collar', 'hair_under', 'backhair', 'head', 'hair', 'hair_pin', 'headband', 'bird'):
             x, y, w, h = P[n]
             self.L[n] = (_resize(self.src[n], s).astype(np.uint8), (x - CX0) * s, (y - CY0) * s)
         # 얼굴 작업 영역 (크기 s)
@@ -358,7 +359,9 @@ class Rig:
             o = []
             for i, (tip, root, wd, grp) in enumerate(lst):
                 kk, cc, gain, mx, amp, fq = STRAND_GROUP[grp]
-                kk *= 0.85 + 0.3 * ((i * 37) % 10) / 10            # 가닥마다 조금씩 다르게
+                vr = ((i * 37 + (0 if k == 'hair' else 5)) % 10) / 10
+                kk *= 0.7 + 0.6 * vr                                # 가닥마다 반동 속도 다르게
+                cc *= 0.85 + 0.3 * (1 - vr)
                 st_ = self._sp[k][i]
                 for _ in range(3):
                     h = dt / 3
@@ -377,9 +380,15 @@ class Rig:
             for i, ti in enumerate(tips):
                 sx = sy = sw = 0.0
                 for j, tj in enumerate(tips):
+                    if j == i:
+                        continue
                     w = math.exp(-((ti[0] - tj[0]) ** 2 + (ti[1] - tj[1]) ** 2) / (STRAND_MIX ** 2))
                     sx += w * o[j][0]; sy += w * o[j][1]; sw += w
-                sm.append((sx / sw, sy / sw))
+                if sw < 1e-6:
+                    sm.append(o[i]); continue
+                # 자기 움직임 + 이웃 가닥에 살짝 묶임
+                sm.append((STRAND_OWN * o[i][0] + (1 - STRAND_OWN) * sx / sw,
+                           STRAND_OWN * o[i][1] + (1 - STRAND_OWN) * sy / sw))
             offs[k] = sm
         self._sp_off = offs
 
@@ -542,6 +551,14 @@ class Rig:
         def back_extra(qx, qy):
             return self._strand_field('backhair', qx, qy, roll_h)
 
+        # 밑머리: 가닥이 벌어지거나 반동으로 흔들려도 빈틈이 안 보이게 (머리 따라 같이 움직임)
+        def under_extra(qx, qy):
+            dx, dy = self._strand_field('backhair', qx, qy, roll_h)
+            return dx * 0.5, dy * 0.5
+        img, ox, oy = self.L['hair_under']
+        r = self._warp_head(img, ox, oy, 'backhair', st, under_extra)
+        if r:
+            layers.append(r)
         img, ox, oy = self.L['backhair']
         r = self._warp_head(img, ox, oy, 'backhair', st, back_extra)
         if r:

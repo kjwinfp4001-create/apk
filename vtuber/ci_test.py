@@ -8,10 +8,10 @@ from tracker import features
 here = os.path.dirname(os.path.abspath(__file__))
 rig = Rig(os.path.join(here, 'assets')); rig.build(0.7)
 L = rig.render(rest_params(), 0.0)
-assert len(L) == 9, len(L)
+assert len(L) == 10, len(L)
 print('render ok', [l[0].shape for l in L])
 p = rest_params(); p.update(yaw=0.8, body_yaw=0.6, eye_L=1.25, eye_R=1.25, gaze_y=-0.8, hl_x=2.0)
-L2 = rig.render(p, 0.5); assert len(L2) == 9, len(L2)
+L2 = rig.render(p, 0.5); assert len(L2) == 10, len(L2)
 print('turn/eyes ok')
 import extras
 mm = extras.Mic(); print('mic module', mm.start(), mm.error[:80]); mm.stop()
