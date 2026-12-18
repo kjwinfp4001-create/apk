@@ -65,7 +65,9 @@ def _resize(a, s):
     nw, nh = max(1, int(round(w * s))), max(1, int(round(h * s)))
     if (nw, nh) == (w, h):
         return a.copy()
-    return cv2.resize(a, (nw, nh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+    # 키울 때 INTER_CUBIC은 값이 튀어서(음수) 하얀 테두리가 생김 -> 선형으로 + 범위 자르기
+    r = cv2.resize(a, (nw, nh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_LINEAR)
+    return np.clip(r, 0, 255)
 
 
 def _over(dst, src, x, y):
