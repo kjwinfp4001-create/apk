@@ -1,0 +1,23 @@
+name: 프나펑 매크로 시험 영상
+on:
+  workflow_dispatch:
+  push:
+    paths: ["fnfmacro/tools/record.py", ".github/workflows/fnfmacro-video.yml"]
+jobs:
+  video:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install numpy mss==10.2.0 pillow pyinstaller pygame dxcam==0.3.0 comtypes imageio-ffmpeg
+      - name: exe 만들기
+        run: pyinstaller --onefile --noconsole --name FNFMacro --icon fnfmacro/icon.ico --add-data "fnfmacro/icon.ico;." --paths fnfmacro --collect-submodules dxcam --collect-submodules comtypes fnfmacro/fnf_macro.py
+      - name: 녹화
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python fnfmacro/tools/record.py
+      - name: 영상 올리기
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "fnfmacro-video-${{ github.run_number }}", prerelease: true, name: "프나펑 매크로 시험 영상 ${{ github.run_number }}", files: "video/*" }

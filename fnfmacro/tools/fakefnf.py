@@ -83,6 +83,9 @@ class FakeFNF:
         self.holding = [None] * 4
         self.ghost = 0
         self.events = []
+        self.combo = 0
+        self.last_judge = ("", -9.0)
+        self._font = None
         self.bg = self._make_bg()
 
     def lane_cx(self, i):
@@ -167,6 +170,25 @@ class FakeFNF:
                     py = self.cy + math.sin(math.radians(ang)) * r
                     pg.draw.circle(surf, c, (int(px), int(py)), int(LW * 0.13))
 
+    def hud(self, surf, st):
+        pg = self.pg
+        if self._font is None:
+            pg.font.init()
+            self._font = pg.font.SysFont("arial", 26, bold=True)
+            self._big = pg.font.SysFont("arial", 54, bold=True)
+        hits = [n["hit"] for n in self.notes if n["hit"] is not None]
+        sick = sum(1 for e in hits if abs(e) <= 0.045)
+        good = len(hits) - sick
+        miss = sum(1 for n in self.notes if n["hit"] is None and n["done"])
+        txt = f"Sick {sick}   Good {good}   Miss {miss}   Combo {self.combo}   (TEST)"
+        surf.blit(self._font.render(txt, True, (0, 0, 0)), (22, H - 48))
+        surf.blit(self._font.render(txt, True, (255, 255, 255)), (20, H - 50))
+        name, t = self.last_judge
+        if name and st - t < 0.35:
+            col = {"Sick!!": (255, 212, 0), "Good": (120, 220, 120), "Bad": (200, 120, 60), "Miss": (255, 70, 70)}[name]
+            img = self._big.render(name, True, col)
+            surf.blit(img, (W * 0.42 - img.get_width() / 2, H * 0.45 - (st - t) * 40))
+
     # ---------------------------------------------------------- 판정
     def key(self, lane, is_down, st):
         if is_down:
@@ -187,6 +209,8 @@ class FakeFNF:
                 return
             err = st - best["t"]
             best["hit"] = err
+            self.combo += 1
+            self.last_judge = ("Sick!!" if abs(err) <= 0.045 else "Good" if abs(err) <= 0.09 else "Bad", st)
             self.confirm[lane] = st
             if abs(err) <= 0.045:
                 self.splash[lane] = st
@@ -214,6 +238,8 @@ class FakeFNF:
         for n in self.notes:
             if n["hit"] is None and not n["done"] and st > n["t"] + 0.166:
                 n["done"] = True
+                self.combo = 0
+                self.last_judge = ("Miss", st)
 
     def results(self):
         hits = [n["hit"] for n in self.notes if n["hit"] is not None]
@@ -244,6 +270,7 @@ def main():
     ap.add_argument("--udp", type=int, default=0)
     ap.add_argument("--shot", default="")
     ap.add_argument("--win", type=int, default=1280)
+    ap.add_argument("--hud", action="store_true")
     a = ap.parse_args()
 
     os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
@@ -305,6 +332,8 @@ def main():
         if st > a.seconds:
             break
         g.render(screen, st)
+        if a.hud:
+            g.hud(screen, st)
         if screen is not window:
             pygame.transform.smoothscale(screen, (ww, wh), window)
         pygame.display.flip()
