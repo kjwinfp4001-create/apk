@@ -53,7 +53,7 @@ ACTIONS = [
     ('mirror', '좌우 반전', ['m']), ('smile', '눈웃음 고정', ['e']), ('acc', '머리 장식', ['p']),
     ('camera', '카메라 켜기/끄기', ['c']), ('camnext', '다른 카메라', ['n']),
     ('sizeup', '크기 키우기', ['=', '+', '[+]']), ('sizedown', '크기 줄이기', ['-', '[-]']),
-    ('top', '항상 위', ['t']), ('mic', '마이크 립싱크', ['v']), ('vcam', '가상 카메라', ['k']),
+    ('top', '항상 위', ['t']), ('mic', '마이크 립싱크', ['v']), ('vcam', '가상 카메라 켜기·내 화면 숨기기/보이기 (잘 안쓰는 키로 하세요)', ['ctrl+0']),
     ('fox', '여우 빼기/끼기', ['ctrl+1']), ('pad', '게임패드 들기/내리기', ['ctrl+2']), ('help', '도움말', ['h', 'f1']),
 ]
 MOD_KEYS = (pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
@@ -116,6 +116,32 @@ class Win:
         h = self.hwnd()
         if h:
             self.u.SetWindowPos(h, -1 if on else -2, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)
+
+    def show(self, on):
+        if not self.ok:
+            return
+        h = self.hwnd()
+        if h:
+            self.u.ShowWindow(h, 8 if on else 0)                      # 8 = 안 뺏고 보이기, 0 = 숨기기
+
+    def key_down(self, tok):
+        """다른 창을 보고 있어도 이 키(예: 'ctrl+0')가 눌렸는지 (창이 숨어도 동작)"""
+        if not self.ok:
+            return False
+        parts = tok.split('+')
+        key = parts[-1]
+        if len(key) == 1 and key.isalnum():
+            vk = ord(key.upper())
+        elif key == 'space':
+            vk = 0x20
+        elif key.startswith('f') and key[1:].isdigit() and 1 <= int(key[1:]) <= 12:
+            vk = 0x6F + int(key[1:])
+        else:
+            return False
+        dn = lambda v: bool(self.u.GetAsyncKeyState(v) & 0x8000)
+        if ('ctrl' in parts[:-1]) != dn(0x11) or dn(0x10) or dn(0x12):
+            return False
+        return dn(vk)
 
     def cursor(self):
         pt = self.wt.POINT()
@@ -349,6 +375,8 @@ class App:
         self.toast = ('', 0.0)
         self.mic = Mic()
         self.vcam = VirtualCam()
+        self.hidden = False
+        self.hot_prev = False
         self.make_window()
         if self.S.get('mic') and not os.environ.get('VTUBER_SELFTEST'):
             self.mic.start()
@@ -519,16 +547,7 @@ class App:
                 S['mic'] = False
                 self.say(self.T('마이크를 못 열었어요', 'mic failed'), 4.0)
         elif act == 'vcam':
-            if self.vcam.on:
-                self.vcam.stop()
-                S['vcam'] = False
-                self.say(self.T('가상 카메라 OFF', 'virtual camera OFF'))
-            elif self.vcam.start(self.rig.W, self.rig.H):
-                S['vcam'] = True
-                self.say(self.T('가상 카메라 ON — 줌·디스코드에서 "OBS Virtual Camera" 선택', 'virtual camera ON'), 5.0)
-            else:
-                S['vcam'] = False
-                self.say(self.T('가상 카메라 안 됨 — OBS Studio를 설치하면 돼요', 'install OBS Studio for virtual camera'), 5.0)
+            self.vcam_key()
         elif act == 'pad':
             S['pad'] = not S.get('pad', False)
             self.say(self.T('게임패드 듦', 'gamepad up') if S['pad'] else self.T('게임패드 내림', 'gamepad down'))
@@ -539,6 +558,21 @@ class App:
             self.help_until = 0 if self.help_until > time.time() else time.time() + 1e9
             S['help'] = self.help_until > time.time()
         return True
+
+    def vcam_key(self):
+        S = self.S
+        if not self.vcam.on:
+            if self.vcam.start(self.rig.W, self.rig.H):
+                S['vcam'] = True
+                self.say(self.T('가상 카메라 ON — 같은 키를 또 누르면 내 화면에서 숨겨요', 'virtual camera ON'), 5.0)
+            else:
+                S['vcam'] = False
+                self.say(self.T('가상 카메라 안 됨 — OBS Studio를 설치하면 돼요', 'install OBS Studio for virtual camera'), 5.0)
+            return
+        self.hidden = not self.hidden                      # 가상 카메라는 계속 켜진 채, 내 화면에서만 숨기기/보이기
+        self.win.show(not self.hidden)
+        if not self.hidden:
+            self.say(self.T('내 화면에도 보임', 'window shown'))
 
     def action_for(self, k, mod):
         tok = key_token(k, mod)
@@ -637,6 +671,12 @@ class App:
                     self.win.move(wx0 + cx - cx0, wy0 + cy - cy0)
                 except Exception:
                     self.drag = None
+            if self.hidden:                                          # 창이 숨어 있으면 키를 직접 확인 (다른 창에서도 동작)
+                toks = self.keymap.get('vcam', [])
+                dn = any(self.win.key_down(x) for x in toks)
+                if dn and not self.hot_prev:
+                    self.vcam_key()
+                self.hot_prev = dn
             raw, rt = self.tracker.get()
             have = raw is not None and (now - rt) < 0.6 and self.tracker.enabled
             self.motion.update(raw, have, now, t, dt, self.S['mirror'])
@@ -683,6 +723,8 @@ class App:
             self.tracker.running = False
             pygame.quit()
             return
+        if self.hidden:
+            self.win.show(True)
         self.remember_pos()
         save_settings(self.S)
         self.tracker.running = False
