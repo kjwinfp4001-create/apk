@@ -36,3 +36,41 @@ Traceback (most recent call last):
     raise XError(msg)
 mss.linux.xcbhelpers.XError: Cannot connect to display: display is unset or invalid (check $DISPLAY)
 
+[2026-12-19 19:15:50] engine
+Traceback (most recent call last):
+  File "/home/claude/apk/fnfmacro/fnf_macro.py", line 270, in engine_loop
+    _engine_loop(cfg, stop, shared, sender)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/claude/apk/fnfmacro/fnf_macro.py", line 278, in _engine_loop
+    cap_obj = Capture(cfg.get("cap", "auto"))
+  File "/home/claude/apk/fnfmacro/fnf_macro.py", line 183, in __init__
+    self.sct = make_mss()
+               ~~~~~~~~^^
+  File "/home/claude/apk/fnfmacro/fnf_macro.py", line 171, in make_mss
+    return mss.mss()
+           ~~~~~~~^^
+  File "/usr/local/lib/python3.13/site-packages/mss/factory.py", line 22, in mss
+    return MSS(**kwargs)
+  File "/usr/local/lib/python3.13/site-packages/mss/base.py", line 237, in __init__
+    self._impl: MSSImplementation = _choose_impl(
+                                    ~~~~~~~~~~~~^
+        backend=backend,
+        ^^^^^^^^^^^^^^^^
+        **impl_kwargs,
+        ^^^^^^^^^^^^^^
+    )
+    ^
+  File "/usr/local/lib/python3.13/site-packages/mss/base.py", line 158, in _choose_impl
+    return choose_impl_linux(**kwargs)
+  File "/usr/local/lib/python3.13/site-packages/mss/linux/__init__.py", line 91, in choose_impl
+    return MSSImplXShmGetImage(**kwargs)
+  File "/usr/local/lib/python3.13/site-packages/mss/linux/xshmgetimage.py", line 49, in __init__
+    super().__init__(display=display, with_cursor=with_cursor)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/local/lib/python3.13/site-packages/mss/linux/base.py", line 54, in __init__
+    self.conn, pref_screen_num = xcb.connect(display)
+                                 ~~~~~~~~~~~^^^^^^^^^
+  File "/usr/local/lib/python3.13/site-packages/mss/linux/xcb.py", line 363, in connect
+    raise XError(msg)
+mss.linux.xcbhelpers.XError: Cannot connect to display: connection lost or could not be established
+

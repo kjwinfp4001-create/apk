@@ -7,15 +7,17 @@ import numpy as np, pygame
 from fakefnf import FakeFNF, W, H
 from fnf_engine import Engine, geometry
 
-def run(scroll="up", speed=900, seconds=30, seed=1, offset=0.0, fps=60, cap_dt=0.004, lag=0.0, jitter=4):
+def run(scroll="up", speed=900, seconds=30, seed=1, offset=0.0, fps=60, cap_dt=0.004, lag=0.0, jitter=4,
+        auto_offset=-0.025, in_lag=0.0):
     pygame.init()
     g = FakeFNF(scroll, speed, seconds, seed)
     surf = pygame.Surface((W, H))
-    reg, lw, s0, s1 = geometry(g.box(jitter=jitter, seed=seed), scroll, (0, 0, W, H))
-    eng = Engine(lw, s0, s1, offset=offset)
+    reg, lw, pa, s0, s1 = geometry(g.box(jitter=jitter, seed=seed), scroll, (0, 0, W, H))
+    eng = Engine(lw, pa, s0, s1, offset=offset, auto_offset=auto_offset)
     frame_dt = 1.0 / fps
     t = 0.0
     next_frame = 0.0
+    shown = []   # (화면에 보이기 시작하는 시각, 프레임)
     arr = None
     rnd = random.Random(seed)
     pending = []  # (apply_time, lane, down)
@@ -29,21 +31,27 @@ def run(scroll="up", speed=900, seconds=30, seed=1, offset=0.0, fps=60, cap_dt=0
             g.update(t)
             g.render(surf, t)
             px = pygame.surfarray.array3d(surf)       # (W,H,3)
-            arr = np.ascontiguousarray(px.transpose(1, 0, 2))
-            shown_at = t + lag
+            shown.append((t + lag, np.ascontiguousarray(px.transpose(1, 0, 2))))
             next_frame += frame_dt
-        # 캡처 (화면에 보이는 건 lag 만큼 늦게)
+        while len(shown) > 1 and shown[1][0] <= t:
+            shown.pop(0)
         tc = t
-        if arr is not None and tc >= shown_at:
+        if shown and shown[0][0] <= tc:
+            arr = shown[0][1]
             strip = arr[reg["top"]:reg["top"] + reg["height"], reg["left"]:reg["left"] + reg["width"]]
             if scroll == "down":
                 strip = strip[::-1]
             eng.process(strip, tc)
         for ln, down in eng.due_events(tc):
-            pending.append((tc, ln, down))
+            pending.append((tc + in_lag, ln, down))
         t += cap_dt * (0.7 + 0.6 * rnd.random())
     r = g.results()
-    r.update(scroll=scroll, speed=speed, v_est=round(eng.v or 0), frames=eng.frames)
+    r.update(scroll=scroll, speed=speed, v_est=round(eng.v or 0), frames=eng.frames,
+             auto_ms=round(eng.auto_offset * 1000), err_ms=eng.timing_ms(), ncal=len(eng.cal))
+    hits = [n["hit"] for n in g.notes if n["hit"] is not None]
+    if len(hits) > 20:
+        late = hits[len(hits) // 2:]
+        r["mean_2nd_half_ms"] = round(sum(late) / len(late) * 1000, 1)
     return r
 
 if __name__ == "__main__":

@@ -279,9 +279,10 @@ def _engine_loop(cfg, stop, shared, sender):
     shared.update(cap=cap_obj.kind, cap_err=cap_obj.err)
     mon = cap_obj.sct.monitors[0]
     screen = (mon["left"], mon["top"], mon["width"], mon["height"])
-    region, lw, s0, s1 = geometry(cfg["box"], cfg["scroll"], screen)
+    region, lw, pa, s0, s1 = geometry(cfg["box"], cfg["scroll"], screen)
     sat, val = sens_to_thr(cfg.get("sens", 6))
-    eng = Engine(lw, s0, s1, offset=cfg.get("offset", 0) / 1000.0, sat=sat, val=val)
+    eng = Engine(lw, pa, s0, s1, offset=cfg.get("fine", 0) / 1000.0,
+                 auto_offset=cfg.get("auto_off", -25) / 1000.0, sat=sat, val=val)
     down = cfg["scroll"] == "down"
     held = [False] * 4
     presses = 0
@@ -316,6 +317,7 @@ def _engine_loop(cfg, stop, shared, sender):
                 time.sleep(0.0005)
             if t1 - last_pub > 0.12:
                 shared.update(v=eng.v or 0, notes=presses, seen=eng.notes, held=list(held),
+                              auto_off=round(eng.auto_offset * 1000), err=eng.timing_ms(), ncal=len(eng.cal),
                               fps=round(loops / (t1 - last_pub)), frames=eng.frames,
                               strip=None if arr is None else (arr[::-1] if down else arr).copy(),
                               sat=sat, val=val)
@@ -343,7 +345,7 @@ def _run_auto(a):
     with open(a.auto, encoding="utf-8") as f:
         info = json.load(f)
     cfg = {"box": info["box"], "scroll": a.scroll or info.get("scroll", "up"),
-           "offset": a.offset, "sens": a.sens, "cap": a.cap}
+           "fine": a.offset, "auto_off": a.auto_off, "sens": a.sens, "cap": a.cap}
     sender = UdpKeys(a.udp) if a.udp else WinKeys(a.keys)
     if not a.udp:
         focus_game(cfg["box"])
@@ -354,7 +356,8 @@ def _run_auto(a):
     time.sleep(a.seconds)
     stop.set()
     th.join(3)
-    out = {k: shared.get(k) for k in ("v", "notes", "seen", "fps", "frames", "cap", "cap_err", "error")}
+    out = {k: shared.get(k) for k in ("v", "notes", "seen", "fps", "frames", "cap", "cap_err", "error",
+                                      "auto_off", "err", "ncal")}
     if sys.stdout:
         print(json.dumps(out))
     if a.stats:
@@ -384,7 +387,7 @@ class App:
         except Exception:
             pass
         self.cfg_path = os.path.join(base_dir(), "fnf_macro_settings.json")
-        self.cfg = {"box": None, "scroll": "up", "keys": "arrows", "offset": -10, "sens": 6}
+        self.cfg = {"box": None, "scroll": "up", "keys": "arrows", "fine": 0, "auto_off": -25, "sens": 6}
         try:
             with open(self.cfg_path, encoding="utf-8") as f:
                 self.cfg.update(json.load(f))
@@ -435,7 +438,7 @@ class App:
                            selectcolor="#000", activebackground=CARD, activeforeground=YEL,
                            font=(FONT, 9)).pack(side="left")
         f = row("타이밍")
-        self.v_off = tk.IntVar(value=self.cfg["offset"])
+        self.v_off = tk.IntVar(value=self.cfg.get("fine", 0))
         tk.Scale(f, from_=-80, to=80, orient="horizontal", variable=self.v_off, command=lambda _: self.save(),
                  bg=CARD, fg=WHITE, troughcolor="#333", highlightthickness=0, activebackground=YEL,
                  length=190, font=(FONT, 8)).pack(side="left")
@@ -454,12 +457,13 @@ class App:
         self.btn_test.pack(pady=(2, 4))
         self.info = tk.Label(r, text="", bg=BG, fg=GREY, font=(FONT, 9))
         self.info.pack()
-        tk.Label(r, text="타이밍: 늦게 치면 ← 왼쪽, 빨리 치면 → 오른쪽\n노트를 못 보면 색 감도 ↑, 아무 때나 누르면 색 감도 ↓",
+        tk.Label(r, text="타이밍은 자동으로 맞춰져요 (미세 조절: 늦으면 ←, 빠르면 →)\n노트를 못 보면 색 감도 ↑, 아무 때나 누르면 색 감도 ↓",
                  bg=BG, fg="#666", font=(FONT, 8), justify="center").pack(pady=(2, 12))
 
     def save(self):
         self.cfg.update(scroll=self.v_scroll.get(), keys=self.v_keys.get(),
-                        offset=int(self.v_off.get()), sens=int(self.v_sens.get()))
+                        fine=int(self.v_off.get()), sens=int(self.v_sens.get()))
+        self.cfg.pop("offset", None)
         try:
             with open(self.cfg_path, "w", encoding="utf-8") as f:
                 json.dump(self.cfg, f, ensure_ascii=False)
@@ -543,6 +547,9 @@ class App:
             self.stop.set()
             self.thread.join(2)
             self.thread = None
+            if self.shared.get("ncal", 0) >= 5:
+                self.cfg["auto_off"] = self.shared.get("auto_off", self.cfg.get("auto_off", -25))
+                self.save()
             self.btn_run.config(text="▶  시작  (F8)", bg=YEL)
             self.state.config(text="대기 중", fg=GREY)
             return
@@ -616,7 +623,9 @@ class App:
                     self.state.config(text="오류: " + last, fg="#FF5050")
             v = s.get("v", 0)
             cap = CAP_NAMES.get(s.get("cap"), "확인 중")
-            self.info.config(text=f"화면 {cap}  ·  찾은 노트 {s.get('seen', 0)}  ·  누른 키 {s.get('notes', 0)}  ·  {s.get('fps', 0)}회/초",
+            err = s.get("err")
+            tm = f"자동 타이밍 {s.get('auto_off', 0):+d}ms" + (f" (오차 {err:+d})" if err is not None else " (맞추는 중)")
+            self.info.config(text=f"화면 {cap} · 찾은 노트 {s.get('seen', 0)} · 누른 키 {s.get('notes', 0)} · {s.get('fps', 0)}회/초\n{tm}",
                              fg=("#FF5050" if s.get("cap") == "black" else GREY))
         self.root.after(120 if self.thread else 200, self._tick)
 
@@ -659,7 +668,7 @@ class App:
         capt = self._capture()
         mon = capt.sct.monitors[0]
         screen = (mon["left"], mon["top"], mon["width"], mon["height"])
-        reg, lw, s0, s1 = geometry(box, self.v_scroll.get(), screen)
+        reg, lw, pa, s0, s1 = geometry(box, self.v_scroll.get(), screen)
         x0, y0 = box[0] - 8, min(box[1], reg["top"]) - 8
         x1, y1 = box[2] + 8, max(box[3], reg["top"] + reg["height"]) + 8
         pm = capt.mon
@@ -697,7 +706,8 @@ def main():
     ap.add_argument("--auto", default="")
     ap.add_argument("--scroll", default="")
     ap.add_argument("--keys", default="arrows")
-    ap.add_argument("--offset", type=float, default=-10)
+    ap.add_argument("--offset", type=float, default=0)
+    ap.add_argument("--auto-off", dest="auto_off", type=float, default=-25)
     ap.add_argument("--sens", type=int, default=6)
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--udp", type=int, default=0)

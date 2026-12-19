@@ -1,16 +1,16 @@
 """프나펑 자동 매크로 - 감지/타이밍 엔진 (화면·키보드와 무관한 순수 계산 부분).
 
-좌표계: 받는 이미지는 '판정선 바깥쪽 띠'이고, 0번째 줄이 판정 화살표에 가장 가까운 줄이다.
-줄 r 의 위치 p = s0 + r  (판정 화살표 중심에서 노트가 오는 쪽으로 잰 거리, 픽셀).
-노트의 앞쪽 끝(판정선에 가까운 끝)을 계속 추적해서 속도를 재고,
-노트 중심이 판정 화살표 중심에 오는 순간을 예측해 그때 키를 누른다.
+좌표계: 받는 이미지(띠)의 r 번째 줄 위치 p = pa + r
+  p = 판정 화살표 중심에서 노트가 오는 쪽으로 잰 거리(픽셀). 0 = 판정 중심, 음수 = 지나친 쪽.
+노트 머리(줄에서 가장 넓은 부분)를 추적해 속도를 재고, 중심이 0 에 오는 순간에 키를 누른다.
+누른 뒤 노트가 사라진 위치로 '늦게/빨리 눌렀는지'를 재서 타이밍을 스스로 맞춘다.
 """
 from collections import deque
 import statistics
 
 
 class _Track:
-    __slots__ = ("t", "p", "last_t", "last_p", "press_t", "slope", "miss")
+    __slots__ = ("t", "p", "last_t", "last_p", "press_t", "slope", "miss", "committed", "off_used")
 
     def __init__(self, t, p):
         self.t = [t]
@@ -20,6 +20,8 @@ class _Track:
         self.press_t = None
         self.slope = None
         self.miss = 0
+        self.committed = False
+        self.off_used = 0.0
 
     def add(self, t, p):
         self.t.append(t)
@@ -37,7 +39,7 @@ class _Lane:
         self.press_time = -1e9     # 마지막으로 누른 시각
         self.last_press = -1e9
         self.tail_end = -1e9       # 꼬리(롱노트)/노트 뒤끝이 판정 중심에 닿는 예상 시각
-        self.tail_upd = -1e9       # tail_end 를 마지막으로 갱신한 시각
+        self.tail_upd = -1e9
         self.tail_far = None
         self.tail_moved = -1e9
         self.hits = 0
@@ -46,24 +48,33 @@ class _Lane:
 
 
 class Engine:
-    def __init__(self, lane_w, s0, s1, lanes=4, offset=0.0, min_hold=0.06,
-                 sat=0.45, val=100, col_stride=2):
+    def __init__(self, lane_w, pa, s0, s1, lanes=4, offset=0.0, auto_offset=-0.02, auto=True,
+                 min_hold=0.06, sat=0.45, val=100, col_stride=2):
         self.lw = float(lane_w)
-        self.s0 = float(s0)
+        self.pa = float(pa)        # 띠 0번 줄의 위치 (판정 중심 너머, 음수)
+        self.s0 = float(s0)        # 이 위치를 지나면 누르기 시각 확정
         self.s1 = float(s1)
         self.n = lanes
-        self.offset = offset
+        self.user_offset = offset
+        self.auto_offset = auto_offset
+        self.auto = auto
         self.min_hold = min_hold
         self.sat100 = int(sat * 100)
         self.val = int(val)
         self.cs = col_stride
         self.v = None
         self.v_samples = deque(maxlen=9)
+        self.cal = deque(maxlen=21)     # 이상적인 오프셋 표본
+        self.errs = deque(maxlen=40)    # 잰 오차 (초, +면 늦음)
         self.L = [_Lane() for _ in range(lanes)]
         self.prev_mask = None
         self.frames = 0
         self.notes = 0
         self._cols = None
+
+    @property
+    def offset(self):
+        return self.user_offset + (self.auto_offset if self.auto else 0.0)
 
     # ------------------------------------------------------------ 색 판정
     def colored(self, bgra):
@@ -85,7 +96,7 @@ class Engine:
 
     # ------------------------------------------------------------ 프레임 처리
     def process(self, bgra, t):
-        """bgra: (H, W, 4) uint8, 0번 줄 = 판정선에 가장 가까운 줄. t: 찍은 시각(초)."""
+        """bgra: (H, W, 3|4) uint8, r 번째 줄 = 위치 pa + r. t: 찍은 시각(초)."""
         m = self.colored(bgra)
         if self.prev_mask is not None and self.prev_mask.shape == m.shape and (m == self.prev_mask).all():
             return False          # 게임 화면이 아직 안 바뀜
@@ -122,13 +133,13 @@ class Engine:
 
     def _lane_update(self, i, segs, peaks, H, t):
         ln = self.L[i]
-        s0 = self.s0
-        lw = self.lw
+        pa, s0, lw = self.pa, self.s0, self.lw
+        rb = int(round(s0 - pa))            # s0 에 해당하는 줄
         boundary = None
         for (r0, r1) in segs:
-            if r0 <= 1:
+            if r0 <= rb + 1 <= r1 + 1 and r1 >= rb:
                 boundary = (r1, r1 >= H - 2)
-            elif r1 < H - 2:
+            elif r0 > rb + 1 and r1 < H - 2:
                 length = r1 - r0 + 1
                 if 0.6 * lw <= length <= 1.05 * lw:
                     inside = [(q0 + q1) / 2.0 for q0, q1 in peaks if q0 >= r0 and q1 <= r1]
@@ -137,16 +148,16 @@ class Engine:
                         if len(ln.d_samples) >= 5:
                             ln.d = statistics.median(ln.d_samples)
         # 노트 머리 = 줄에서 가장 넓은 부분 (꼬리·스플래시는 좁아서 제외)
-        centers = [s0 + (q0 + q1) / 2.0 - ln.d for q0, q1 in peaks if q0 > 1 and q1 < H - 2]
+        centers = sorted(pa + (q0 + q1) / 2.0 - ln.d for q0, q1 in peaks if q0 > 1 and q1 < H - 2)
 
         # ---- 노트 추적
-        centers.sort()
         used = [False] * len(centers)
         for tr in sorted(ln.tracks, key=lambda x: x.last_p):
             dt = t - tr.last_t
-            if self.v:
-                pred = tr.last_p - self.v * dt
-                w = 0.12 * lw + 0.5 * self.v * dt
+            v = self.v or tr.slope
+            if v:
+                pred = tr.last_p - v * dt
+                w = (0.06 * lw + 0.3 * v * dt) if tr.committed else (0.12 * lw + 0.5 * v * dt)
                 lo, hi = pred - w, min(pred + w, tr.last_p + 4)
             else:
                 pred = tr.last_p
@@ -160,28 +171,38 @@ class Engine:
             if best is not None:
                 used[best] = True
                 tr.add(t, centers[best])
-                self._estimate(tr)
+                if not tr.committed:
+                    self._estimate(tr)
             else:
                 tr.miss += 1
         for j, pe in enumerate(centers):
-            if not used[j]:
+            if not used[j] and pe > s0:
                 ln.tracks.append(_Track(t, pe))
 
-        # 판정선 근처까지 온(또는 놓친) 트랙 정리
         keep = []
         for tr in ln.tracks:
-            ppred = tr.last_p - (self.v or tr.slope or 0) * (t - tr.last_t)
-            arrived = tr.miss > 0 and ppred <= s0 + 0.25 * lw
-            if arrived or tr.miss > 4:
-                self._commit(ln, tr, t)
-            else:
-                keep.append(tr)
+            v = self.v or tr.slope or 0
+            if not tr.committed:
+                ppred = tr.last_p - v * (t - tr.last_t)
+                soon = tr.press_t is not None and tr.press_t - t < 0.07 and len(tr.t) >= 3
+                if soon or tr.last_p <= s0 + 0.1 * lw or (tr.miss > 0 and ppred <= s0 + 0.25 * lw):
+                    self._commit(ln, tr, t)
+                    tr.committed = True
+                elif tr.miss > 4:
+                    self._commit(ln, tr, t)
+                    continue
+            if tr.committed and tr.miss > 0:
+                self._calibrate(tr, t)
+                continue
+            if tr.miss > 4:
+                continue
+            keep.append(tr)
         ln.tracks = keep
 
         # ---- 꼬리(롱노트) / 노트 뒤끝 → 떼는 시각
         if boundary is not None:
             r1, to_end = boundary
-            far = s0 + r1
+            far = pa + r1
             v = self.v or 900.0
             if to_end:
                 ln.tail_end = max(ln.tail_end, t + far / v + 0.03)
@@ -202,11 +223,9 @@ class Engine:
 
     def _estimate(self, tr):
         n = len(tr.t)
-        if n < 3:
+        if n < 2:
             return
         travel = tr.p[0] - tr.p[-1]
-        if travel < 0.2 * self.lw:
-            return
         ts, ps = tr.t[-10:], tr.p[-10:]
         mt = sum(ts) / len(ts)
         mp = sum(ps) / len(ps)
@@ -217,15 +236,19 @@ class Engine:
         slope = -num / den
         if not (60 <= slope <= 12000):
             return
-        tr.slope = slope
         if self.v:
-            if abs(slope - self.v) / self.v > 0.4 and n < 8:
+            # 속도를 이미 알면 2장면만 봐도 됨 (움직임이 속도와 맞는지만 확인)
+            if travel < 0.04 * self.lw or (abs(slope - self.v) / self.v > 0.4 and n < 8):
                 return
             v = self.v
         else:
+            if n < 3 or travel < 0.2 * self.lw:
+                return
             v = slope
+        tr.slope = slope
         est = sum(a + b / v for a, b in zip(ts[-8:], ps[-8:])) / len(ts[-8:])
         tr.press_t = est + self.offset
+        tr.off_used = self.offset
 
     def _commit(self, ln, tr, t):
         if tr.press_t is None:
@@ -245,6 +268,42 @@ class Engine:
         ln.presses.append(pt)
         ln.presses.sort()
         self.notes += 1
+
+    def _calibrate(self, tr, t):
+        """누른 뒤 노트가 사라짐 → 사라지기 직전 위치로 늦음/빠름을 잰다"""
+        if tr.press_t is None or not self.v:
+            return
+        if not (tr.press_t - 0.02 <= t <= tr.press_t + 0.35):
+            return                      # 우리가 누른 직후에 사라진 게 아님
+        v = self.v
+        ps, ts = tr.p, tr.t
+        k = len(ps) - 1          # 속도대로 움직인 마지막 장면 찾기 (번쩍임·이펙트에 붙은 건 버림)
+        while k >= 1:
+            dt = ts[k] - ts[k - 1]
+            dp = ps[k - 1] - ps[k]
+            if dt > 0 and 0.6 * v * dt <= dp <= 1.6 * v * dt + 3:
+                break
+            k -= 1
+        if k < 1:
+            return
+        lp, lt = ps[k], ts[k]
+        nt = ts[k + 1] if k + 1 < len(ts) else t
+        if not (self.pa + 0.12 * self.lw < lp < 0.55 * self.lw):
+            return                      # 띠 밖으로 나간 것(놓침) 등
+        err = -lp / v + min(0.03, nt - lt) / 2
+        if abs(err) > 0.2:
+            return
+        self.errs.append(err)
+        self.cal.append(tr.off_used - err)
+        if self.auto and len(self.cal) >= 5:
+            ideal = statistics.median(self.cal)
+            self.auto_offset = max(-0.2, min(0.1, ideal - self.user_offset))
+
+    def timing_ms(self):
+        """최근 오차 중앙값(ms, +면 늦음)"""
+        if len(self.errs) < 3:
+            return None
+        return round(statistics.median(list(self.errs)[-15:]) * 1000)
 
     # ------------------------------------------------------------ 키 이벤트
     def _release_time(self, ln):
@@ -295,26 +354,33 @@ class Engine:
 
 def geometry(box, scroll, screen):
     """box=(x0,y0,x1,y1): 판정 화살표 4개를 감싼 사각형. screen=(left, top, width, height).
-    돌려줌: (캡처 영역 dict, lane_w, s0, s1)"""
+    돌려줌: (캡처 영역 dict, lane_w, pa, s0, s1)
+    띠는 판정 중심 너머(pa<0)부터 노트가 오는 쪽 s1 까지."""
     x0, y0, x1, y1 = box
     lw = (x1 - x0) / 4.0
     cy = (y0 + y1) / 2.0
+    pa = -0.8 * lw
     s0 = 0.62 * lw
-    s1 = s0 + 2.0 * lw
+    s1 = s0 + 3.0 * lw
     sl, st, sw, sh = screen
-    if scroll == "down":
+    if scroll == "down":       # 노트가 위에서 내려옴: p 가 클수록 위쪽
         top = int(round(cy - s1))
+        bottom = int(round(cy - pa))
         if top < st:
-            s1 -= st - top
             top = st
-        bottom = int(round(cy - s0))
-    else:
-        top = int(round(cy + s0))
-        bottom = int(round(cy + s1))
         if bottom > st + sh:
-            s1 -= bottom - (st + sh)
             bottom = st + sh
+        pa = cy - bottom
+    else:                      # 노트가 아래에서 올라옴: p 가 클수록 아래쪽
+        top = int(round(cy + pa))
+        bottom = int(round(cy + s1))
+        if top < st:
+            top = st
+        if bottom > st + sh:
+            bottom = st + sh
+        pa = top - cy
     left = int(round(x0))
     width = int(round(4 * lw))
-    region = {"left": left, "top": top, "width": width, "height": max(4, bottom - top)}
-    return region, lw, s0, s0 + region["height"]
+    h = max(4, bottom - top)
+    region = {"left": left, "top": top, "width": width, "height": h}
+    return region, lw, pa, s0, pa + h

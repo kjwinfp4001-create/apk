@@ -61,7 +61,7 @@ t0 = time.time()
 while not os.path.exists("video/box.json") and time.time() - t0 < 40:
     time.sleep(0.2)
 box = json.load(open("video/box.json"))["box"]
-json.dump({"box": box, "scroll": "up", "keys": "arrows", "offset": -10, "sens": 6},
+json.dump({"box": box, "scroll": "up", "keys": "arrows", "fine": 0, "auto_off": -25, "sens": 6},
           open("dist/fnf_macro_settings.json", "w"))
 macro = subprocess.Popen(["dist/FNFMacro.exe"])
 hwnd = None
