@@ -10,7 +10,7 @@ import statistics
 
 
 class _Track:
-    __slots__ = ("t", "p", "last_t", "last_p", "press_t", "slope", "miss", "committed", "off_used")
+    __slots__ = ("t", "p", "last_t", "last_p", "press_t", "slope", "miss", "committed", "off_used", "align")
 
     def __init__(self, t, p):
         self.t = [t]
@@ -22,6 +22,7 @@ class _Track:
         self.miss = 0
         self.committed = False
         self.off_used = 0.0
+        self.align = None
 
     def add(self, t, p):
         self.t.append(t)
@@ -155,9 +156,14 @@ class Engine:
         for tr in sorted(ln.tracks, key=lambda x: x.last_p):
             dt = t - tr.last_t
             v = self.v or tr.slope
-            if v:
+            if tr.committed and tr.align is not None and self.v:
+                # 누른 뒤에는 예상 궤도에 딱 맞는 것만 노트로 봄 (번쩍임·이펙트 제외)
+                pred = self.v * (tr.align - t)
+                w = max(8.0, 0.35 * self.v * dt)
+                lo, hi = pred - w, min(pred + w, tr.last_p + 4)
+            elif v:
                 pred = tr.last_p - v * dt
-                w = (0.06 * lw + 0.3 * v * dt) if tr.committed else (0.12 * lw + 0.5 * v * dt)
+                w = 0.12 * lw + 0.5 * v * dt
                 lo, hi = pred - w, min(pred + w, tr.last_p + 4)
             else:
                 pred = tr.last_p
@@ -247,6 +253,7 @@ class Engine:
             v = slope
         tr.slope = slope
         est = sum(a + b / v for a, b in zip(ts[-8:], ps[-8:])) / len(ts[-8:])
+        tr.align = est
         tr.press_t = est + self.offset
         tr.off_used = self.offset
 
@@ -277,17 +284,19 @@ class Engine:
             return                      # 우리가 누른 직후에 사라진 게 아님
         v = self.v
         ps, ts = tr.p, tr.t
-        k = len(ps) - 1          # 속도대로 움직인 마지막 장면 찾기 (번쩍임·이펙트에 붙은 건 버림)
-        while k >= 1:
+        k = len(ps) - 1
+        nt = t
+        for _ in range(2):       # 마지막 걸음이 속도와 안 맞으면(이펙트) 한 장면 버림
+            if k < 1:
+                return
             dt = ts[k] - ts[k - 1]
-            dp = ps[k - 1] - ps[k]
-            if dt > 0 and 0.6 * v * dt <= dp <= 1.6 * v * dt + 3:
+            if dt > 0 and 0.75 * v * dt - 2 <= ps[k - 1] - ps[k] <= 1.3 * v * dt + 2:
                 break
+            nt = ts[k]
             k -= 1
-        if k < 1:
+        else:
             return
         lp, lt = ps[k], ts[k]
-        nt = ts[k + 1] if k + 1 < len(ts) else t
         if not (self.pa + 0.12 * self.lw < lp < 0.55 * self.lw):
             return                      # 띠 밖으로 나간 것(놓침) 등
         err = -lp / v + min(0.03, nt - lt) / 2
