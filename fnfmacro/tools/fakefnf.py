@@ -243,12 +243,16 @@ def main():
     ap.add_argument("--box", default="box.json")
     ap.add_argument("--udp", type=int, default=0)
     ap.add_argument("--shot", default="")
+    ap.add_argument("--win", type=int, default=1280)
     a = ap.parse_args()
 
     os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
     import pygame
     pygame.init()
-    screen = pygame.display.set_mode((W, H), pygame.NOFRAME)
+    ww, wh = a.win, round(a.win * H / W)
+    k = ww / W
+    window = pygame.display.set_mode((ww, wh), pygame.NOFRAME)
+    screen = pygame.Surface((W, H)) if ww != W else window
     pygame.display.set_caption("FakeFNF")
     poll = None
     if sys.platform == "win32":
@@ -265,7 +269,7 @@ def main():
             poll = None
     g = FakeFNF(a.scroll, a.speed, a.seconds, a.seed)
     with open(a.box, "w") as f:
-        json.dump({"box": g.box(jitter=4), "scroll": a.scroll}, f)
+        json.dump({"box": [round(v * k) for v in g.box(jitter=4)], "scroll": a.scroll}, f)
     sock = None
     if a.udp:
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -301,6 +305,8 @@ def main():
         if st > a.seconds:
             break
         g.render(screen, st)
+        if screen is not window:
+            pygame.transform.smoothscale(screen, (ww, wh), window)
         pygame.display.flip()
         if a.shot and not shot_done and st > 6.0:
             pygame.image.save(screen, a.shot)

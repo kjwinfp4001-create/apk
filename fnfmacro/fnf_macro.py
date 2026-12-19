@@ -88,6 +88,17 @@ def base_dir():
     return os.path.dirname(os.path.abspath(__file__))
 
 
+def log_error(where):
+    import traceback
+    msg = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {where}\n{traceback.format_exc()}\n"
+    try:
+        with open(os.path.join(base_dir(), "fnf_macro_log.txt"), "a", encoding="utf-8") as f:
+            f.write(msg)
+    except Exception:
+        pass
+    return msg
+
+
 def res_path(name):
     root = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(root, name)
@@ -202,6 +213,14 @@ def engine_loop(cfg, stop, shared, sender):
             ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 2)
         except Exception:
             pass
+    try:
+        _engine_loop(cfg, stop, shared, sender)
+    except Exception:
+        shared["error"] = log_error("engine")
+        shared["running"] = False
+
+
+def _engine_loop(cfg, stop, shared, sender):
     pc = time.perf_counter
     cap_obj = Capture(cfg.get("cap", "auto"))
     shared.update(cap=cap_obj.kind, cap_err=cap_obj.err)
@@ -258,6 +277,16 @@ def engine_loop(cfg, stop, shared, sender):
 
 # ------------------------------------------------------------------ 시험용 자동 모드
 def run_auto(a):
+    try:
+        _run_auto(a)
+    except Exception:
+        msg = log_error("auto")
+        if a.stats:
+            with open(a.stats, "w") as f:
+                json.dump({"error": msg}, f)
+
+
+def _run_auto(a):
     with open(a.auto, encoding="utf-8") as f:
         info = json.load(f)
     cfg = {"box": info["box"], "scroll": a.scroll or info.get("scroll", "up"),
@@ -270,7 +299,7 @@ def run_auto(a):
     time.sleep(a.seconds)
     stop.set()
     th.join(3)
-    out = {k: shared.get(k) for k in ("v", "notes", "seen", "fps", "frames", "cap", "cap_err")}
+    out = {k: shared.get(k) for k in ("v", "notes", "seen", "fps", "frames", "cap", "cap_err", "error")}
     if sys.stdout:
         print(json.dumps(out))
     if a.stats:
@@ -522,7 +551,11 @@ class App:
         if self.thread:
             s = self.shared
             if s.get("running") is False:
+                err = s.get("error")
                 self.toggle()
+                if err:
+                    last = [x for x in err.strip().splitlines() if x.strip()][-1][:60]
+                    self.state.config(text="오류: " + last, fg="#FF5050")
             v = s.get("v", 0)
             cap = CAP_NAMES.get(s.get("cap"), "확인 중")
             self.info.config(text=f"화면 {cap}  ·  찾은 노트 {s.get('seen', 0)}  ·  누른 키 {s.get('notes', 0)}  ·  {s.get('fps', 0)}회/초",
