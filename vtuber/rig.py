@@ -98,6 +98,9 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
+HANDS_POS = (126, 790)                                          # 게임패드 든 팔 위치 (1024 캔버스 좌표)
+
+
 class Rig:
     def __init__(self, assets):
         self.dir = assets
@@ -106,7 +109,7 @@ class Rig:
         self.src = {}
         for n in ('body', 'head', 'hair', 'headband', 'bird', 'brows', 'mouth_line', 'face_static',
                   'backhair', 'smile_eyes', 'smile_blush', 'lowerlash', 'hair_pin', 'neck', 'collar', 'hair_under',
-                  'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5'):
+                  'mouth0', 'mouth1', 'mouth2', 'mouth3', 'mouth4', 'mouth5', 'hands'):
             self.src[n] = _premul(_load(os.path.join(assets, n + '.png')))
         for side in 'LR':
             for k in ('white', 'iris', 'lash', 'hl'):
@@ -115,6 +118,8 @@ class Rig:
         b = self.src['body']
         ext = np.repeat(b[-1:], 80, axis=0)
         self.src['body'] = np.concatenate([b, ext], 0)
+        hd = self.src['hands']                                       # 게임패드 든 팔 (밑은 늘려서 기울여도 안 비게)
+        self.src['hands'] = np.concatenate([hd, np.repeat(hd[-1:], 80, axis=0)], 0)
         self.s = None
 
     # ------------------------------------------------------------ 크기 맞춤
@@ -126,6 +131,8 @@ class Rig:
         for n in ('body', 'neck', 'collar', 'hair_under', 'backhair', 'head', 'hair', 'hair_pin', 'headband', 'bird'):
             x, y, w, h = P[n]
             self.L[n] = (_resize(self.src[n], s).astype(np.uint8), (x - CX0) * s, (y - CY0) * s)
+        hx0, hy0 = HANDS_POS
+        self.L['hands'] = (_resize(self.src['hands'], s).astype(np.uint8), (hx0 - CX0) * s, (hy0 - CY0) * s)
         # 얼굴 작업 영역 (크기 s)
         self.fw, self.fh = int(round(FW * s)), int(round(FH * s))
 
@@ -200,7 +207,7 @@ class Rig:
             wid = (max(0.0, o_raw - 1.0) / 0.3 + max(0.0, -p['gaze_y']) * 0.35) * _ss(0.85, 1.0, o)
             wids[sd] = min(wid, 1.2)
             # 아래를 보면 윗눈꺼풀 살짝 내려옴
-            cls[sd] = float(np.clip(1.0 - o + max(0.0, p['gaze_y']) * 0.12, 0, 1))
+            cls[sd] = float(np.clip(1.0 - o * 0.88 + max(0.0, p['gaze_y']) * 0.12, 0, 1))   # 평소 눈꺼풀 살짝 내려옴
             opens[sd] = 1.0 - cls[sd]
         for side in 'LR':
             e = self.eyes[side]
@@ -661,6 +668,12 @@ class Rig:
             r = self._warp_head(img, ox, oy, 'headband', st, band_extra)
             if r:
                 layers.append(r)
+        # ---- 게임패드 든 팔 (몸 앞, 여우 뒤)
+        if p.get('pad', 0.0) > 0.5:
+            img, ox, oy = self.L['hands']
+            r = self._warp_forward(img, ox, oy, body_F) if turn else self._warp_affine(img, ox, oy, BM)
+            if r:
+                layers.append(r)
         # ---- 여우 (몸 따라 + 콩콩, 귀·꼬리는 앞머리처럼 흔들림)
         if p.get('fox', 1.0) > 0.5:
             img, ox, oy = self.L['bird']
@@ -715,4 +728,4 @@ def rest_params():
                 body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, mouth=0.0,
                 hair_dx=0.0, hair_dy=0.0, rib_dx=0.0, rib_dy=0.0,
-                bird_hop=0.0, bird_sq=0.0, bird_rot=0.0, fox=1.0)
+                bird_hop=0.0, bird_sq=0.0, bird_rot=0.0, fox=1.0, pad=0.0)

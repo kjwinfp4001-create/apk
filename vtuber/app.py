@@ -30,7 +30,7 @@ def settings_path():
 
 def load_settings():
     s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None, acc=0,
-             mic=False, vcam=False, fox=True, keys={})
+             mic=False, vcam=False, fox=True, pad=False, keys={})
     try:
         with open(settings_path(), encoding='utf-8') as f:
             s.update(json.load(f))
@@ -54,7 +54,7 @@ ACTIONS = [
     ('camera', '카메라 켜기/끄기', ['c']), ('camnext', '다른 카메라', ['n']),
     ('sizeup', '크기 키우기', ['=', '+', '[+]']), ('sizedown', '크기 줄이기', ['-', '[-]']),
     ('top', '항상 위', ['t']), ('mic', '마이크 립싱크', ['v']), ('vcam', '가상 카메라', ['k']),
-    ('fox', '여우 빼기/끼기', ['ctrl+1']), ('help', '도움말', ['h', 'f1']),
+    ('fox', '여우 빼기/끼기', ['ctrl+1']), ('pad', '게임패드 들기/내리기', ['ctrl+2']), ('help', '도움말', ['h', 'f1']),
 ]
 MOD_KEYS = (pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
             pygame.K_LMETA, pygame.K_RMETA, pygame.K_CAPSLOCK, pygame.K_NUMLOCK)
@@ -529,6 +529,9 @@ class App:
             else:
                 S['vcam'] = False
                 self.say(self.T('가상 카메라 안 됨 — OBS Studio를 설치하면 돼요', 'install OBS Studio for virtual camera'), 5.0)
+        elif act == 'pad':
+            S['pad'] = not S.get('pad', False)
+            self.say(self.T('게임패드 듦', 'gamepad up') if S['pad'] else self.T('게임패드 내림', 'gamepad down'))
         elif act == 'fox':
             S['fox'] = not S.get('fox', True)
             self.say(self.T('여우 끼움', 'fox on') if S['fox'] else self.T('여우 뺌', 'fox off'))
@@ -639,6 +642,7 @@ class App:
             self.motion.update(raw, have, now, t, dt, self.S['mirror'])
             self.motion.p['acc'] = int(self.S.get('acc', 0))
             self.motion.p['fox'] = 1.0 if self.S.get('fox', True) else 0.0
+            self.motion.p['pad'] = 1.0 if self.S.get('pad', False) else 0.0
             self.motion.voice = self.mic.get() if self.mic.on else None
             # 그리기
             bg = BGS[self.S['bg']][1]
