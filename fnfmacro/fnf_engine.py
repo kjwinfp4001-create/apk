@@ -198,7 +198,7 @@ class Engine:
                     self._commit(ln, tr, t)
                     continue
             if tr.committed and tr.miss > 0:
-                self._calibrate(tr, t)
+                self._calibrate(tr, t, centers)
                 continue
             if tr.miss > 4:
                 continue
@@ -276,7 +276,7 @@ class Engine:
         ln.presses.sort()
         self.notes += 1
 
-    def _calibrate(self, tr, t):
+    def _calibrate(self, tr, t, now_centers=()):
         """누른 뒤 노트가 사라짐 → 사라지기 직전 위치로 늦음/빠름을 잰다"""
         if tr.press_t is None or not self.v:
             return
@@ -299,7 +299,9 @@ class Engine:
         lp, lt = ps[k], ts[k]
         if not (self.pa + 0.12 * self.lw < lp < 0.55 * self.lw):
             return                      # 띠 밖으로 나간 것(놓침) 등
-        err = -lp / v + min(0.03, nt - lt) / 2
+        if nt - lt > 0.026:
+            return                      # 화면을 너무 띄엄띄엄 봄 (느린 캡처) → 측정 안 함
+        err = -lp / v + (nt - lt) / 2
         if abs(err) > 0.2:
             return
         self.errs.append(err)
