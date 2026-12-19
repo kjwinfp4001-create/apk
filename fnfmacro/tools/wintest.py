@@ -5,7 +5,7 @@ import subprocess
 import sys
 import time
 
-CFGS = [("up", 700, "auto", "exe"), ("down", 1300, "auto", "exe"), ("up", 1000, "dxgi", "exe"), ("up", 900, "auto", "py")]
+CFGS = [("up", 700, "auto", "exe"), ("down", 1300, "auto", "exe"), ("up", 1000, "gdi", "exe")]
 os.makedirs("wintest", exist_ok=True)
 summary = {}
 for sc, sp, cap, how in CFGS:

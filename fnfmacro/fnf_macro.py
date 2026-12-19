@@ -51,6 +51,12 @@ if IS_WIN:
         _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
     user32.SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int)
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.SetForegroundWindow.argtypes = (wintypes.HWND,)
+    user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+    user32.IsIconic.argtypes = (wintypes.HWND,)
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
+    user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
 
 # 줄 순서: 왼쪽, 아래, 위, 오른쪽.  (가상키, 스캔코드, 확장키)
 KEYSETS = {
@@ -70,6 +76,48 @@ class WinKeys:
         flags = (0x0001 if ext else 0) | (0 if down else 0x0002)
         inp = INPUT(type=1, ki=KEYBDINPUT(wVk=vk, wScan=sc, dwFlags=flags, time=0, dwExtraInfo=0))
         user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
+
+
+def game_window_at(x, y):
+    """(x, y) 를 덮는 맨 위 창 중 이 매크로가 아닌 것"""
+    me = os.getpid()
+    found = []
+    pid = wintypes.DWORD()
+    rect = wintypes.RECT()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def cb(h, _):
+        if not user32.IsWindowVisible(h) or user32.IsIconic(h):
+            return True
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if pid.value == me:
+            return True
+        user32.GetWindowRect(h, ctypes.byref(rect))
+        if rect.left <= x < rect.right and rect.top <= y < rect.bottom and rect.right - rect.left > 50:
+            found.append(h)
+            return False
+        return True
+
+    user32.EnumWindows(cb, 0)
+    return found[0] if found else None
+
+
+def focus_game(box):
+    """판정 화살표 아래에 있는 창(게임)을 맨 앞으로 가져와 키가 게임으로 가게 함"""
+    if not IS_WIN or not box:
+        return False
+    try:
+        h = game_window_at(int((box[0] + box[2]) / 2), int((box[1] + box[3]) / 2))
+        if not h:
+            return False
+        if h == user32.GetForegroundWindow():
+            return True
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.keybd_event(0x12, 0, 2, 0)
+        return bool(user32.SetForegroundWindow(h))
+    except Exception:
+        log_error("focus")
+        return False
 
 
 class UdpKeys:
@@ -137,11 +185,11 @@ class Capture:
         self.cam = None
         self.kind = "gdi"
         self.err = ""
-        if mode == "dxgi" or (mode == "auto" and self._gdi_black()):
-            if self._try_dxgi():
-                self.kind = "dxgi"
-            else:
-                self.kind = "black"
+        # 기본: DXGI(빠르고 까만 화면 문제 없음) → 안 되면 GDI
+        if mode in ("auto", "dxgi") and IS_WIN and self._try_dxgi():
+            self.kind = "dxgi"
+        elif mode != "gdi" and self._gdi_black():
+            self.kind = "black"
 
     def _gdi_black(self):
         try:
@@ -176,7 +224,12 @@ class Capture:
         if self.cam is not None:
             l = region["left"] - self.mon["left"]
             t = region["top"] - self.mon["top"]
-            return self.cam.grab(region=(l, t, l + region["width"], t + region["height"]))
+            try:
+                return self.cam.grab(region=(l, t, l + region["width"], t + region["height"]))
+            except Exception:
+                self.err = log_error("dxgi grab")[-200:]
+                self.cam = None
+                self.kind = "gdi"
         shot = self.sct.grab(region)
         return np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)
 
@@ -202,7 +255,7 @@ class Capture:
             pass
 
 
-CAP_NAMES = {"gdi": "정상", "dxgi": "정상(DXGI)", "black": "까맣게 찍힘 ✕"}
+CAP_NAMES = {"gdi": "정상(GDI)", "dxgi": "정상", "black": "까맣게 찍힘 ✕"}
 
 
 # ------------------------------------------------------------------ 엔진 스레드
@@ -292,6 +345,8 @@ def _run_auto(a):
     cfg = {"box": info["box"], "scroll": a.scroll or info.get("scroll", "up"),
            "offset": a.offset, "sens": a.sens, "cap": a.cap}
     sender = UdpKeys(a.udp) if a.udp else WinKeys(a.keys)
+    if not a.udp:
+        focus_game(cfg["box"])
     stop = threading.Event()
     shared = {}
     th = threading.Thread(target=engine_loop, args=(cfg, stop, shared, sender), daemon=True)
@@ -502,7 +557,8 @@ class App:
                                        daemon=True)
         self.thread.start()
         self.btn_run.config(text="■  정지  (F8)", bg=WHITE)
-        self.state.config(text="작동 중 — 게임 창을 클릭해 두세요", fg=YEL)
+        ok = focus_game(self.cfg.get("box"))
+        self.state.config(text="작동 중" if ok else "작동 중 — 게임 창을 클릭해 두세요", fg=YEL)
 
     def _capture(self):
         if self.capt is None:
@@ -516,8 +572,10 @@ class App:
 
         def run():
             for k in (3, 2, 1):
-                self.root.after(0, lambda k=k: self.state.config(text=f"키 테스트 {k}… 게임 창을 클릭해 두세요", fg=YEL))
+                self.root.after(0, lambda k=k: self.state.config(text=f"키 테스트 {k}…", fg=YEL))
                 time.sleep(1)
+            focus_game(self.cfg.get("box"))
+            time.sleep(0.2)
             for ln in range(4):
                 keys(ln, True)
                 time.sleep(0.12)
