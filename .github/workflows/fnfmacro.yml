@@ -15,6 +15,7 @@ jobs:
       - name: exe 만들기
         run: pyinstaller --onefile --noconsole --name FNFMacro --icon fnfmacro/icon.ico --add-data "fnfmacro/icon.ico;." --paths fnfmacro fnfmacro/fnf_macro.py
       - name: 가짜 프나펑으로 시험 (실제 키 입력)
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         timeout-minutes: 10
         shell: pwsh
@@ -31,6 +32,7 @@ jobs:
             }
           }
       - name: 화면 사진 (매크로 창)
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         timeout-minutes: 3
         shell: pwsh
@@ -45,6 +47,7 @@ jobs:
           Wait-Process -Id $g.Id -Timeout 20
           Remove-Item dist/fnf_macro_settings.json
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         with: { name: wintest, path: wintest }
       - name: Release
