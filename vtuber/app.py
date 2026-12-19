@@ -49,12 +49,12 @@ def save_settings(s):
 
 # 키 설정: 동작 이름 -> 기본 키 (pygame 키 이름, Ctrl 누르면 'ctrl+' 붙음)
 ACTIONS = [
-    ('bg', '배경 바꾸기', ['b']), ('recenter', '지금 자세를 정면으로', ['space']),
-    ('mirror', '좌우 반전', ['m']), ('smile', '눈웃음 고정', ['e']), ('acc', '머리 장식', ['p']),
-    ('camera', '카메라 켜기/끄기', ['c']), ('camnext', '다른 카메라', ['n']),
-    ('sizeup', '크기 키우기', ['=', '+', '[+]']), ('sizedown', '크기 줄이기', ['-', '[-]']),
-    ('top', '항상 위', ['t']), ('mic', '마이크 립싱크', ['v']), ('vcam', '가상 카메라 켜기·내 화면 숨기기/보이기 (잘 안쓰는 키로 하세요)', ['ctrl+0']),
-    ('fox', '여우 빼기/끼기', ['ctrl+1']), ('pad', '게임패드 들기/내리기', ['ctrl+2']), ('help', '도움말', ['h', 'f1']),
+    ('fox', '여우 빼기/끼기', ['ctrl+1']), ('pad', '게임패드 들기/내리기', ['ctrl+2']),
+    ('bg', '배경 바꾸기', ['ctrl+3']), ('recenter', '지금 자세를 정면으로', ['ctrl+4']),
+    ('mirror', '좌우 반전', ['ctrl+5']), ('smile', '눈웃음 고정', ['ctrl+6']),
+    ('camera', '카메라 켜기/끄기', ['ctrl+7']), ('top', '항상 위', ['ctrl+8']),
+    ('mic', '마이크 립싱크', ['ctrl+9']),
+    ('vcam', '가상 카메라·숨기기 (잘 안쓰는 키로 하세요)', ['ctrl+0']),
 ]
 MOD_KEYS = (pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
             pygame.K_LMETA, pygame.K_RMETA, pygame.K_CAPSLOCK, pygame.K_NUMLOCK)
@@ -369,7 +369,7 @@ class App:
         self.font_small = None
         self.korean = False
         self.drag = None
-        self.help_until = time.time() + 8.0 if self.S.get('help', True) else 0
+        self.help_until = 0
         self.rb = None
         self.build_keymap()
         self.toast = ('', 0.0)
@@ -623,17 +623,55 @@ class App:
 
     def draw_rebind(self):
         rb = self.rb
-        L = [self.T('── 키 바꾸기 ──', '-- key bindings --'),
-             self.T('↑↓ 고르기   Enter 바꾸기   Backspace 처음 키로', 'Up/Down select  Enter change  Backspace reset'),
-             self.T('Ctrl+Shift+S 또는 Esc 닫기', 'Ctrl+Shift+S / Esc close'), '']
+        f = self.font_small
+        head = [self.T('── 키 바꾸기 ──', '-- key bindings --'),
+                self.T('↑↓ 고르기   Enter 바꾸기   Backspace 처음 키로', 'Up/Down select  Enter change  Backspace reset'),
+                self.T('Ctrl+Shift+S 또는 Esc 닫기', 'Ctrl+Shift+S / Esc close')]
+        lh = f.get_height()
+        capH = lh + 8
+        rowH = capH + 8
+        W = self.rig.W - 20
+        rows = []
         for i, (name, ko, _) in enumerate(ACTIONS):
-            keys = self.keymap[name]
             if rb['sel'] == i and rb['wait']:
-                ks = self.T('[ 바꿀 키를 누르세요 ]', '[ press a key ]')
+                groups = [['', '']]                                   # 바꾸는 중: 빈 네모 □ + □
             else:
-                ks = ' / '.join(pretty_key(x) for x in keys) if keys else self.T('(없음)', '(none)')
-            L.append(('▶ ' if rb['sel'] == i else '   ') + ks + '   ' + ko)
-        self.draw_text_box(L, 10, 10, self.font_small)
+                groups = [x.split('+') for x in self.keymap[name]]
+            rows.append(groups)
+        H = len(head) * (lh + 3) + 12 + len(ACTIONS) * rowH + 16
+        box = pygame.Surface((W, H), pygame.SRCALPHA)
+        box.fill((20, 16, 36, 215))
+        self.screen.blit(box, (10, 10))
+        y = 10 + 8
+        for l in head:
+            self.screen.blit(f.render(l, True, (255, 255, 255)), (20, y))
+            y += lh + 3
+        y += 12
+        for i, groups in enumerate(rows):
+            sel = rb['sel'] == i
+            if sel:
+                pygame.draw.rect(self.screen, (70, 56, 120), (14, y - 3, W - 8, rowH), border_radius=6)
+            self.screen.blit(f.render('▶' if sel else '', True, (255, 220, 120)), (18, y + 4))
+            x = 38
+            if not groups:
+                self.screen.blit(f.render(self.T('(없음)', '(none)'), True, (190, 190, 200)), (x, y + 4))
+                x += 70
+            for gi, parts in enumerate(groups):
+                if gi:
+                    t = f.render('/', True, (200, 200, 210)); self.screen.blit(t, (x, y + 4)); x += t.get_width() + 8
+                for pi, w in enumerate(parts):
+                    if pi:
+                        t = f.render('+', True, (255, 255, 255)); self.screen.blit(t, (x, y + 4)); x += t.get_width() + 6
+                    txt = (w.capitalize() if len(w) > 1 else w.upper()) if w else ''
+                    tw = max(f.size(txt)[0] + 16, capH)
+                    r = pygame.Rect(x, y, tw, capH)
+                    pygame.draw.rect(self.screen, (235, 235, 245) if txt else (60, 52, 90), r, border_radius=6)
+                    pygame.draw.rect(self.screen, (255, 220, 120) if (sel and rb['wait']) else (150, 140, 190), r, 2, border_radius=6)
+                    if txt:
+                        t = f.render(txt, True, (30, 24, 50)); self.screen.blit(t, (x + (tw - t.get_width()) // 2, y + 4))
+                    x += tw + 6
+            self.screen.blit(f.render(ACTIONS[i][1], True, (255, 255, 255)), (x + 14, y + 4))
+            y += rowH
 
     # ---- 반복
     def run(self):
