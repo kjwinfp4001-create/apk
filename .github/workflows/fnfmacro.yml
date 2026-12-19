@@ -19,27 +19,8 @@ jobs:
         with: { tag_name: "fnfmacro-${{ github.run_number }}", name: "프나펑 자동 매크로 ${{ github.run_number }}", files: "dist/FNFMacro.exe" }
       - name: 가짜 프나펑으로 시험 (실제 키 입력)
         continue-on-error: true
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force wintest | Out-Null
-          foreach ($c in @("up-700-auto","down-1300-auto","up-1000-dxgi","up-900-py")) {
-            $sc, $sp, $cap = $c.Split("-")
-            if ($true) {
-              $n = $c
-              $g = Start-Process python -ArgumentList "fnfmacro/tools/fakefnf.py --scroll $sc --speed $sp --seconds 30 --win 960 --out wintest/res-$n.json --box wintest/box-$n.json --shot wintest/shot-$n.png" -PassThru
-              Start-Sleep -Seconds 3
-              if ($cap -eq "py") {
-                $m = Start-Process python -PassThru -ArgumentList "fnfmacro/fnf_macro.py --auto wintest/box-$n.json --seconds 28 --offset 0 --stats wintest/st-$n.json"
-              } else {
-                $m = Start-Process "dist/FNFMacro.exe" -PassThru -ArgumentList "--auto wintest/box-$n.json --seconds 28 --offset 0 --cap $cap --stats wintest/st-$n.json"
-              }
-              Wait-Process -Id $m.Id -Timeout 45 -ErrorAction SilentlyContinue
-              Stop-Process -Id $m.Id -ErrorAction SilentlyContinue
-              Wait-Process -Id $g.Id -Timeout 30 -ErrorAction SilentlyContinue
-              Write-Host "== $n"; Get-Content wintest/res-$n.json; Get-Content wintest/st-$n.json -ErrorAction SilentlyContinue
-            }
-          }
+        timeout-minutes: 12
+        run: python fnfmacro/tools/wintest.py
       - name: 화면 사진 (매크로 창)
         continue-on-error: true
         timeout-minutes: 3
