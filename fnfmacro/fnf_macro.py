@@ -112,6 +112,88 @@ def make_mss():
     return mss.mss()
 
 
+def black_ratio(a):
+    a = np.asarray(a).reshape(-1, a.shape[-1] if a.ndim == 3 else 4)
+    return float((a[:, :3].max(axis=1) == 0).mean()) if len(a) else 1.0
+
+
+class Capture:
+    """화면 읽기. 기본은 GDI(BitBlt), 까맣게 찍히는 컴퓨터면 DXGI(데스크톱 복제)로 바꿈."""
+
+    def __init__(self, mode="auto"):
+        self.sct = make_mss()
+        self.mon = self.sct.monitors[1]
+        self.cam = None
+        self.kind = "gdi"
+        self.err = ""
+        if mode == "dxgi" or (mode == "auto" and self._gdi_black()):
+            if self._try_dxgi():
+                self.kind = "dxgi"
+            else:
+                self.kind = "black"
+
+    def _gdi_black(self):
+        try:
+            shot = self.sct.grab(self.mon)
+            a = np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[::4, ::4]
+            return black_ratio(a) > 0.95
+        except Exception:
+            return True
+
+    def _try_dxgi(self):
+        try:
+            import dxcam
+            self.cam = dxcam.create(output_color="BGRA", processor_backend="numpy")
+            f = None
+            for _ in range(15):
+                f = self.cam.grab()
+                if f is not None:
+                    break
+                time.sleep(0.05)
+            if f is not None and black_ratio(f[::4, ::4]) > 0.95:
+                self.err = "dxgi black"
+                self.cam = None
+                return False
+            return True
+        except Exception as e:
+            self.err = repr(e)[:200]
+            self.cam = None
+            return False
+
+    def grab(self, region):
+        """새 화면이 없으면 None"""
+        if self.cam is not None:
+            l = region["left"] - self.mon["left"]
+            t = region["top"] - self.mon["top"]
+            return self.cam.grab(region=(l, t, l + region["width"], t + region["height"]))
+        shot = self.sct.grab(region)
+        return np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)
+
+    def full(self):
+        """주 모니터 전체 사진 (PIL)"""
+        from PIL import Image
+        if self.cam is not None:
+            f = None
+            for _ in range(10):
+                f = self.cam.grab(new_frame_only=False)
+                if f is not None:
+                    break
+                time.sleep(0.05)
+            if f is not None:
+                return Image.fromarray(np.ascontiguousarray(f[..., 2::-1]))
+        shot = self.sct.grab(self.mon)
+        return Image.frombytes("RGB", shot.size, bytes(shot.raw), "raw", "BGRX")
+
+    def close(self):
+        try:
+            self.sct.close()
+        except Exception:
+            pass
+
+
+CAP_NAMES = {"gdi": "정상", "dxgi": "정상(DXGI)", "black": "까맣게 찍힘 ✕"}
+
+
 # ------------------------------------------------------------------ 엔진 스레드
 def engine_loop(cfg, stop, shared, sender):
     if IS_WIN:
@@ -121,8 +203,9 @@ def engine_loop(cfg, stop, shared, sender):
         except Exception:
             pass
     pc = time.perf_counter
-    sct = make_mss()
-    mon = sct.monitors[0]
+    cap_obj = Capture(cfg.get("cap", "auto"))
+    shared.update(cap=cap_obj.kind, cap_err=cap_obj.err)
+    mon = cap_obj.sct.monitors[0]
     screen = (mon["left"], mon["top"], mon["width"], mon["height"])
     region, lw, s0, s1 = geometry(cfg["box"], cfg["scroll"], screen)
     sat, val = sens_to_thr(cfg.get("sens", 6))
@@ -133,6 +216,7 @@ def engine_loop(cfg, stop, shared, sender):
     cap = 0.004
     last_pub = pc()
     loops = 0
+    arr = None
     try:
         while not stop.is_set():
             now = pc()
@@ -149,27 +233,27 @@ def engine_loop(cfg, stop, shared, sender):
                     held[ln] = d
                     presses += d
             t0 = pc()
-            shot = sct.grab(region)
+            img = cap_obj.grab(region)
             t1 = pc()
             cap = cap * 0.9 + (t1 - t0) * 0.1
-            arr = np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)
-            if down:
-                arr = arr[::-1]
-            eng.process(arr, (t0 + t1) / 2)
             loops += 1
-            if t1 - last_pub > 0.25:
-                shared.update(v=eng.v or 0, notes=presses, held=list(held),
-                              fps=round(loops / (t1 - last_pub)), frames=eng.frames)
+            if img is not None:
+                arr = img[::-1] if down else img
+                eng.process(arr, (t0 + t1) / 2)
+            else:
+                time.sleep(0.0005)
+            if t1 - last_pub > 0.12:
+                shared.update(v=eng.v or 0, notes=presses, seen=eng.notes, held=list(held),
+                              fps=round(loops / (t1 - last_pub)), frames=eng.frames,
+                              strip=None if arr is None else (arr[::-1] if down else arr).copy(),
+                              sat=sat, val=val)
                 last_pub = t1
                 loops = 0
     finally:
         for ln, d in eng.release_all():
             sender(ln, d)
         shared.update(held=[False] * 4, running=False)
-        try:
-            sct.close()
-        except Exception:
-            pass
+        cap_obj.close()
 
 
 # ------------------------------------------------------------------ 시험용 자동 모드
@@ -177,7 +261,7 @@ def run_auto(a):
     with open(a.auto, encoding="utf-8") as f:
         info = json.load(f)
     cfg = {"box": info["box"], "scroll": a.scroll or info.get("scroll", "up"),
-           "offset": a.offset, "sens": a.sens}
+           "offset": a.offset, "sens": a.sens, "cap": a.cap}
     sender = UdpKeys(a.udp) if a.udp else WinKeys(a.keys)
     stop = threading.Event()
     shared = {}
@@ -186,8 +270,9 @@ def run_auto(a):
     time.sleep(a.seconds)
     stop.set()
     th.join(3)
-    out = {k: shared.get(k) for k in ("v", "notes", "fps", "frames")}
-    print(json.dumps(out))
+    out = {k: shared.get(k) for k in ("v", "notes", "seen", "fps", "frames", "cap", "cap_err")}
+    if sys.stdout:
+        print(json.dumps(out))
     if a.stats:
         with open(a.stats, "w") as f:
             json.dump(out, f)
@@ -224,7 +309,7 @@ class App:
         self.stop = None
         self.thread = None
         self.shared = {}
-        self.sct = None
+        self.capt = None
         self._build()
         self._hotkey_thread()
         self.root.after(200, self._tick)
@@ -280,6 +365,9 @@ class App:
         self.btn_run = tk.Button(r, text="▶  시작  (F8)", command=self.toggle, bg=YEL, fg="#000",
                                  activebackground=WHITE, relief="flat", font=(FONT, 13, "bold"), width=22, pady=8)
         self.btn_run.pack(pady=(6, 4))
+        self.btn_test = tk.Button(r, text="키 테스트 (3초 뒤 ← ↓ ↑ → 누름)", command=self.key_test, bg=CARD, fg=WHITE,
+                                  activebackground=YEL, relief="flat", font=(FONT, 9), width=30)
+        self.btn_test.pack(pady=(2, 4))
         self.info = tk.Label(r, text="", bg=BG, fg=GREY, font=(FONT, 9))
         self.info.pack()
         tk.Label(r, text="타이밍: 늦게 치면 ← 왼쪽, 빨리 치면 → 오른쪽\n노트를 못 보면 색 감도 ↑, 아무 때나 누르면 색 감도 ↓",
@@ -304,11 +392,9 @@ class App:
     def _pick_overlay(self):
         tk = self.tk
         from PIL import Image, ImageTk, ImageEnhance
-        sct = make_mss()
-        mon = sct.monitors[1]
-        shot = sct.grab(mon)
-        sct.close()
-        img = Image.frombytes("RGB", shot.size, bytes(shot.raw), "raw", "BGRX")
+        capt = self._capture()
+        mon = capt.mon
+        img = capt.full()
         dim = ImageEnhance.Brightness(img).enhance(0.55)
         top = tk.Toplevel(self.root)
         top.overrideredirect(True)
@@ -389,6 +475,29 @@ class App:
         self.btn_run.config(text="■  정지  (F8)", bg=WHITE)
         self.state.config(text="작동 중 — 게임 창을 클릭해 두세요", fg=YEL)
 
+    def _capture(self):
+        if self.capt is None:
+            self.capt = Capture("auto")
+        return self.capt
+
+    def key_test(self):
+        if not IS_WIN:
+            return
+        keys = WinKeys(self.v_keys.get())
+
+        def run():
+            for k in (3, 2, 1):
+                self.root.after(0, lambda k=k: self.state.config(text=f"키 테스트 {k}… 게임 창을 클릭해 두세요", fg=YEL))
+                time.sleep(1)
+            for ln in range(4):
+                keys(ln, True)
+                time.sleep(0.12)
+                keys(ln, False)
+                time.sleep(0.3)
+            self.root.after(0, lambda: self.state.config(text="키 테스트 끝 — 게임에서 움직였나요?", fg=GREY))
+
+        threading.Thread(target=run, daemon=True).start()
+
     def _hotkey_thread(self):
         if not IS_WIN:
             return
@@ -415,45 +524,76 @@ class App:
             if s.get("running") is False:
                 self.toggle()
             v = s.get("v", 0)
-            self.info.config(text=f"노트 속도 {v:.0f}px/s   ·   누른 노트 {s.get('notes', 0)}   ·   감시 {s.get('fps', 0)}회/초")
+            cap = CAP_NAMES.get(s.get("cap"), "확인 중")
+            self.info.config(text=f"화면 {cap}  ·  찾은 노트 {s.get('seen', 0)}  ·  누른 키 {s.get('notes', 0)}  ·  {s.get('fps', 0)}회/초",
+                             fg=("#FF5050" if s.get("cap") == "black" else GREY))
         self.root.after(120 if self.thread else 200, self._tick)
 
     def _preview(self):
         from PIL import Image, ImageTk
         cv = self.cv
         box = self.cfg.get("box")
-        cv.delete("all")
         if not box:
+            cv.delete("all")
             cv.create_text(160, 95, text="① 버튼으로 화살표 위치를 지정하세요", fill=GREY, font=(FONT, 10))
             return
-        if self.sct is None:
-            self.sct = make_mss()
-        mon = self.sct.monitors[0]
+        if self.thread:
+            # 작동 중: 매크로가 보고 있는 띠 + 색으로 잡힌 곳(노랑)
+            strip = self.shared.get("strip")
+            if strip is None:
+                return
+            a = strip[..., :3]
+            mx = a.max(axis=2).astype(np.int16)
+            mn = a.min(axis=2).astype(np.int16)
+            m = (mx >= self.shared.get("val", 110)) & ((mx - mn) * 100 >= int(self.shared.get("sat", 0.45) * 100) * mx)
+            rgb = np.ascontiguousarray(a[..., 2::-1]).copy()
+            rgb[m] = (255, 212, 0)
+            img = Image.fromarray(rgb)
+            sc = min(320 / img.width, 190 / img.height)
+            img = img.resize((max(1, int(img.width * sc)), max(1, int(img.height * sc))))
+            ox, oy = (320 - img.width) // 2, (190 - img.height) // 2
+            self._ph = ImageTk.PhotoImage(img)
+            cv.delete("all")
+            cv.create_image(ox, oy, image=self._ph, anchor="nw")
+            held = self.shared.get("held", [False] * 4)
+            lw = img.width / 4
+            for k in range(4):
+                if held[k]:
+                    cv.create_rectangle(ox + lw * k + 2, oy - 6 if oy >= 6 else 0, ox + lw * (k + 1) - 2,
+                                        (oy if oy >= 6 else 6), fill=YEL, outline="")
+                if k:
+                    cv.create_line(ox + lw * k, oy, ox + lw * k, oy + img.height, fill=WHITE, dash=(2, 2))
+            cv.create_text(160, 184, text="노란색 = 노트로 보이는 곳", fill=YEL, font=(FONT, 8))
+            return
+        capt = self._capture()
+        mon = capt.sct.monitors[0]
         screen = (mon["left"], mon["top"], mon["width"], mon["height"])
         reg, lw, s0, s1 = geometry(box, self.v_scroll.get(), screen)
         x0, y0 = box[0] - 8, min(box[1], reg["top"]) - 8
         x1, y1 = box[2] + 8, max(box[3], reg["top"] + reg["height"]) + 8
-        x0, y0 = max(x0, mon["left"]), max(y0, mon["top"])
-        x1, y1 = min(x1, mon["left"] + mon["width"]), min(y1, mon["top"] + mon["height"])
-        shot = self.sct.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0})
-        img = Image.frombytes("RGB", shot.size, bytes(shot.raw), "raw", "BGRX")
+        pm = capt.mon
+        x0, y0 = max(x0, pm["left"]), max(y0, pm["top"])
+        x1, y1 = min(x1, pm["left"] + pm["width"]), min(y1, pm["top"] + pm["height"])
+        f = capt.grab({"left": x0, "top": y0, "width": x1 - x0, "height": y1 - y0})
+        if f is None:
+            return
+        img = Image.fromarray(np.ascontiguousarray(f[..., 2::-1]))
         sc = min(320 / img.width, 190 / img.height)
         img = img.resize((max(1, int(img.width * sc)), max(1, int(img.height * sc))))
         ox, oy = (320 - img.width) // 2, (190 - img.height) // 2
         self._ph = ImageTk.PhotoImage(img)
+        cv.delete("all")
         cv.create_image(ox, oy, image=self._ph, anchor="nw")
         X = lambda x: ox + (x - x0) * sc
         Y = lambda y: oy + (y - y0) * sc
         cv.create_rectangle(X(reg["left"]), Y(reg["top"]), X(reg["left"] + reg["width"]),
                             Y(reg["top"] + reg["height"]), outline=WHITE, dash=(2, 3))
         cv.create_rectangle(X(box[0]), Y(box[1]), X(box[2]), Y(box[3]), outline=YEL, width=2)
-        held = self.shared.get("held", [False] * 4) if self.thread else [False] * 4
-        for k in range(4):
+        for k in range(1, 4):
             lx0 = box[0] + lw * k
-            if held[k]:
-                cv.create_rectangle(X(lx0), Y(box[1]), X(lx0 + lw), Y(box[3]), outline="", fill=YEL, stipple="gray50")
-            if k:
-                cv.create_line(X(lx0), Y(box[1]), X(lx0), Y(box[3]), fill=YEL, dash=(2, 2))
+            cv.create_line(X(lx0), Y(box[1]), X(lx0), Y(box[3]), fill=YEL, dash=(2, 2))
+        if capt.kind == "black":
+            cv.create_text(160, 95, text="화면이 까맣게 찍혀요", fill="#FF5050", font=(FONT, 11, "bold"))
 
     def run(self):
         self.root.mainloop()
@@ -471,6 +611,7 @@ def main():
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--udp", type=int, default=0)
     ap.add_argument("--stats", default="")
+    ap.add_argument("--cap", default="auto")
     a = ap.parse_args()
     if a.auto:
         run_auto(a)

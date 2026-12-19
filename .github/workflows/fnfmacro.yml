@@ -11,28 +11,32 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install numpy mss==10.2.0 pillow pyinstaller pygame
+      - run: pip install numpy mss==10.2.0 pillow pyinstaller pygame dxcam==0.3.0 comtypes
       - name: exe 만들기
-        run: pyinstaller --onefile --noconsole --name FNFMacro --icon fnfmacro/icon.ico --add-data "fnfmacro/icon.ico;." --paths fnfmacro fnfmacro/fnf_macro.py
+        run: pyinstaller --onefile --noconsole --name FNFMacro --icon fnfmacro/icon.ico --add-data "fnfmacro/icon.ico;." --paths fnfmacro --collect-submodules dxcam --collect-submodules comtypes fnfmacro/fnf_macro.py
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "fnfmacro-${{ github.run_number }}", name: "프나펑 자동 매크로 ${{ github.run_number }}", files: "dist/FNFMacro.exe" }
       - name: 가짜 프나펑으로 시험 (실제 키 입력)
-        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         timeout-minutes: 10
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force wintest | Out-Null
-          foreach ($sc in @("up","down")) {
-            foreach ($sp in @(700,1300)) {
-              $n = "$sc-$sp"
+          foreach ($c in @("up-700-auto","down-1300-auto","up-1000-dxgi")) {
+            $sc, $sp, $cap = $c.Split("-")
+            if ($true) {
+              $n = $c
               $g = Start-Process python -ArgumentList "fnfmacro/tools/fakefnf.py --scroll $sc --speed $sp --seconds 30 --out wintest/res-$n.json --box wintest/box-$n.json --shot wintest/shot-$n.png" -PassThru
               Start-Sleep -Seconds 3
-              Start-Process "dist/FNFMacro.exe" -ArgumentList "--auto wintest/box-$n.json --seconds 28 --offset 0 --stats wintest/st-$n.json" -Wait
-              Wait-Process -Id $g.Id -Timeout 30
+              $m = Start-Process "dist/FNFMacro.exe" -PassThru -ArgumentList "--auto wintest/box-$n.json --seconds 28 --offset 0 --cap $cap --stats wintest/st-$n.json"
+              Wait-Process -Id $m.Id -Timeout 45 -ErrorAction SilentlyContinue
+              Stop-Process -Id $m.Id -ErrorAction SilentlyContinue
+              Wait-Process -Id $g.Id -Timeout 30 -ErrorAction SilentlyContinue
               Write-Host "== $n"; Get-Content wintest/res-$n.json; Get-Content wintest/st-$n.json -ErrorAction SilentlyContinue
             }
           }
       - name: 화면 사진 (매크로 창)
-        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         timeout-minutes: 3
         shell: pwsh
@@ -47,9 +51,9 @@ jobs:
           Wait-Process -Id $g.Id -Timeout 20
           Remove-Item dist/fnf_macro_settings.json
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
         continue-on-error: true
         with: { name: wintest, path: wintest }
-      - name: Release
+      - name: 시험 결과 올리기
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
-        with: { tag_name: "fnfmacro-${{ github.run_number }}", name: "프나펑 자동 매크로 ${{ github.run_number }}", files: "dist/FNFMacro.exe" }
+        with: { tag_name: "fnfmacro-test-${{ github.run_number }}", prerelease: true, name: "시험 결과 ${{ github.run_number }}", files: "wintest/*" }
