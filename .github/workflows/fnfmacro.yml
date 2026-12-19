@@ -1,0 +1,52 @@
+name: 프나펑 자동 매크로 exe
+on:
+  workflow_dispatch:
+  push:
+    paths: ["fnfmacro/**", ".github/workflows/fnfmacro.yml"]
+jobs:
+  exe:
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install numpy mss==10.2.0 pillow pyinstaller pygame
+      - name: exe 만들기
+        run: pyinstaller --onefile --noconsole --name FNFMacro --icon fnfmacro/icon.ico --add-data "fnfmacro/icon.ico;." --paths fnfmacro fnfmacro/fnf_macro.py
+      - name: 가짜 프나펑으로 시험 (실제 키 입력)
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force wintest | Out-Null
+          foreach ($sc in @("up","down")) {
+            foreach ($sp in @(700,1300)) {
+              $n = "$sc-$sp"
+              $g = Start-Process python -ArgumentList "fnfmacro/tools/fakefnf.py --scroll $sc --speed $sp --seconds 30 --out wintest/res-$n.json --box wintest/box-$n.json --shot wintest/shot-$n.png" -PassThru
+              Start-Sleep -Seconds 3
+              Start-Process "dist/FNFMacro.exe" -ArgumentList "--auto wintest/box-$n.json --seconds 28 --offset 0 --stats wintest/st-$n.json" -Wait
+              Wait-Process -Id $g.Id -Timeout 30
+              Write-Host "== $n"; Get-Content wintest/res-$n.json; Get-Content wintest/st-$n.json -ErrorAction SilentlyContinue
+            }
+          }
+      - name: 화면 사진 (매크로 창)
+        continue-on-error: true
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $g = Start-Process python -ArgumentList "fnfmacro/tools/fakefnf.py --scroll up --speed 900 --seconds 14 --out wintest/gui-res.json --box wintest/gui-box.json" -PassThru
+          Start-Sleep -Seconds 3
+          python -c "import json; b=json.load(open('wintest/gui-box.json'))['box']; json.dump({'box':b,'scroll':'up','keys':'arrows','offset':-10,'sens':6}, open('dist/fnf_macro_settings.json','w'))"
+          $m = Start-Process "dist/FNFMacro.exe" -PassThru
+          Start-Sleep -Seconds 6
+          python -c "import mss, mss.tools; s=mss.mss(); m=s.monitors[1]; i=s.grab(m); mss.tools.to_png(i.rgb, i.size, output='wintest/gui.png')"
+          Stop-Process -Id $m.Id
+          Wait-Process -Id $g.Id -Timeout 20
+          Remove-Item dist/fnf_macro_settings.json
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with: { name: wintest, path: wintest }
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "fnfmacro-${{ github.run_number }}", name: "프나펑 자동 매크로 ${{ github.run_number }}", files: "dist/FNFMacro.exe" }
