@@ -274,34 +274,126 @@ class Rig:
             _over(out, w * a_s if a_s < 0.997 else w, 0, 0)
         b, bx, by = self.f_brows
         _over(out, b, bx, int(round(by - (p['brow'] + 0.35 * es) * 7 * s)))
-        # 입: 그림 6장(다문·조금·크게·이·우·오)을 크기까지 이어 주며 섞기
-        W6 = mouth_weights(p['mouth'], p.get('m_round', 0.0), p.get('m_wide', 0.0))
-        boxes = self.meta['mouth_boxes']
-        tot = sum(W6)
-        tb = [sum(W6[k] * boxes[k][j] for k in range(6)) / tot for j in range(4)]
-        # 잔상 없이: 한 번에 한 장만 그리고, 크기·위치는 섞인 값(tb)으로 이어지게
-        S = 1.0 - W6[0]
-        if S < 0.12:
-            m, mx, my = self.f_mouths[0]
-            _over(out, m, mx, my)
-        else:
-            prev = getattr(self, '_mouth_k', 1)
-            k = max(range(1, 6), key=lambda i: W6[i])
-            if prev in range(1, 6) and W6[prev] > W6[k] - 0.1:
-                k = prev                                     # 비슷할 때는 그대로 (깜빡임 방지)
-            self._mouth_k = k
-            tcx, tty = (tb[0] + tb[2]) / 2, tb[1]
-            tw, th = max(tb[2] - tb[0], 1.0), max(tb[3] - tb[1], 1.0)
-            m, mx, my = self.f_mouths[k]
-            bx0, by0, bx1, by1 = boxes[k]
-            sxk, syk = tw / (bx1 - bx0), th / (by1 - by0)
-            acx, acy = ((bx0 + bx1) / 2 - FX0) * s, (by0 - FY0) * s
-            dcx, dcy = (tcx - FX0) * s, (tty - FY0) * s
-            Mm = np.float32([[sxk, 0, dcx + sxk * (mx - acx)], [0, syk, dcy + syk * (my - acy)]])
-            w = cv2.warpAffine(m, Mm, (self.fw, self.fh), flags=cv2.INTER_LINEAR,
-                               borderMode=cv2.BORDER_CONSTANT, borderValue=0)
-            _over(out, w, 0, 0)
+        # 입: 코드로 그리기
+        self.draw_mouth(p, out)
         return out
+
+    def draw_mouth(self, p, out):
+        """입을 코드로 그리기 (벌림·너비·오므림·입꼬리 좌우·윗입술·치우침·입 다묾)"""
+        s = self.s
+        cl = lambda v, a, b: min(max(float(v), a), b)
+        o = cl(p['mouth'], 0, 1)
+        rnd, wd = cl(p.get('m_round', 0), 0, 1), cl(p.get('m_wide', 0), 0, 1)
+        sm, fr = cl(p.get('m_smile', 0), 0, 1), cl(p.get('m_frown', 0), 0, 1)
+        sa, up = cl(p.get('m_sa', 0), -1, 1), cl(p.get('m_up', 0), 0, 1)
+        pr, mx = cl(p.get('m_press', 0), 0, 1), cl(p.get('m_x', 0), -1, 1)
+        SC = MOUTH_SC
+        cx, yc = 512.0 + 7 * mx, 664.0
+        hw = SC * max(14.0, ((30 - 11 * rnd) + 12 * o * (1 - rnd) + 20 * wd * (1 - rnd) + 5 * sm * (1 - rnd)) * (1 - 0.1 * pr))
+        H = 1.2 if pr > 0.5 else SC * o * 56 * (1 + 0.1 * rnd) + 1.6
+        uf = 0.28 + 0.12 * rnd
+        hu = H * uf + 5 * up * (1 - pr)
+        hl = H * (1 - uf)
+        Ht = hu + hl
+        sL, sR = cl(sm - sa * 0.5, 0, 1), cl(sm + sa * 0.5, 0, 1)
+        liftOf = lambda sv: (-10 * sv - 3 * wd) * (1 - 0.4 * o) + 9 * fr * (1 - 0.3 * o)
+        cL, cR = yc + liftOf(sL), yc + liftOf(sR)
+        Lx, Rx, Ty, By, k = cx - hw, cx + hw, yc - hu, yc + hl, 0.5523
+        # 작업 영역 (얼굴 캔버스 픽셀)
+        px0 = int(math.floor((Lx - 24 - FX0) * s)); px1 = int(math.ceil((Rx + 24 - FX0) * s))
+        py0 = int(math.floor((min(Ty, cL, cR) - 22 - FY0) * s)); py1 = int(math.ceil((By + 26 - FY0) * s))
+        px0, py0 = max(px0, 0), max(py0, 0)
+        px1, py1 = min(px1, self.fw), min(py1, self.fh)
+        if px1 <= px0 or py1 <= py0:
+            return
+        SS = _SS
+        u = s * SS
+        Wd, Hd = (px1 - px0) * SS, (py1 - py0) * SS
+
+        def T(pts):
+            pts = np.asarray(pts, np.float32)
+            return np.stack([(pts[:, 0] - FX0) * u - px0 * SS, (pts[:, 1] - FY0) * u - py0 * SS], 1)
+
+        def path(dy=0.0):
+            segs = [
+                _bez((Lx, cL + dy), (Lx, cL + (Ty - cL) * k + dy), (cx - hw * k, Ty + dy), (cx, Ty + dy)),
+                _bez((cx, Ty + dy), (cx + hw * k, Ty + dy), (Rx, cR + (Ty - cR) * k + dy), (Rx, cR + dy)),
+                _bez((Rx, cR + dy), (Rx, cR + (By - cR) * k + dy), (cx + hw * k, By + dy), (cx, By + dy)),
+                _bez((cx, By + dy), (cx - hw * k, By + dy), (Lx, cL + (By - cL) * k + dy), (Lx, cL + dy)),
+            ]
+            return T(np.concatenate(segs, 0))
+
+        def fill(pts):
+            m = np.zeros((Hd, Wd), np.uint8)
+            cv2.fillPoly(m, [np.round(pts * 16).astype(np.int32)], 255, cv2.LINE_AA, 4)
+            return m.astype(np.float32) / 255.0
+
+        def stroke(pts, w, closed=False):
+            m = np.zeros((Hd, Wd), np.uint8)
+            cv2.polylines(m, [np.round(pts * 16).astype(np.int32)], closed, 255,
+                          max(1, int(round(w * u))), cv2.LINE_AA, 4)
+            return m.astype(np.float32) / 255.0
+
+        def ell(cxx, cyy, ax, ay):
+            m = np.zeros((Hd, Wd), np.uint8)
+            c = T([(cxx, cyy)])[0]
+            cv2.ellipse(m, (int(round(c[0])), int(round(c[1]))), (max(1, int(round(ax * u))), max(1, int(round(ay * u)))),
+                        0, 0, 360, 255, -1, cv2.LINE_AA)
+            return m.astype(np.float32) / 255.0
+
+        buf = np.zeros((Hd, Wd, 4), np.float32)
+        closedA = 1.0 - _ss(2.4, 4.6, Ht)
+        openA = _ss(2.4, 4.6, Ht)
+        if closedA > 0.003:
+            lw = 1.7 + 1.1 * pr
+            gap = 3.2 * (1 - pr)
+            cm = (cL + cR) / 2 + 0.9
+            ql = [(Lx, cL), ((Lx + 2 * cx) / 3, cm + (cL - cm) * 0.08 + 0.9), (cx - gap, cm)]
+            qr = [(cx + gap, cm), ((Rx + 2 * cx) / 3, cm + (cR - cm) * 0.08 + 0.9), (Rx, cR)]
+            m = np.zeros((Hd, Wd), np.float32)
+            for q in (ql, qr):
+                t = np.linspace(0, 1, 14)[:, None]
+                q = np.asarray(q, np.float32)
+                pts = (1 - t) ** 2 * q[0] + 2 * (1 - t) * t * q[1] + t ** 2 * q[2]
+                P = T(pts)
+                m = np.maximum(m, stroke(P, lw))
+                for e in (P[0], P[-1]):
+                    cc = np.zeros((Hd, Wd), np.uint8)
+                    cv2.circle(cc, (int(round(e[0])), int(round(e[1]))), max(1, int(round(lw * u / 2))), 255, -1, cv2.LINE_AA)
+                    m = np.maximum(m, cc.astype(np.float32) / 255.0)
+            _paint(buf, m, (150, 80, 90), 0.75 * closedA)
+        if openA > 0.003:
+            if Ht > 5:
+                sh = fill(path(3.5))
+                sh = cv2.GaussianBlur(sh, (0, 0), 2.5 * u)
+                _paint(buf, sh, (150, 90, 95), 0.28 * openA)
+                _paint(buf, fill(path(2.2)), (214, 150, 155), 0.9 * openA)
+            body = fill(path())
+            ys = np.linspace(0.0, 1.0, Hd, dtype=np.float32)
+            y0l, y1l = (Ty - FY0) * u - py0 * SS, (By - FY0) * u - py0 * SS
+            tt = np.clip((np.arange(Hd, dtype=np.float32) - y0l) / max(y1l - y0l, 1.0), 0, 1)[:, None, None]
+            c0, c1 = np.array((116, 52, 74), np.float32), np.array((168, 86, 106), np.float32)
+            grad = np.broadcast_to(c0 + (c1 - c0) * tt, (Hd, Wd, 3))
+            _paint(buf, body, grad, openA)
+            if Ht > 7:
+                th = min(Ht * 0.22, 13) * (1 - 0.55 * rnd)
+                _paint(buf, ell(cx, Ty - 1, hw * 0.96, th + 1) * body, (240, 232, 234), openA)
+                if wd > 0.5 and Ht > 11:
+                    _paint(buf, ell(cx, By + 1, hw * 0.86, min(hl * 0.3, 8)) * body, (240, 232, 234), openA)
+                if Ht > 14:
+                    tw = hw * (0.66 - 0.28 * rnd)
+                    tcy = By - hl * (0.30 + 0.12 * wd - 0.06 * o)
+                    thh = hl * (0.55 + 0.2 * wd - 0.15 * rnd)
+                    _paint(buf, ell(cx, tcy + thh * 0.35, tw, thh) * body, (217, 138, 150), openA)
+                    ln = stroke(T([(cx, tcy - thh * 0.45), (cx, tcy + thh * 0.25)]), 1.2)
+                    _paint(buf, ln * body, (160, 70, 85), 0.5 * openA)
+                # 안쪽 그림자 (위가 어둡게)
+                tt2 = np.clip((np.arange(Hd, dtype=np.float32) - y0l) / max(y1l - y0l, 1.0), 0, 1)
+                al = np.where(tt2 < 0.35, 0.45 * (1 - tt2 / 0.35), 0.12 * (tt2 - 0.35) / 0.65)[:, None].astype(np.float32)
+                _paint(buf, body * al, (40, 10, 25), openA)
+            _paint(buf, stroke(path(), 1.5, True), (96, 40, 58), 0.8 * openA)
+        lay = cv2.resize(buf, (px1 - px0, py1 - py0), interpolation=cv2.INTER_AREA)
+        _over(out, lay, px0, py0)
 
     # ------------------------------------------------------------ 변형 그리기
     def _warp_head(self, img, ox, oy, name, st, extra=None):
@@ -700,6 +792,24 @@ class Rig:
         return layers
 
 
+MOUTH_SC = 0.55            # 입 전체 크기 (웹과 같게)
+_SS = 3                    # 입 그릴 때 확대 배율(부드럽게)
+
+
+def _bez(p0, p1, p2, p3, n=16):
+    t = np.linspace(0.0, 1.0, n, endpoint=False)[:, None]
+    p0, p1, p2, p3 = [np.asarray(q, np.float32) for q in (p0, p1, p2, p3)]
+    return (1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t ** 2 * p2 + t ** 3 * p3
+
+
+def _paint(buf, mask, rgb, alpha=1.0):
+    """buf: 프리멀티플 RGBA float [0..255], mask: 0..1 (H,W), rgb: 3개 값 또는 (H,W,3)"""
+    a = (mask * alpha).astype(np.float32)[..., None]
+    rgb = np.asarray(rgb, np.float32)
+    buf[..., :3] = buf[..., :3] * (1 - a) + rgb * a
+    buf[..., 3:4] = buf[..., 3:4] * (1 - a) + 255.0 * a
+
+
 def _ss(e0, e1, x):
     t = min(max((x - e0) / (e1 - e0), 0.0), 1.0)
     return t * t * (3 - 2 * t)
@@ -723,7 +833,7 @@ def mouth_weights(mo, rnd, wide):
 
 
 def rest_params():
-    return dict(acc=0, smile_eye=0.0, m_round=0.0, m_wide=0.0, hl_x=0.0, hl_y=0.0, body_yaw=0.0,
+    return dict(acc=0, smile_eye=0.0, m_round=0.0, m_wide=0.0, m_smile=0.0, m_frown=0.0, m_x=0.0, m_sa=0.0, m_up=0.0, m_press=0.0, hl_x=0.0, hl_y=0.0, body_yaw=0.0,
                 yaw=0.0, pitch=0.0, head_roll=0.0, head_x=0.0, head_y=0.0,
                 body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, mouth=0.0,

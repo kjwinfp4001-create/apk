@@ -212,7 +212,8 @@ class Motion:
                     head_roll=0.035 * math.sin(t * 0.27 + 0.5),
                     head_x=4 * math.sin(t * 0.21), head_y=0.0,
                     gaze_x=self.idle_gaze[0], gaze_y=self.idle_gaze[1],
-                    brow=0.0, mouth=0.0, smile_eye=0.0, m_round=0.0, m_wide=0.0)
+                    brow=0.0, mouth=0.0, smile_eye=0.0, m_round=0.0, m_wide=0.0,
+                    m_smile=0.0, m_frown=0.0, m_x=0.0, m_sa=0.0, m_up=0.0, m_press=0.0)
         # 자동 깜빡임
         if now > self.next_blink and self.blink_t < 0:
             self.blink_t = now
@@ -261,7 +262,13 @@ class Motion:
                        mouth=mo, eye_L=oL, eye_R=oR,
                        smile_eye=sstep(0.35, 0.75, raw.get('smile', 0.0)),
                        m_round=sstep(0.15, 0.5, max(raw.get('funnel', 0.0), raw.get('pucker', 0.0))),
-                       m_wide=sstep(0.25, 0.6, max(raw.get('smile', 0.0), raw.get('stretch', 0.0) * 1.3)))
+                       m_wide=sstep(0.25, 0.6, max(raw.get('smile', 0.0), raw.get('stretch', 0.0) * 1.3)),
+                       m_smile=sstep(0.15, 0.7, raw.get('smile', 0.0)),
+                       m_frown=sstep(0.15, 0.6, raw.get('frown', 0.0)),
+                       m_x=clamp(raw.get('mx', 0.0) * 2.2, -1, 1) * sgn,
+                       m_sa=clamp(sstep(0.1, 0.7, raw.get('smR', 0.0)) - sstep(0.1, 0.7, raw.get('smL', 0.0)), -1, 1) * sgn,
+                       m_up=sstep(0.1, 0.5, raw.get('up', 0.0)),
+                       m_press=sstep(0.2, 0.7, raw.get('press', 0.0)) * (1 - sstep(0.1, 0.3, raw['jaw'])))
         self.track_w += ((1.0 if have else 0.0) - self.track_w) * (1 - math.exp(-dt / (0.25 if have else 0.8)))
         wv = self.track_w
         for k, v in idle.items():
@@ -272,7 +279,8 @@ class Motion:
             tgt['smile_eye'] = 1.0
         # 마이크: 카메라 입과 목소리 입 중 큰 쪽
         if self.voice is not None:
-            lv, vr, vw = self.voice
+            lv, vr, vw, vp = self.voice
+            tgt['m_press'] = max(tgt['m_press'], vp)
             if lv > tgt['mouth']:
                 tgt['mouth'] = lv * 0.9
                 g = sstep(0.05, 0.3, lv)
@@ -281,7 +289,8 @@ class Motion:
         # ---- 부드럽게 따라가기
         taus = dict(yaw=0.075, pitch=0.075, head_roll=0.08, head_x=0.12, head_y=0.12,
                     gaze_x=0.045, gaze_y=0.06, brow=0.1, mouth=0.07, eye_L=0.025, eye_R=0.025,
-                    smile_eye=0.18, m_round=0.07, m_wide=0.07)
+                    smile_eye=0.18, m_round=0.07, m_wide=0.07,
+                    m_smile=0.1, m_frown=0.12, m_x=0.1, m_sa=0.1, m_up=0.08, m_press=0.04)
         for k, tau in taus.items():
             if k in ('eye_L', 'eye_R'):
                 continue

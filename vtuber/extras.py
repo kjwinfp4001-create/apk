@@ -51,6 +51,8 @@ class Mic:
         self.round = 0.0          # 오/우 쪽
         self.wide = 0.0           # 이 쪽
         self.error = ''
+        self.press = 0.0
+        self.last_high = -9.0
         self.stream = None
         self.floor = -55.0        # 주변 소음 (자동으로 맞춰짐)
         self.buf = np.zeros(0, np.float32)
@@ -133,7 +135,12 @@ class Mic:
 
     def get(self):
         with self.lock:
-            return self.level, self.round, self.wide
+            now = time.time()
+            if self.level > 0.35:
+                self.last_high = now
+            gap = (now - self.last_high) < 0.16 and self.level < 0.1       # ㅁㅂㅍ: 소리 사이 입술 딱 붙임
+            self.press += ((1.0 if gap else 0.0) - self.press) * (0.6 if gap else 0.3)
+            return self.level, self.round, self.wide, self.press
 
 
 class VirtualCam:

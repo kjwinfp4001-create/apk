@@ -54,6 +54,11 @@ def features(P, bs, w, h):
                smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2,
                funnel=bs.get('mouthFunnel', 0.0), pucker=bs.get('mouthPucker', 0.0),
                stretch=(bs.get('mouthStretchLeft', 0) + bs.get('mouthStretchRight', 0)) / 2,
+               frown=(bs.get('mouthFrownLeft', 0) + bs.get('mouthFrownRight', 0)) / 2,
+               mx=bs.get('mouthRight', 0) - bs.get('mouthLeft', 0),
+               smL=bs.get('mouthSmileLeft', 0), smR=bs.get('mouthSmileRight', 0),
+               up=(bs.get('mouthUpperUpLeft', 0) + bs.get('mouthUpperUpRight', 0)) / 2,
+               press=max(bs.get('mouthClose', 0), (bs.get('mouthPressLeft', 0) + bs.get('mouthPressRight', 0)) / 2),
                wide=(bs.get('eyeWideLeft', 0) + bs.get('eyeWideRight', 0)) / 2)
     return {k: float(v) for k, v in out.items()}
 
