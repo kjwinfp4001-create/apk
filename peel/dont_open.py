@@ -3,6 +3,7 @@
 import os, sys, math, random, wave, subprocess
 
 IS_WIN = sys.platform.startswith("win")
+IS_MAC = sys.platform == "darwin"
 RECORD = os.environ.get("PEEL_RECORD")          # 테스트 녹화용 (파일 경로)
 
 if IS_WIN:
@@ -793,14 +794,24 @@ def main():
         mon = sct.monitors[1]
         shot = sct.grab(mon)
     W, H = shot.size
+    if IS_MAC:                                            # 레티나: 캡처는 2배 픽셀, 창은 포인트 단위
+        W, H = int(mon["width"]), int(mon["height"])
+        os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
     pygame.mixer.pre_init(SR, -16, 2, 512)
     pygame.init()
     screen = pygame.display.set_mode((W, H), pygame.NOFRAME)
+    if IS_MAC and not RECORD:
+        try:
+            import macplat; macplat.cover_screen(W, H)
+        except Exception:
+            pass
     if not RECORD:
         try: pygame.event.set_grab(True)                  # 마우스가 화면 밖(다른 모니터)으로 못 나가게
         except Exception: pass
     pygame.display.set_caption("Peel")
-    desk = pygame.image.frombytes(shot.rgb, (W, H), "RGB").convert()
+    desk = pygame.image.frombytes(shot.rgb, shot.size, "RGB").convert()
+    if desk.get_size() != (W, H):
+        desk = pygame.transform.smoothscale(desk, (W, H))
     screen.blit(desk, (0, 0)); pygame.display.flip()
     try:
         OWN["hwnd"] = pygame.display.get_wm_info().get("window")
@@ -816,6 +827,11 @@ def main():
 
     # 배경화면 파일·아이콘·창을 따로 읽어서 장면 다시 만들기
     scene = build_scene(desk, mon, W, H)
+    try:
+        from shatter import log as _slog
+        _slog("scene icons", len(scene["icons"]), "wins", len(scene["wins"]), "bar", len(scene["bar"]), "size", W, H)
+    except Exception:
+        pass
     toys = [Toy(img, r, "icon") for img, r in scene["icons"]] + [Toy(img, r, "win") for img, r in scene["wins"]]
     bar = scene["bar"]
     boss_pre = preload(W, H, lambda w_, h_: Peeler(w_, h_))      # 보스전 준비물을 뒤에서 미리
@@ -1157,6 +1173,11 @@ def main():
     pygame.mouse.set_visible(True)                   # 경고창 OK를 누를 수 있게
     try: pygame.event.set_grab(False)                     # 창 띄우기 전에 마우스 풀어 주기
     except Exception: pass
+    if IS_MAC:
+        try:
+            import macplat; macplat.uncover()
+        except Exception:
+            pass
     if IS_WIN and not RECORD:
         try:
             owner = pygame.display.get_wm_info()["window"]

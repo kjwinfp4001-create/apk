@@ -461,6 +461,12 @@ def build_scene(shot, mon, W, H):
             return _win_scene(shot, mon, W, H)
         except Exception:
             pass
+    if sys.platform == "darwin":                    # 맥: 배경화면·Finder 아이콘·Quartz 창
+        try:
+            import macplat
+            return macplat.mac_scene(shot, W, H, inpaint, log)
+        except Exception as ex:
+            log("mac scene err", ex)
     icons, wins, bar = _image_layout(pygame.surfarray.array3d(shot), W, H)
     wall = inpaint(shot, icons + wins)
     return {"wall": wall, "icons": [(shot.subsurface(pygame.Rect(r)).copy(), r) for r in icons],

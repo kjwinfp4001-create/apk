@@ -513,11 +513,23 @@ def cursor_scale(hp, hpmax, base):
     return base * (0.45 + 0.55 * hp / max(1, hpmax))
 
 
+CURSOR_PX = {"v": None}       # 맥: 실제 포인터 크기(포인트)
+
+
 def hp_from_cursor_setting():
     """윈도우 마우스 포인터 크기 설정(1~15) → 시작 체력 (A)"""
     size = 1
     if os.environ.get("PEEL_TEST_SIZE"):
         size = int(os.environ["PEEL_TEST_SIZE"])
+        return size, min(15, 3 + size - 1 + (size - 1) // 2)
+    if sys.platform == "darwin":                     # 맥: 손쉬운 사용 포인터 크기 1~4배 → 1~15 단계
+        try:
+            import macplat
+            f = macplat.cursor_setting()[0]
+            CURSOR_PX["v"] = 32 * f
+            size = 1 + int(round((f - 1) / 3 * 14))
+        except Exception:
+            size = 1
         return size, min(15, 3 + size - 1 + (size - 1) // 2)
     try:
         import winreg
@@ -907,6 +919,20 @@ def capture_cursor():
     tp = os.environ.get("PEEL_TEST_CURSOR")
     if tp:
         return pygame.image.load(tp).convert_alpha(), (0, 0)
+    if sys.platform == "darwin" or os.environ.get("PEEL_TEST_MACCUR"):   # 맥: 손쉬운 사용 포인터 색으로 화살표 그리기
+        try:
+            import macplat
+            _, fill, line = macplat.cursor_setting()
+        except Exception:
+            fill, line = (0, 0, 0), (255, 255, 255)
+        surf = pygame.Surface((64, 64), pygame.SRCALPHA)
+        pts = [(4 + a * 2.6, 4 + b * 2.6) for a, b in ARROW]
+        pygame.draw.polygon(surf, line, pts); pygame.draw.polygon(surf, line, pts, 7)
+        inner = [(4 + a * 2.6, 4 + b * 2.6) for a, b in ARROW]
+        cx = sum(p[0] for p in inner) / len(inner); cy = sum(p[1] for p in inner) / len(inner)
+        inner = [(cx + (x - cx) * 0.78, cy + (y - cy) * 0.78) for x, y in inner]
+        pygame.draw.polygon(surf, fill, inner)
+        return surf.convert_alpha(), (4, 4)
     best = None
     for raw in (CURSOR_RAW["v"], _safe_raw()):
         if raw is not None and (best is None or raw[0].shape[0] > best[0].shape[0]):

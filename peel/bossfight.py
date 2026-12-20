@@ -471,6 +471,8 @@ class BossGame:
         except Exception: pass
         self.cur_px0 = 32 * dpi / self.sc                       # 체력 1칸 = 설정 1 크기
         self.cur_px1 = (32 + (size - 1) * 16) * dpi / self.sc   # 시작 체력 = 내가 설정한 크기
+        if B.CURSOR_PX["v"]:                                     # 맥: 실제 포인터 크기
+            self.cur_px1 = max(self.cur_px0, B.CURSOR_PX["v"] / self.sc)
         cap = B.capture_cursor()                                 # 내 포인터 그림(스킨·색) 그대로
         self.skin = B.CursorSkin(*cap) if cap else None
         # 크기는 그림 크기가 아니라 윈도우 포인터 크기 설정값으로 (그림은 그 크기에 맞춰 늘림)

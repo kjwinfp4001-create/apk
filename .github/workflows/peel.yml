@@ -29,3 +29,42 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with: { tag_name: "peel-${{ github.run_number }}", files: "dist/Peel.exe" }
+  mac:
+    needs: exe
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: apple }      # 애플 실리콘 (M1~)
+          - { os: macos-15-intel, arch: intel }    # 인텔 맥
+    runs-on: ${{ matrix.os }}
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pygame mss numpy pyinstaller pillow pyobjc-core pyobjc-framework-Cocoa pyobjc-framework-Quartz
+      - name: 맥 앱 만들기
+        run: |
+          pyinstaller --windowed --noconfirm --name Peel --icon peel/assets/icon.ico --add-data "peel/assets:assets" \
+            --hidden-import macplat --osx-bundle-identifier com.peel.prank peel/dont_open.py
+          /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string 'Peel은 바탕화면 아이콘 위치를 읽으려고 Finder를 사용해요.'" dist/Peel.app/Contents/Info.plist || true
+          /usr/libexec/PlistBuddy -c "Add :NSScreenCaptureUsageDescription string 'Peel은 바탕화면을 다시 그리려고 화면을 찍어요.'" dist/Peel.app/Contents/Info.plist || true
+          codesign --force --deep --sign - dist/Peel.app
+      - name: 맥에서 켜졌다 꺼지는지 시험
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          PEEL_AUTOQUIT=6 dist/Peel.app/Contents/MacOS/Peel & PID=$!
+          for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 2; done
+          kill $PID 2>/dev/null || true
+          cat dist/Peel.app/Contents/MacOS/peel_log.txt || true
+          grep -q "scene icons" dist/Peel.app/Contents/MacOS/peel_log.txt
+      - name: zip
+        run: |
+          rm -f dist/Peel.app/Contents/MacOS/peel_log.txt
+          codesign --force --deep --sign - dist/Peel.app
+          cd dist && ditto -c -k --keepParent Peel.app ../Peel-mac-${{ matrix.arch }}.zip
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "peel-${{ github.run_number }}", files: "Peel-mac-${{ matrix.arch }}.zip" }
