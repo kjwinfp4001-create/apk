@@ -6,11 +6,16 @@ import pygame
 IS_MAC = sys.platform == "darwin"
 
 
+_ERR = {"v": ""}
+
+
 def _run(args, t=5):
     try:
         r = subprocess.run(args, capture_output=True, timeout=t)
+        _ERR["v"] = r.stderr.decode("utf-8", "ignore")[:200]
         return r.stdout if r.returncode == 0 else None
-    except Exception:
+    except Exception as ex:
+        _ERR["v"] = repr(ex)
         return None
 
 
@@ -143,22 +148,70 @@ def _label(text, width, size):
     return out
 
 
-def desktop_icons(W, H):
-    out = _run(["osascript", "-e", _FINDER], 6)
-    if not out:
-        return []
-    st = _defaults("com.apple.finder").get("DesktopViewSettings", {}).get("IconViewSettings", {})
-    s = int(st.get("iconSize", 64)); ts = int(st.get("textSize", 12))
-    cw = max(s + 36, 92)
-    icons = []
+def _desktop_items_finder(log):
+    """Finder에게 바탕화면 파일과 위치를 물어봄 (처음엔 '제어 허용' 창이 떠서 기다림)"""
+    out = _run(["osascript", "-e", _FINDER], 25)
+    if out is None:
+        log("mac finder 실패:", _ERR["v"]); return None
+    items = []
     for line in out.decode("utf-8", "ignore").splitlines():
         parts = line.split("\t")
         if len(parts) < 4:
             continue
         try:
-            path, name, x, y = parts[0], parts[1], float(parts[2]), float(parts[3])
+            items.append((parts[0], parts[1], float(parts[2]), float(parts[3])))
         except ValueError:
-            continue
+            pass
+    log("mac finder 항목", len(items))
+    return items
+
+
+def _desktop_items_folder(W, H, s, cw, log):
+    """예비: 바탕화면 폴더를 직접 읽고, 위치는 .DS_Store(없으면 Finder 기본 배치: 오른쪽 위부터)"""
+    d = os.path.expanduser("~/Desktop")
+    try:
+        names = sorted(n for n in os.listdir(d) if not n.startswith("."))
+    except Exception as ex:
+        log("mac 바탕화면 폴더 못 읽음:", ex); return []
+    pos = {}
+    try:
+        from ds_store import DSStore
+        with DSStore.open(os.path.join(d, ".DS_Store"), "r") as ds:
+            for e in ds:
+                if e.code == b"Iloc":
+                    pos[e.filename] = tuple(e.value)
+    except Exception:
+        pass
+    show_ext = bool(_defaults("NSGlobalDomain").get("AppleShowAllExtensions", False))
+    fr = screen_frames(); mb = fr[2] if fr else 25
+    rows = max(1, int((H - mb - 20) // (s + 48)))
+    items = []
+    for i, n in enumerate(names):
+        disp = n if show_ext or os.path.isdir(os.path.join(d, n)) and not n.endswith(".app") else os.path.splitext(n)[0]
+        if n in pos:
+            x, y = pos[n]
+        else:
+            col, row = divmod(i, rows)
+            x = W - 16 - cw / 2 - col * (cw + 8); y = mb + 14 + s / 2 + row * (s + 48)
+        items.append((os.path.join(d, n), disp, float(x), float(y)))
+    log("mac 폴더 항목", len(items), "위치 기록", len(pos))
+    return items
+
+
+def desktop_icons(W, H, log=lambda *a: None):
+    st = _defaults("com.apple.finder").get("DesktopViewSettings", {}).get("IconViewSettings", {})
+    s = int(st.get("iconSize", 64)); ts = int(st.get("textSize", 12))
+    cw = max(s + 36, 92)
+    items = _desktop_items_finder(log)
+    if items:
+        log("mac finder 첫 위치", items[0][2:])
+        ok = [it for it in items if -cw < it[2] < W + cw and -s < it[3] < H + s]
+        if not ok:                                    # 위치가 화면 밖으로만 나오면 폴더 방식으로
+            log("mac finder 위치가 화면 밖 → 폴더 방식"); items = None
+    if not items:
+        items = _desktop_items_folder(W, H, s, cw, log)
+    icons = []
+    for path, name, x, y in items:
         ic = _icon_image(path, s); lb = _label(name, cw, ts + 1)
         tile = pygame.Surface((cw, s + 4 + lb.get_height()), pygame.SRCALPHA)
         tile.blit(ic, ((cw - s) // 2, 0)); tile.blit(lb, (0, s + 4))
@@ -223,7 +276,7 @@ def mac_scene(desk, W, H, inpaint, log=lambda *a: None):
     fr = screen_frames()
     mb, dock = (fr[2], fr[3]) if fr else (25, ("bottom", 0))
     wall = wallpaper(W, H)
-    icons = desktop_icons(W, H)
+    icons = desktop_icons(W, H, log)
     wins = windows(W, H, log)
     if wall is None:
         wall = inpaint(desk, [r for _, r in icons])

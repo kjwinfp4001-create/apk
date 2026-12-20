@@ -15,6 +15,8 @@ def log(*a):
     try:
         _LOG.append(" ".join(str(x) for x in a))
         base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        if ".app/Contents/MacOS" in base:                    # 맥: Peel.app 옆에 남김
+            base = os.path.dirname(os.path.dirname(os.path.dirname(base)))
         with open(os.path.join(base, "peel_log.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(_LOG[-400:]))
     except Exception:
