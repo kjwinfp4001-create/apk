@@ -60,9 +60,15 @@ def bounce(x):
     x -= 2.625 / d; return n * x * x + 0.984375
 
 
+IS_MAC = sys.platform == "darwin"
+
+
 def here():
     if getattr(sys, "frozen", False):
-        return os.path.dirname(sys.executable)
+        d = os.path.dirname(sys.executable)
+        if IS_MAC and d.endswith(".app/Contents/MacOS"):
+            return os.path.dirname(os.path.dirname(os.path.dirname(d)))
+        return d
     return os.path.dirname(os.path.abspath(__file__))
 
 
@@ -117,12 +123,29 @@ def find_video():
         c = sorted(glob.glob(os.path.join(d, "*.mp4")))
         if c:
             return c[0]
+    if IS_MAC:
+        home = os.path.expanduser("~")
+        for pat in ("Downloads/badapple.mp4", "Downloads/*/badapple.mp4", "Downloads/*/*/badapple.mp4",
+                    "Desktop/badapple.mp4", "Desktop/*/badapple.mp4", "Documents/*/badapple.mp4"):
+            c = sorted(glob.glob(os.path.join(home, pat)))
+            if c:
+                return c[0]
+        try:   # 못 찾으면 직접 고르기
+            r = subprocess.run(["osascript", "-e", 'POSIX path of (choose file with prompt "badapple.mp4 파일을 골라 주세요")'],
+                               capture_output=True, text=True, timeout=300)
+            p = r.stdout.strip()
+            if p and os.path.isfile(p):
+                return p
+        except Exception:
+            pass
     return None
 
 
 def say(msg):
     if IS_WIN:
         ctypes.windll.user32.MessageBoxW(None, msg, "Bad Apple", 0x40)
+    elif IS_MAC:
+        subprocess.run(["osascript", "-e", 'display dialog "%s" buttons {"확인"} with title "Bad Apple"' % msg.replace('"', "'")])
     else:
         print(msg)
 
@@ -421,6 +444,23 @@ def end_text_mask():
     return M
 
 
+def mac_on_top(W, H):
+    """맥: 메뉴 막대·Dock 위까지 덮는 창으로 올리기"""
+    try:
+        from AppKit import NSApplication, NSScreen
+        app = NSApplication.sharedApplication()
+        fr = NSScreen.mainScreen().frame()
+        for w in app.windows():
+            w.setLevel_(1000)                       # 화면보호기 높이
+            w.setFrame_display_(fr, True)
+            w.setHasShadow_(False)
+            w.setCollectionBehavior_(1 << 0 | 1 << 8)  # 모든 공간에, 전체화면 위에도
+            w.makeKeyAndOrderFront_(None)
+        app.activateIgnoringOtherApps_(True)
+    except Exception:
+        pass
+
+
 # ---------------------------------------------------------------- 메인
 def main():
     vpath = find_video()
@@ -448,9 +488,17 @@ def main():
         W, H = g.size
         pygame.mixer.pre_init(44100, -16, 2, 1024)
         pygame.init()
+        if IS_MAC:          # 맥(레티나): 사진은 2배 픽셀 → 화면 점 크기로 맞추기
+            gw, gh = W, H
+            W, H = int(mon["width"]), int(mon["height"])
         screen = pygame.display.set_mode((W, H), pygame.NOFRAME)
-        shot = pygame.image.frombytes(g.rgb, (W, H), "RGB").convert()
+        if IS_MAC:
+            shot = pygame.transform.smoothscale(pygame.image.frombytes(g.rgb, (gw, gh), "RGB"), (W, H)).convert()
+        else:
+            shot = pygame.image.frombytes(g.rgb, (W, H), "RGB").convert()
         screen.blit(shot, (0, 0)); pygame.display.flip()
+        if IS_MAC:
+            mac_on_top(W, H)
     pygame.display.set_caption("Bad Apple")
     try:
         OWN["hwnd"] = pygame.display.get_wm_info().get("window")

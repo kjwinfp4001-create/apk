@@ -497,6 +497,12 @@ def build_scene(shot, mon, W, H):
             return _win_scene(shot, mon, W, H)
         except Exception:
             pass
+    if sys.platform == "darwin":
+        try:
+            from macscene import mac_scene
+            return mac_scene(shot, mon, W, H, finish_scene, render_wallpaper, load_image_any, black_ratio, log)
+        except Exception as e:
+            log("mac scene fail", repr(e))
     icons, wins, bar = _image_layout(pygame.surfarray.array3d(shot), W, H)
     wall = inpaint(shot, icons + wins)
     return {"wall": wall, "icons": [(shot.subsurface(pygame.Rect(r)).copy(), r) for r in icons],

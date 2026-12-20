@@ -1,0 +1,38 @@
+name: 배드애플 맥
+on:
+  workflow_dispatch:
+  push:
+    paths: ["badapple/**", ".github/workflows/badapple-mac.yml"]
+jobs:
+  mac:
+    runs-on: macos-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pygame mss numpy imageio-ffmpeg pyinstaller pyobjc-framework-Quartz pyobjc-framework-Cocoa
+      - name: 맥 앱 만들기
+        run: |
+          pyinstaller --windowed --noconfirm --name BadApple --osx-bundle-identifier com.kjw.badapple \
+            --collect-all imageio_ffmpeg --hidden-import macscene --paths badapple badapple/badapple.py
+          /usr/libexec/PlistBuddy -c "Add :NSAppleEventsUsageDescription string 바탕화면 아이콘 위치를 읽기 위해 Finder를 사용합니다." dist/BadApple.app/Contents/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :LSUIElement bool false" dist/BadApple.app/Contents/Info.plist || true
+          codesign --force --deep -s - dist/BadApple.app
+          codesign --verify --deep --strict dist/BadApple.app && echo 서명OK
+          mkdir pkg && cp -R dist/BadApple.app pkg/
+          cd pkg && ditto -c -k --sequesterRsrc --keepParent BadApple.app ../BadApple-mac.zip
+      - name: 맥에서 실행 시험 (가짜 영상, 녹화)
+        continue-on-error: true
+        timeout-minutes: 8
+        run: |
+          FF=$(python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())")
+          $FF -v error -y -f lavfi -i "testsrc2=s=320x240:d=4,format=gray,lutyuv=y='if(gt(val,110),255,0)'" -f lavfi -i "sine=d=4" -shortest -pix_fmt yuv420p t.mp4
+          BA_VIDEO=$PWD/t.mp4 BA_RECORD=$PWD/mactest ./dist/BadApple.app/Contents/MacOS/BadApple
+          ls -la mactest* ; cat dist/BadApple.app/Contents/MacOS/badapple_log.txt 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with: { name: mactest, path: "mactest.video.mp4" }
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "badapple-mac-${{ github.run_number }}", files: "BadApple-mac.zip" }
