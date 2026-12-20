@@ -41,7 +41,19 @@ def request_access():
 
 
 # ---------------------------------------------------------------- 화면 크기 (포인트 단위)
+_FRAMES = {"v": None}
+
+
+def remember_frames():
+    """메뉴 막대·Dock을 숨기기 전에 크기를 기억해 둠"""
+    _FRAMES["v"] = _frames_now()
+
+
 def screen_frames():
+    return _FRAMES["v"] or _frames_now()
+
+
+def _frames_now():
     """(W, H, 메뉴 막대 높이, Dock (쪽, 두께))"""
     try:
         from AppKit import NSScreen

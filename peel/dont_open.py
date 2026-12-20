@@ -796,6 +796,10 @@ def main():
     W, H = shot.size
     if IS_MAC:                                            # 레티나: 캡처는 2배 픽셀, 창은 포인트 단위
         W, H = int(mon["width"]), int(mon["height"])
+        try:
+            import macplat; macplat.remember_frames()
+        except Exception:
+            pass
         os.environ["SDL_VIDEO_WINDOW_POS"] = "0,0"
     pygame.mixer.pre_init(SR, -16, 2, 512)
     pygame.init()
