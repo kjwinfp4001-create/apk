@@ -29,7 +29,7 @@ jobs:
           FF=$(python -c "import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())")
           $FF -v error -y -f lavfi -i "testsrc2=s=320x240:d=4,format=gray,lutyuv=y='if(gt(val,110),255,0)'" -f lavfi -i "sine=d=4" -shortest -pix_fmt yuv420p t.mp4
           BA_VIDEO=$PWD/t.mp4 BA_RECORD=$PWD/mactest ./dist/BadApple.app/Contents/MacOS/BadApple
-          ls -la mactest* ; cat dist/BadApple.app/Contents/MacOS/badapple_log.txt 2>/dev/null || true
+          ls -la mactest* ; cat ~/Library/Logs/badapple_log.txt 2>/dev/null || true
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with: { name: mactest, path: "mactest.video.mp4" }

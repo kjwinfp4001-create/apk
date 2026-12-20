@@ -15,6 +15,8 @@ def log(*a):
     try:
         _LOG.append(" ".join(str(x) for x in a))
         base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        if sys.platform == "darwin" and getattr(sys, "frozen", False):
+            base = os.path.expanduser("~/Library/Logs")    # 맥: 앱 안에 쓰면 서명이 깨짐
         with open(os.path.join(base, "badapple_log.txt"), "w", encoding="utf-8") as f:
             f.write("\n".join(_LOG[-400:]))
     except Exception:
