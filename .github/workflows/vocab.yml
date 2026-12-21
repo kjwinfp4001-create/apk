@@ -13,9 +13,10 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
-      - run: gradle :vocab:assembleNormalDebug --no-daemon
+      - run: gradle :vocab:assembleNormalDebug :vocab:assembleStudentDebug --no-daemon
       - run: |
           cp vocab/build/outputs/apk/normal/debug/vocab-normal-debug.apk EnglishWords.apk
+          cp vocab/build/outputs/apk/student/debug/vocab-student-debug.apk EnglishWords-Student.apk
       - uses: actions/upload-artifact@v4
         with: { name: EnglishWords-apk, path: "EnglishWords*.apk" }
       - name: Release
@@ -24,4 +25,6 @@ jobs:
         with:
           tag_name: "vocab-${{ github.run_number }}"
           name: "영어 단어 앱 ${{ github.run_number }}"
-          files: EnglishWords.apk
+          files: |
+            EnglishWords.apk
+            EnglishWords-Student.apk
