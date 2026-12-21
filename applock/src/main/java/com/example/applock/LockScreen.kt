@@ -22,10 +22,11 @@ class LockScreen(
     private val onUnlock: () -> Unit,
     private val onLeave: () -> Unit,
     onCancel: () -> Unit,
+    inOverlay: Boolean = false,
 ) {
     val root = FrameLayout(c)
     private val taps = TapCounter(5, 2000)
-    private val pad: PinPad = PinPad(c, "비밀번호 입력", sub, if (protect) "취소" else null, ::entered, onCancel)
+    private val pad: PinPad = PinPad(c, "비밀번호 입력", sub, if (protect) "취소" else null, ::entered, onCancel, inOverlay)
     private val useDisguise = disguise && !protect
 
     private fun dp(v: Number) = Ui.dp(c, v)
@@ -43,6 +44,7 @@ class LockScreen(
         pad.reset()
         root.removeAllViews()
         root.addView(pad.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        pad.view.requestApplyInsets()
     }
 
     private fun showError() {

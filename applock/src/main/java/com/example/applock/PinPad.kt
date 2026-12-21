@@ -19,6 +19,7 @@ class PinPad(
     cancelText: String?,
     private val onDone: (String) -> Unit,
     private val onCancel: () -> Unit = {},
+    private val inOverlay: Boolean = false,
 ) {
     private val h = Handler(Looper.getMainLooper())
     private var entered = ""
@@ -35,8 +36,18 @@ class PinPad(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setBackgroundColor(C.DARK)
-            setPadding(0, dp(48), 0, dp(36))
             isClickable = true
+        }
+        // 상태 바·내비게이션 바에 안 가리게 (가장자리까지 그리는 화면)
+        val navRes = sysDimen("navigation_bar_height")
+        view.setPadding(0, BASE_TOP + sysDimen("status_bar_height"), 0, BASE_BOTTOM + navRes)
+        view.setOnApplyWindowInsetsListener { v, ins ->
+            @Suppress("DEPRECATION")
+            val bottom = if (inOverlay) maxOf(ins.systemWindowInsetBottom, navRes) else ins.systemWindowInsetBottom
+            @Suppress("DEPRECATION")
+            val top = ins.systemWindowInsetTop
+            v.setPadding(0, BASE_TOP + top, 0, BASE_BOTTOM + bottom)
+            ins
         }
         view.addView(Space(c), LinearLayout.LayoutParams(1, 0, 0.6f))
         view.addView(Ui.icon(c, R.drawable.ic_lock, C.LILAC), LinearLayout.LayoutParams(dp(32), dp(32)))
@@ -54,7 +65,8 @@ class PinPad(
         view.addView(msg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20)).apply { topMargin = dp(16) })
 
         view.addView(Space(c), LinearLayout.LayoutParams(1, 0, 1f))
-        view.addView(keypad())
+        // 키패드는 가운데
+        view.addView(keypad(), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         if (cancelText != null) {
             val cancel = Ui.text(c, cancelText, 16f, C.LILAC, true).apply {
                 gravity = Gravity.CENTER
@@ -65,6 +77,14 @@ class PinPad(
             view.addView(cancel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)).apply { topMargin = dp(12) })
         }
         paint()
+    }
+
+    private val BASE_TOP get() = dp(24)
+    private val BASE_BOTTOM get() = dp(28)
+
+    private fun sysDimen(name: String): Int {
+        val id = c.resources.getIdentifier(name, "dimen", "android")
+        return if (id > 0) c.resources.getDimensionPixelSize(id) else 0
     }
 
     private fun lp(top: Int) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

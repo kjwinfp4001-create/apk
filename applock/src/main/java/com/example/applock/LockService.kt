@@ -159,6 +159,7 @@ class LockService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_BACK)
                 h.postDelayed({ performGlobalAction(GLOBAL_ACTION_HOME) }, 200)
             },
+            inOverlay = true,
         )
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
