@@ -1,0 +1,27 @@
+name: 단어 추가 앱 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["adder/**", ".github/workflows/adder.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :adder:assembleDebug --no-daemon
+      - run: |
+          cp adder/build/outputs/apk/debug/adder-debug.apk WordAdder.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: WordAdder-apk, path: WordAdder.apk }
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "adder-${{ github.run_number }}"
+          name: "단어 추가 앱 ${{ github.run_number }}"
+          files: WordAdder.apk

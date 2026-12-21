@@ -1,6 +1,11 @@
 package com.example.vocab
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -19,19 +24,57 @@ object Data {
         "mech" to "기계", "safety" to "안전", "work" to "직장생활"
     )
     private var cache: List<Word>? = null
-    fun all(ctx: Context): List<Word> = cache ?: ctx.assets.open("words.tsv").bufferedReader(Charsets.UTF_8)
-        .readLines().filter { it.isNotBlank() }.map {
-            val p = it.split("\t"); Word(p[0], p[1], p[2], p[3], p[4])
-        }.also { cache = it }
-
     private var sentCache: Map<String, List<Pair<String, String>>>? = null
+
+    /** 기본 단어 + 추가 단어. GitHub에서 받은 파일이 있으면 그걸 쓰고, 없으면 앱에 든 단어 */
+    fun all(ctx: Context): List<Word> { load(ctx); return cache!! }
     /** 단어마다 예문 3개 (영어, 한글 해석) */
-    fun sentences(ctx: Context): Map<String, List<Pair<String, String>>> = sentCache
-        ?: ctx.assets.open("sentences.tsv").bufferedReader(Charsets.UTF_8).readLines()
-            .filter { it.isNotBlank() }.associate {
+    fun sentences(ctx: Context): Map<String, List<Pair<String, String>>> { load(ctx); return sentCache!! }
+    fun reset() { cache = null; sentCache = null }
+
+    /** 추가 단어장 이름들 (단어가 있는 것만) */
+    fun books(ctx: Context): List<String> = all(ctx).filter { it.level == "custom" }.map { it.sub }.distinct()
+
+    private fun load(ctx: Context) {
+        if (cache != null) return
+        val words = mutableListOf<Word>()
+        val sents = mutableMapOf<String, List<Pair<String, String>>>()
+        val base = parse(File(ctx.filesDir, "base.tsv"), false)
+        if (base.size >= 100) base.forEach { (w, ss) -> words.add(w); sents[w.key] = ss }
+        else {
+            ctx.assets.open("words.tsv").bufferedReader(Charsets.UTF_8).readLines().filter { it.isNotBlank() }.forEach {
+                val p = it.split("\t"); words.add(Word(p[0], p[1], p[2], p[3], p[4]))
+            }
+            ctx.assets.open("sentences.tsv").bufferedReader(Charsets.UTF_8).readLines().filter { it.isNotBlank() }.forEach {
                 val p = it.split("\t")
-                "${p[0]}|${p[1]}|${p[2]}" to listOf(p[3] to p[4], p[5] to p[6], p[7] to p[8])
-            }.also { sentCache = it }
+                sents["${p[0]}|${p[1]}|${p[2]}"] = listOf(p[3] to p[4], p[5] to p[6], p[7] to p[8])
+            }
+        }
+        parse(File(ctx.filesDir, "custom.tsv"), true).forEach { (w, ss) -> words.add(w); sents[w.key] = ss }
+        cache = words.distinctBy { it.key }; sentCache = sents
+    }
+
+    /** 한 줄씩 읽기. 형식이 틀린 줄은 건너뜀 */
+    private fun parse(f: File, custom: Boolean): List<Pair<Word, List<Pair<String, String>>>> {
+        if (!f.exists()) return emptyList()
+        return parseText(f.readText(Charsets.UTF_8), custom)
+    }
+
+    fun parseText(text: String, custom: Boolean): List<Pair<Word, List<Pair<String, String>>>> =
+        text.split("\n").mapNotNull { line ->
+            val p = line.trimEnd('\r').split("\t")
+            if (p.size < if (custom) 10 else 11) return@mapNotNull null
+            if (p[0] == "단계" || p[0] == "단어장") return@mapNotNull null
+            if (custom) {
+                if (p[0].isBlank() || p[1].isBlank() || p[2].isBlank()) return@mapNotNull null
+                Word("custom", p[0].trim(), p[1].trim(), p[2].trim(), p[3].trim()) to
+                    listOf(p[4] to p[5], p[6] to p[7], p[8] to p[9])
+            } else {
+                if (p[2].isBlank() || p[3].isBlank()) return@mapNotNull null
+                Word(p[0].trim(), p[1].trim(), p[2].trim(), p[3].trim(), p[4].trim()) to
+                    listOf(p[5] to p[6], p[7] to p[8], p[9] to p[10])
+            }
+        }
 
     /** 예문에서 단어(변형 포함)를 찾는 규칙 — 웹판과 같음 */
     fun highlight(word: String): Regex {
@@ -44,17 +87,65 @@ object Data {
         )
     }
 
-    fun levelName(id: String) = levels.firstOrNull { it.first == id }?.second ?: id
+    fun levelName(id: String) = if (id == "custom") "추가 단어" else levels.firstOrNull { it.first == id }?.second ?: id
     fun subName(id: String) = subs.firstOrNull { it.first == id }?.second ?: id
 }
 
-class Store(private val ctx: Context) {
-    private val p = ctx.getSharedPreferences("vocab", Context.MODE_PRIVATE)
+/** GitHub english 저장소에서 단어 받아 오기 (하루 몇 번만) */
+object Sync {
+    private const val BASE = "https://raw.githubusercontent.com/kjwinfp4001-create/english/main/"
+    @Volatile private var running = false
+
+    fun lastTime(ctx: Context) = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getLong("syncAt", 0L)
+
+    fun fetch(ctx: Context, force: Boolean, done: (Boolean) -> Unit) {
+        val app = ctx.applicationContext
+        val due = System.currentTimeMillis() - lastTime(app) > 3 * 60 * 60 * 1000L
+        if (running || (!force && !due)) { done(false); return }
+        running = true
+        Thread {
+            var ok = false
+            try {
+                val base = get(BASE + "words.tsv")
+                val custom = get(BASE + "custom.tsv")
+                if (base != null && Data.parseText(base, false).size >= 100) {
+                    File(app.filesDir, "base.tsv").writeText(base, Charsets.UTF_8); ok = true
+                }
+                if (custom != null) { File(app.filesDir, "custom.tsv").writeText(custom, Charsets.UTF_8); ok = true }
+                if (ok) {
+                    Data.reset()
+                    app.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("syncAt", System.currentTimeMillis()).apply()
+                }
+            } catch (_: Exception) { }
+            running = false
+            val r = ok
+            Handler(Looper.getMainLooper()).post { done(r) }
+        }.start()
+    }
+
+    private fun get(url: String): String? {
+        val c = URL(url + "?t=" + System.currentTimeMillis()).openConnection() as HttpURLConnection
+        c.connectTimeout = 8000; c.readTimeout = 8000; c.useCaches = false
+        return try { if (c.responseCode == 200) c.inputStream.bufferedReader(Charsets.UTF_8).readText() else null } finally { c.disconnect() }
+    }
+}
+
+/** 기존 단어 학습장 / 추가 단어 학습장 (진도는 따로 저장) */
+object Mode {
+    const val BASE = "base"
+    const val CUSTOM = "custom"
+    fun get(ctx: Context) = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).getString("mode", BASE)!!
+    fun set(ctx: Context, m: String) = ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString("mode", m).apply()
+}
+
+class Store(private val ctx: Context, val mode: String = Mode.get(ctx)) {
+    private val sfx = if (mode == Mode.CUSTOM) "_custom" else ""
+    private val p = ctx.getSharedPreferences("vocab$sfx", Context.MODE_PRIVATE)
     private val st = ctx.getSharedPreferences("stats", Context.MODE_PRIVATE)
 
     val active get() = p.getBoolean("active", false)
     val level get() = p.getString("level", "basic")!!
-    val subs: List<String> get() = p.getString("subs", "")!!.split(",").filter { it.isNotEmpty() }
+    val subs: List<String> get() = p.getString("subs", "")!!.split(Regex("[,\n]")).filter { it.isNotEmpty() }
     val goal get() = p.getInt("goal", 0)
     val day get() = p.getInt("day", 1)
     val learned get() = p.getInt("learned", 0)
@@ -81,7 +172,7 @@ class Store(private val ctx: Context) {
     val run get() = words(list("run"))
 
     fun levelWords(level: String, subs: List<String>) = Data.all(ctx).filter {
-        it.level == level && (level != "dojae" || it.sub in subs)
+        it.level == level && (level != "dojae" && level != "custom" || it.sub in subs)
     }
 
     fun pool(level: String, subs: List<String>) = levelWords(level, subs).filter { it.key !in used }
@@ -101,7 +192,7 @@ class Store(private val ctx: Context) {
         set(v) = p.edit().putBoolean("askedExact", v).apply()
 
     fun start(level: String, subs: List<String>, goal: Int) {
-        p.edit().putBoolean("active", true).putString("level", level).putString("subs", subs.joinToString(","))
+        p.edit().putBoolean("active", true).putString("level", level).putString("subs", subs.joinToString("\n"))
             .putInt("goal", goal).putInt("day", 1).also { ld.edit().clear().apply() }.putInt("learned", 0).putString("run", "").apply()
         pickToday()
     }
@@ -145,7 +236,7 @@ class Store(private val ctx: Context) {
     }
 
     // ---------- 예문: 단어를 배운 날부터 하루에 1개씩, 3개까지 ----------
-    private val ld = ctx.getSharedPreferences("learnDay", Context.MODE_PRIVATE)
+    private val ld = ctx.getSharedPreferences("learnDay$sfx", Context.MODE_PRIVATE)
     private fun learnDay(key: String): Int? {
         if (!ld.contains(key)) {
             if (key !in list("run")) return null

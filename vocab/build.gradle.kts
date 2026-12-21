@@ -9,8 +9,8 @@ android {
         applicationId = "com.example.vocab"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
     // 빌드마다 같은 서명을 써서 지우지 않고 업데이트되게
     signingConfigs {

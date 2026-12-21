@@ -45,6 +45,8 @@ class MainActivity : Activity() {
     private val OK_BG = Color.parseColor("#E3F6EC")
     private val BAD = Color.parseColor("#C2362F")
     private val BAD_BG = Color.parseColor("#FDE8E7")
+    private val GOLD = Color.parseColor("#8A5A00")
+    private val GOLD_BG = Color.parseColor("#FFF1D6")
 
     private lateinit var s: Store
     private lateinit var content: FrameLayout
@@ -89,9 +91,22 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() {
-        super.onResume(); s.refresh()
+        super.onResume(); s = Store(this); s.refresh()
         if (s.active) Reminder.schedule(this)
         show()
+        if (!BuildConfig.DEMO) Sync.fetch(this, false) { changed -> if (changed && tab != "quiz") show() }
+    }
+
+    private val isCustom get() = s.mode == Mode.CUSTOM
+
+    /** 기존 단어 학습장 ↔ 추가 단어 학습장 */
+    private fun switchMode() {
+        Mode.set(this, if (isCustom) Mode.BASE else Mode.CUSTOM)
+        s = Store(this); s.refresh()
+        idx = 0; queue.clear(); fromAlarm = false; tab = "study"
+        Reminder.schedule(this)
+        show()
+        toast(if (isCustom) "추가 단어 학습장으로 왔어요" else "기존 단어 학습장으로 왔어요")
     }
 
     private fun askExact() {
@@ -176,7 +191,94 @@ class MainActivity : Activity() {
     private var mornH = 7
     private var mornM = 30
 
+    private val selBooks = mutableSetOf<String>()
+
+    private fun customSetup() {
+        nav.visibility = View.GONE
+        bedH = s.bedH; bedM = s.bedM; mornH = s.mornH; mornM = s.mornM
+        val c = page()
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val tl = col()
+        tl.add(tv("처음 시작", 13f, SUB))
+        tl.add(tv("추가 단어 학습장", 24f, TEXT, true), 2)
+        top.addView(tl, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(pill("추가 단어", GOLD, GOLD_BG))
+        c.add(top)
+        val books = Data.books(this)
+        selBooks.retainAll(books.toSet())
+        val all = s.levelWords("custom", selBooks.toList())
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(tv("추가 단어장 (여러 개 선택)", 16f, TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(tv("${selBooks.size}개 · ${all.size}단어", 13f, ACC, true))
+        c.add(head, 20)
+        if (books.isEmpty()) {
+            c.add(tv("아직 추가 단어장이 없어요. ‘단어 추가’ 앱에서 단어장을 만들고 단어를 넣어 주세요.", 15f, SUB).apply {
+                background = round(CARD, 14); setPadding(dp(16), dp(14), dp(16), dp(14))
+            }, 8)
+        }
+        books.forEach { b ->
+            val on = b in selBooks
+            val n = Data.all(this).count { it.level == "custom" && it.sub == b }
+            val r = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(60); setPadding(dp(16), 0, dp(16), 0)
+                background = GradientDrawable().apply { setColor(CARD); cornerRadius = dp(16).toFloat(); setStroke(dp(2), if (on) ACC else CARD) }
+                contentDescription = "$b ${n}단어 ${if (on) "선택됨" else "선택 안 됨"}"
+                setOnClickListener { if (on) selBooks.remove(b) else selBooks.add(b); customSetup() }
+            }
+            r.addView(tv(if (on) "✓" else "", 15f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER; background = round(if (on) ACC else Color.parseColor("#E9ECF2"), 8)
+            }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) })
+            r.addView(tv(b, 16f, TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
+            r.addView(tv("${n}단어", 13f, SUB))
+            c.add(r, 8)
+        }
+        c.add(btn("단어 다시 불러오기", false) {
+            toast("불러오는 중…")
+            Sync.fetch(this, true) { ok -> toast(if (ok) "새 단어를 불러왔어요" else "불러오지 못했어요. 인터넷을 확인해 주세요"); customSetup() }
+        }, 10)
+        val pool = s.pool("custom", selBooks.toList()).size
+        val max = if (pool == 0) all.size else pool
+        c.add(tv("최종 목표 단어 수", 16f, TEXT, true), 20)
+        val goal = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER; hint = "최대 ${max}개"; textSize = 18f
+            setText(max.toString()); background = round(CARD, 16); setPadding(dp(16), dp(14), dp(16), dp(14))
+        }
+        c.add(goal, 8)
+        c.add(tv("고른 단어장에 새 단어가 ${max}개 있어요", 13f, SUB), 6)
+        c.add(tv("아침 학습 시간 (이때 단어 알림)", 16f, TEXT, true), 20)
+        val morn = btn(String.format("%02d:%02d", mornH, mornM), false) {}
+        morn.setOnClickListener {
+            TimePickerDialog(this, { _, h, m -> mornH = h; mornM = m; morn.text = String.format("%02d:%02d", h, m) }, mornH, mornM, true).show()
+        }
+        c.add(morn, 8)
+        c.add(tv("취침 시간 (이때 퀴즈 알림)", 16f, TEXT, true), 20)
+        val bed = btn(String.format("%02d:%02d", bedH, bedM), false) {}
+        bed.setOnClickListener {
+            TimePickerDialog(this, { _, h, m -> bedH = h; bedM = m; bed.text = String.format("%02d:%02d", h, m) }, bedH, bedM, true).show()
+        }
+        c.add(bed, 8)
+        c.add(tv("하루 학습량은 기존 단어와 같아요. 1일차 5개, 다음 날부터 배운 단어 + 새 단어 2개.", 14f, SUB).apply {
+            background = round(CARD, 14); setPadding(dp(16), dp(12), dp(16), dp(12))
+        }, 16)
+        c.add(btn("추가 단어 학습 시작", true) {
+            val list = selBooks.toList()
+            if (list.isEmpty()) { toast("추가 단어장을 하나 이상 골라 주세요"); return@btn }
+            val n = goal.text.toString().toIntOrNull() ?: 0
+            if (n < 1) { toast("목표는 1개 이상으로 정해 주세요"); return@btn }
+            if (s.resetUsedIfEmpty("custom", list)) toast("고른 단어장을 다 배워서 처음부터 다시 나와요")
+            val real = minOf(n, s.pool("custom", list).size)
+            if (real == 0) { toast("고른 단어장에 단어가 없어요"); return@btn }
+            s.setBed(bedH, bedM); s.setMorning(mornH, mornM)
+            s.start("custom", list, real)
+            Reminder.schedule(this)
+            idx = 0; tab = "study"; show()
+            askExact()
+        }, 16)
+        c.add(btn("기존 단어 학습장으로 돌아가기", false) { switchMode() }, 10)
+    }
+
     private fun setup() {
+        if (isCustom) { customSetup(); return }
         nav.visibility = View.GONE
         bedH = s.bedH; bedM = s.bedM; mornH = s.mornH; mornM = s.mornM
         val c = page()
@@ -246,6 +348,7 @@ class MainActivity : Activity() {
             idx = 0; tab = "study"; show()
             askExact()
         }, 28)
+        if (!BuildConfig.DEMO) c.add(btn("추가 단어 학습장 가기", false) { switchMode() }, 10)
     }
 
     // ---------- 학습 ----------
@@ -253,11 +356,16 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val left = col()
         left.add(tv("${s.day}일차", 13f, SUB))
-        val name = Data.levelName(s.level) + if (s.level == "dojae") " · " + s.subs.joinToString(", ") { Data.subName(it) } else ""
+        val name = when {
+            isCustom -> s.subs.joinToString(" + ")
+            s.level == "dojae" -> Data.levelName(s.level) + " · " + s.subs.joinToString(", ") { Data.subName(it) }
+            else -> Data.levelName(s.level)
+        }
         left.add(tv(name, 22f, TEXT, true), 2)
         top.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(pill("${s.learned} / ${s.goal}", TEXT, SOFT))
         c.add(top)
+        if (isCustom) c.add(pill("추가 단어 학습장", GOLD, GOLD_BG), 8, -2)
         val bar = FrameLayout(this).apply { background = round(TRACK, 999) }
         val fill = View(this).apply { background = round(ACC, 999) }
         bar.addView(fill, FrameLayout.LayoutParams(0, dp(10)))
@@ -281,6 +389,7 @@ class MainActivity : Activity() {
         val (ok, bad) = s.stat(w)
         val chips = LinearLayout(this).apply { gravity = Gravity.CENTER }
         if (w.key in fresh) chips.addView(pill("새 단어", ACC, SOFT), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10) })
+        if (isCustom && s.subs.size > 1) chips.addView(pill(w.sub, GOLD, GOLD_BG), LinearLayout.LayoutParams(-2, -2).apply { rightMargin = dp(10) })
         chips.addView(pill("맞힘 $ok", OK, OK_BG))
         chips.addView(pill("틀림 $bad", BAD, BAD_BG), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
         card.add(chips, 14, -2)
@@ -359,7 +468,9 @@ class MainActivity : Activity() {
         card.add(tv(w.en, 38f, TEXT, true).apply { gravity = Gravity.CENTER })
         card.add(tv("뜻을 고르세요", 14f, SUB).apply { gravity = Gravity.CENTER }, 14)
         c.add(card, 12)
-        val others = s.levelWords(s.level, s.subs).map { it.ko }.filter { it != w.ko }.distinct().shuffled().take(3)
+        var others = s.levelWords(s.level, s.subs).map { it.ko }.filter { it != w.ko }.distinct().shuffled().take(3)
+        if (others.size < 3) others = (others + Data.all(this).filter { it.level != "custom" }.map { it.ko }
+            .filter { it != w.ko && it !in others }.distinct().shuffled()).take(3)
         val opts = (others + w.ko).shuffled()
         val buttons = mutableListOf<Button>()
         var locked = false
@@ -461,7 +572,30 @@ class MainActivity : Activity() {
     // ---------- 설정 ----------
     private fun settings() {
         val c = page()
-        c.add(tv("설정", 24f, TEXT, true))
+        val st = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        st.addView(tv("설정", 24f, TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
+        if (!BuildConfig.DEMO) st.addView(if (isCustom) pill("추가 단어", GOLD, GOLD_BG) else pill("기존 단어", ACC, SOFT))
+        c.add(st)
+        if (!BuildConfig.DEMO) {
+            val here = col().apply { background = round(CARD, 16); setPadding(dp(16), dp(14), dp(16), dp(14)) }
+            here.add(tv("지금 학습장", 13f, SUB))
+            here.add(tv(if (isCustom) "추가 단어 학습장 · " + s.subs.joinToString(", ") else "기존 단어 학습장 · " + Data.levelName(s.level), 16f, TEXT, true), 4)
+            c.add(here, 16)
+            val other = Store(this, if (isCustom) Mode.BASE else Mode.CUSTOM)
+            val desc = when {
+                !other.active -> "아직 시작 전이에요. 가서 새로 정해요"
+                other.mode == Mode.CUSTOM -> other.subs.joinToString(", ") + " · ${other.day}일차 진도로 가요"
+                else -> Data.levelName(other.level) + " · ${other.day}일차 진도로 돌아가요"
+            }
+            val go = col().apply {
+                background = round(if (isCustom) TEXT else ACC, 16); setPadding(dp(18), dp(14), dp(18), dp(14))
+                setOnClickListener { switchMode() }
+            }
+            go.add(tv(if (isCustom) "기존 단어 학습장 가기  ›" else "추가 단어 학습장 가기  ›", 17f, Color.WHITE, true))
+            go.add(tv(desc, 13f, Color.parseColor("#DCE4F5")), 2)
+            c.add(go, 10)
+            c.add(tv("두 학습장은 진도와 기록을 따로 저장해요. 바꿨다가 돌아와도 하던 곳에서 이어져요.", 13f, SUB), 6)
+        }
         c.add(tv("아침 학습 시간", 16f, TEXT, true), 20)
         c.add(btn(String.format("%02d:%02d", s.mornH, s.mornM), false) {
             TimePickerDialog(this, { _, h, m -> s.setMorning(h, m); Reminder.schedule(this); settings() }, s.mornH, s.mornM, true).show()
@@ -470,12 +604,21 @@ class MainActivity : Activity() {
         c.add(btn(hhmm(), false) {
             TimePickerDialog(this, { _, h, m -> s.setBed(h, m); Reminder.schedule(this); settings() }, s.bedH, s.bedM, true).show()
         }, 8)
-        c.add(tv("단계 다시 정하기", 16f, TEXT, true), 24)
-        c.add(tv("지금 진도는 끝나고, 같은 단계를 고르면 안 배운 단어가 나와요", 13f, SUB), 4)
+        c.add(tv(if (isCustom) "추가 단어장 다시 고르기" else "단계 다시 정하기", 16f, TEXT, true), 24)
+        c.add(tv(if (isCustom) "지금 진도는 끝나고, 같은 단어장을 고르면 안 배운 단어가 나와요" else "지금 진도는 끝나고, 같은 단계를 고르면 안 배운 단어가 나와요", 13f, SUB), 4)
         c.add(btn("다시 정하기", false) {
             AlertDialog.Builder(this).setMessage("지금 진도를 끝내고 다시 정할까요?")
                 .setPositiveButton("네") { _, _ -> goSetup() }.setNegativeButton("아니요", null).show()
         }, 8)
+        if (!BuildConfig.DEMO) {
+            c.add(tv("단어 불러오기", 16f, TEXT, true), 24)
+            val t = Sync.lastTime(this)
+            c.add(tv(if (t == 0L) "아직 GitHub에서 불러온 적이 없어요" else "마지막으로 불러온 때: " + java.text.SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(java.util.Date(t)), 13f, SUB), 4)
+            c.add(btn("지금 다시 불러오기", false) {
+                toast("불러오는 중…")
+                Sync.fetch(this, true) { ok -> toast(if (ok) "새 단어를 불러왔어요" else "불러오지 못했어요. 인터넷을 확인해 주세요"); if (tab == "settings") settings() }
+            }, 8)
+        }
         if (BuildConfig.DEMO) {
             c.add(tv("처음부터", 16f, TEXT, true), 24)
             c.add(tv("진도, 배운 단어, 맞힘·틀림 기록, 시간 설정을 모두 지우고 처음 상태로 돌아가요", 13f, SUB), 4)
@@ -491,7 +634,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun goSetup() { selLevel = s.level; s.stop(); Reminder.schedule(this); tab = "setup"; show() }
+    private fun goSetup() { if (!isCustom) selLevel = s.level else selBooks.addAll(s.subs); s.stop(); Reminder.schedule(this); tab = "setup"; show() }
 
     // ---------- 목표 달성 ----------
     private fun complete() {
@@ -507,6 +650,7 @@ class MainActivity : Activity() {
         chips.addView(pill("틀림 $bad", BAD, BAD_BG), LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8) })
         c.add(chips, 12, -2)
         c.add(btn("다시 정하기", true) { goSetup() }, 20)
+        if (!BuildConfig.DEMO) c.add(btn(if (isCustom) "기존 단어 학습장 가기" else "추가 단어 학습장 가기", false) { switchMode() }, 10)
         c.add(tv("단어별 기록", 18f, TEXT, true), 24)
         statsList(c)
     }
