@@ -44,10 +44,8 @@ class Repo(ctx: Context) {
         }
     }
 
-    private val prefs = ctx.getSharedPreferences("adder", Context.MODE_PRIVATE)
-    var token: String
-        get() = prefs.getString("token", "")!!
-        set(v) = prefs.edit().putString("token", v.trim()).apply()
+    /** 토큰은 앱에 들어 있어요 (선생님이 입력할 필요 없음) */
+    val token: String get() = BuildConfig.TOKEN.trim()
 
     var base: List<BWord> = emptyList(); private set
     var words: List<CWord> = emptyList(); private set
@@ -79,7 +77,7 @@ class Repo(ctx: Context) {
     private fun readFile(path: String): Pair<String, String?> {
         val (code, text) = api("GET", "$path?ref=main")
         if (code == 404) return "" to null
-        if (code == 401) throw Fail("토큰이 맞지 않아요. 설정에서 다시 넣어 주세요")
+        if (code == 401) throw Fail("GitHub 연결이 끊겼어요. 앱을 만든 사람에게 알려 주세요")
         if (code !in 200..299) throw Fail("GitHub에서 읽지 못했어요 ($code)")
         val j = JSONObject(text)
         val raw = Base64.decode(j.getString("content").replace("\n", ""), Base64.DEFAULT)
@@ -92,8 +90,8 @@ class Repo(ctx: Context) {
         if (sha != null) body.put("sha", sha)
         val (code, text) = api("PUT", path, body)
         if (code == 409 || code == 422) throw Fail("CONFLICT")
-        if (code == 401) throw Fail("토큰이 맞지 않아요. 설정에서 다시 넣어 주세요")
-        if (code == 403 || code == 404) throw Fail("이 토큰으로는 english 저장소에 쓸 수 없어요. 권한(Contents: 읽기와 쓰기)을 확인해 주세요")
+        if (code == 401) throw Fail("GitHub 연결이 끊겼어요. 앱을 만든 사람에게 알려 주세요")
+        if (code == 403 || code == 404) throw Fail("단어를 저장할 권한이 없어요. 앱을 만든 사람에게 알려 주세요")
         if (code !in 200..299) throw Fail("GitHub에 저장하지 못했어요 ($code)")
         return JSONObject(text).getJSONObject("content").getString("sha")
     }
@@ -112,7 +110,7 @@ class Repo(ctx: Context) {
 
     /** 추가 단어장(수정 가능)은 토큰으로 */
     fun loadCustom() {
-        if (token.isBlank()) throw Fail("설정에서 GitHub 토큰을 먼저 넣어 주세요")
+        if (token.isBlank()) throw Fail("앱에 GitHub 연결 정보가 없어요. 새 버전으로 업데이트해 주세요")
         val (w, ws) = readFile("custom.tsv")
         val (b, bs) = readFile("books.txt")
         wordsSha = ws; booksSha = bs

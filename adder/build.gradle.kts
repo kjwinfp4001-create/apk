@@ -9,8 +9,11 @@ android {
         applicationId = "com.example.vocabadder"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+        // 빌드할 때 apk 저장소 비밀 칸(ENGLISH_TOKEN)에서 토큰을 넣어요. 코드에는 남지 않아요
+        val tok = (System.getenv("ENGLISH_TOKEN") ?: "").replace("\"", "")
+        buildConfigField("String", "TOKEN", "\"$tok\"")
     }
     // 처음부터 고정 서명: 지우지 않고 업데이트되게
     signingConfigs {
@@ -21,6 +24,7 @@ android {
             keyPassword = "android"
         }
     }
+    buildFeatures { buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

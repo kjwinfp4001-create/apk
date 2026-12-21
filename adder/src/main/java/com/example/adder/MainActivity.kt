@@ -2,11 +2,9 @@ package com.example.adder
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -57,7 +55,7 @@ class MainActivity : Activity() {
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(4), dp(16), dp(16)) })
         setContentView(root)
-        if (repo.token.isBlank()) { tab = "settings"; screen = { settings() } } else screen = homeRef
+        screen = homeRef
         go(screen)
         reload()
     }
@@ -155,7 +153,7 @@ class MainActivity : Activity() {
         h1.addView(tv("추가 단어장", 16f, TEXT, true), LinearLayout.LayoutParams(0, -2, 1f))
         h1.addView(tv("수정 가능", 13f, ACC, true))
         c.add(h1, 18)
-        if (!loaded && repo.token.isNotBlank()) c.add(tv("불러오는 중…", 14f, SUB), 10)
+        if (!loaded) c.add(tv("불러오는 중…", 14f, SUB), 10)
         repo.books.forEach { b ->
             val n = repo.words.count { it.book == b }
             val r = rowBox().apply { minimumHeight = dp(64); setOnClickListener { go { customBook(b) } } }
@@ -199,7 +197,6 @@ class MainActivity : Activity() {
     }
 
     private fun newBook() {
-        if (repo.token.isBlank()) { toast("설정에서 GitHub 토큰을 먼저 넣어 주세요"); return }
         askName("새 단어장", "") { name ->
             nameOk(name)?.let { toast(it); return@askName }
             work("저장하는 중…", { repo.addBook(name) }) { go { customBook(name) } }
@@ -350,44 +347,15 @@ class MainActivity : Activity() {
         r.addView(tv("저장소", 14f, SUB), LinearLayout.LayoutParams(0, -2, 1f))
         r.addView(tv("${Repo.OWNER}/${Repo.NAME}", 14f, TEXT, true))
         box.add(r, 10)
-        box.add(tv("토큰 (앱 전용 비밀번호)", 13f, SUB, true), 14)
-        val tok = EditText(this).apply {
-            setText(repo.token); hint = "github_pat_로 시작"; setSingleLine(); textSize = 15f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-            background = round(BG, 12); setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
-        box.add(tok, 6)
         val st = when {
-            repo.token.isBlank() -> tv("아직 연결 안 됨", 14f, SUB, true).apply { background = round(LOCKBG, 12) }
             status.isNotEmpty() -> tv(status, 14f, BAD, true).apply { background = round(BAD_BG, 12) }
             loaded -> tv("✓ 연결됨 · 기본 ${repo.base.size}개 + 추가 ${repo.words.size}개", 14f, OK, true).apply { background = round(OK_BG, 12) }
             else -> tv("확인하는 중…", 14f, SUB, true).apply { background = round(LOCKBG, 12) }
         }
         st.setPadding(dp(12), dp(10), dp(12), dp(10))
         box.add(st, 10)
-        box.add(tv("토큰은 이 휴대폰에만 저장돼요. english 저장소만 고칠 수 있는 토큰을 쓰세요.", 13f, SUB), 10)
+        box.add(tv("추가한 단어는 학생들의 영어 단어 앱에 자동으로 들어가요.", 13f, SUB), 10)
         c.add(box, 16)
-        c.add(btn("토큰 저장하고 연결", true) {
-            repo.token = tok.text.toString(); loaded = false; status = ""
-            work("연결하는 중…", { repo.loadBase(); repo.loadCustom(); loaded = true })
-        }, 14)
-        c.add(btn("토큰 만드는 방법 보기", false) { howTo() }, 10)
         c.add(btn("지금 다시 불러오기", false) { loaded = false; status = ""; settings(); reload() }, 10)
-    }
-
-    private fun howTo() {
-        AlertDialog.Builder(this).setTitle("토큰 만드는 방법")
-            .setMessage(
-                "1. GitHub 설정 → Developer settings → Personal access tokens → Fine-grained tokens\n" +
-                "2. Generate new token\n" +
-                "3. Repository access: Only select repositories → english 하나만\n" +
-                "4. Permissions → Contents: Read and write\n" +
-                "5. 만든 토큰(github_pat_…)을 복사해서 이 앱 설정에 붙여 넣기\n\n" +
-                "토큰은 다른 사람에게 보여 주지 마세요."
-            )
-            .setPositiveButton("GitHub 열기") { _, _ ->
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/settings/personal-access-tokens/new")))
-            }
-            .setNegativeButton("닫기", null).show()
     }
 }

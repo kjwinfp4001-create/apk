@@ -13,7 +13,15 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
+      - name: 토큰 확인 (값은 보이지 않아요)
+        env: { ENGLISH_TOKEN: "${{ secrets.ENGLISH_TOKEN }}" }
+        run: |
+          if [ -z "$ENGLISH_TOKEN" ]; then echo "ENGLISH_TOKEN 비밀 칸이 비어 있어요"; exit 1; fi
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $ENGLISH_TOKEN" https://api.github.com/repos/kjwinfp4001-create/english/contents/custom.tsv)
+          echo "english 저장소 읽기: $code"
+          [ "$code" = "200" ]
       - run: gradle :adder:assembleDebug --no-daemon
+        env: { ENGLISH_TOKEN: "${{ secrets.ENGLISH_TOKEN }}" }
       - run: |
           cp adder/build/outputs/apk/debug/adder-debug.apk WordAdder.apk
       - uses: actions/upload-artifact@v4
