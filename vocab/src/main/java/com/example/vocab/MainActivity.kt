@@ -101,6 +101,7 @@ class MainActivity : Activity() {
 
     /** 기존 단어 학습장 ↔ 추가 단어 학습장 */
     private fun switchMode() {
+        customFetched = false
         Mode.set(this, if (isCustom) Mode.BASE else Mode.CUSTOM)
         s = Store(this); s.refresh()
         idx = 0; queue.clear(); fromAlarm = false; tab = "study"
@@ -193,8 +194,12 @@ class MainActivity : Activity() {
 
     private val selBooks = mutableSetOf<String>()
 
+    private var customFetched = false
+
     private fun customSetup() {
         nav.visibility = View.GONE
+        // 추가 단어장 화면을 열 때마다 GitHub에서 새 단어장 받아 오기
+        if (!customFetched) { customFetched = true; Sync.fetch(this, true) { ok -> if (ok && isCustom && (tab == "setup" || !s.active)) customSetup() } }
         bedH = s.bedH; bedM = s.bedM; mornH = s.mornH; mornM = s.mornM
         val c = page()
         val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }

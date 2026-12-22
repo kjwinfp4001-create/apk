@@ -100,7 +100,7 @@ object Sync {
 
     fun fetch(ctx: Context, force: Boolean, done: (Boolean) -> Unit) {
         val app = ctx.applicationContext
-        val due = System.currentTimeMillis() - lastTime(app) > 3 * 60 * 60 * 1000L
+        val due = System.currentTimeMillis() - lastTime(app) > 60 * 1000L
         if (running || (!force && !due)) { done(false); return }
         running = true
         Thread {
