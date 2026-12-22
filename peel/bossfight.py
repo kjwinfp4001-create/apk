@@ -919,14 +919,14 @@ class BossGame:
         fr = self.fr; W, H, u = self.W, self.H, self.u
         final = self.final_t is not None
         fe = e - self.final_t if final else 0
-        if self.phase == 2 and not final and self.state == "fight":   # 출혈: 40초 동안 50% → 10%
-            self.boss = max(0.1, self.boss - 0.4 / 40.0 * dt); self.chip = min(self.chip, self.boss + 0.004)
+        if self.phase == 2 and not final and self.state == "fight":   # 출혈: 14초 동안 50% → 10%
+            self.boss = max(0.1, self.boss - 0.4 / 14.0 * dt); self.chip = min(self.chip, self.boss + 0.004)
             if int(e / 2.5) != getattr(self, "_bl_m", -1):
                 self._bl_m = int(e / 2.5); self.sfx("eye_hurt", 0.3)
             if self.boss <= 0.1 + 1e-6:
                 self._stage()
-        if final and not self.tired and self.state == "fight":   # 출혈: 30초 동안 10% → 0%
-            self.boss = max(0.0, self.boss - 0.1 / 30.0 * dt); self.chip = min(self.chip, self.boss + 0.004)
+        if final and not self.tired and self.state == "fight":   # 출혈: 11초 동안 10% → 0% (50%부터 합쳐서 25초)
+            self.boss = max(0.0, self.boss - 0.1 / 11.0 * dt); self.chip = min(self.chip, self.boss + 0.004)
             if int(fe / 2.5) != getattr(self, "_bl_n", -1):
                 self._bl_n = int(fe / 2.5); self.sfx("eye_hurt", 0.35)
         if final and not self.tired and self.boss <= 0:    # 다 닳음 → 새 공격은 멈추고, 날아가던 건 끝까지
