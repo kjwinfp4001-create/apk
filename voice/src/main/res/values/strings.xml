@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">비서</string>
+    <string name="a11y_label">비서 - 클로드 자동 보내기</string>
+    <string name="a11y_desc">음성 비서에게 \"클로드 켜서 새 창에 안녕이라고 보내\"처럼 말하면, 클로드 앱을 열고 새 채팅을 누른 뒤 글을 써서 보내 줘요. 명령을 받았을 때만 클로드 앱 화면의 버튼과 입력칸을 찾고, 다른 화면 내용은 읽거나 저장하지 않아요.</string>
+</resources>

@@ -1,0 +1,26 @@
+name: 음성 비서 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["voice/**", ".github/workflows/voice.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :voice:testDebugUnitTest :voice:assembleDebug --no-daemon
+      - run: cp voice/build/outputs/apk/debug/voice-debug.apk Voice.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Voice-apk, path: Voice.apk }
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "voice-${{ github.run_number }}"
+          name: "음성 비서 ${{ github.run_number }}"
+          files: Voice.apk
