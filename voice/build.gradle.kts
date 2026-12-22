@@ -11,6 +11,8 @@ android {
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
+        // 폰용 칩만 넣어서 apk 크기 줄이기
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     // 처음부터 고정 서명 → 지우지 않고 업데이트
     signingConfigs {
