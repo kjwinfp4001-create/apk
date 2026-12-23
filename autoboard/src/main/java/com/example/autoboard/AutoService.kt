@@ -79,7 +79,7 @@ class AutoService : AccessibilityService() {
             mini = null; lp.width = PW
             root.background = box(PAPER, INK); root.setPadding(dp(6), dp(4), dp(6), dp(6))
             info = TextView(this).apply { textSize = 14f; setTextColor(INK); setPadding(dp(8), dp(6), dp(8), dp(6)); maxLines = 2; gravity = Gravity.CENTER_VERTICAL; minHeight = dp(44) }
-            drag(info, null)
+            drag(info) { if (todo == PASSED) { oppPass = true; tapAt = System.currentTimeMillis(); say("상대 통과") } }
             val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
             head.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); head.addView(btn("–", PAPER, INK) { resize(true) }.apply { textSize = 20f; contentDescription = "최소화" }, LinearLayout.LayoutParams(dp(44), dp(44)))
             root.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
@@ -107,7 +107,8 @@ class AutoService : AccessibilityService() {
     private var msg = ""
     // ───────── 사람이 할 일 (승진 고르기 · 통과) ─────────
     private var todo: String? = null; private var wasMini = false
-    private fun ask(what: String, note: String = "") { todo = what; msg = note; Log.i(TAG, "할 일: $what"); if (st.mini) { resize(false); wasMini = true } else refresh() }
+    private var oppPass = false; private val PASSED = "상대가 통과했으면 여기 누르기"
+    private fun ask(what: String, note: String = "", grow: Boolean = true) { todo = what; msg = note; Log.i(TAG, "할 일: $what"); if (st.mini && grow) { resize(false); wasMini = true } else refresh() }
     private fun finishTodo() { if (todo == null) return; todo = null; msg = ""; Log.i(TAG, "할 일 끝"); if (wasMini && !st.mini) resize(true) else refresh(); wasMini = false }
     private fun say(s: String) { if (s != msg) Log.i(TAG, s); msg = s; refresh() }
     private var rate = -1; private var thinking = false
@@ -192,7 +193,7 @@ class AutoService : AccessibilityService() {
     private fun start() {
         if (st.rect == null) { editRect(); return }
         if (covers()) place().also { panel?.let { p -> wm.updateViewLayout(p, plp) } }
-        running = true; todo = null; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null
+        running = true; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null
         say("판 읽는 중…"); val g = gen; h.postDelayed({ scan(g) }, 400)
     }
     fun stop(s: String) { running = false; thinking = false; todo = null; wasMini = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
@@ -241,6 +242,9 @@ class AutoService : AccessibilityService() {
         }
         if (st.game == 2) Track.five(b, st.size).let { if (it != '0') { stop(if (it == '0' + me) "이겼다! ${count}수 둠" else "졌다 · ${count}수 둠"); return } }
         if (first) { first = false; if (!begin(b)) { base = b } }
+        // 상대가 통과하면 판이 그대로라 안 보임 → 20초 넘게 조용하면 물어봄
+        if (b == base && oppPass) { finishTodo(); think(g, b); return }
+        if (b == base && st.game == 1 && todo == null && count > 0 && System.currentTimeMillis() - tapAt > 20000) ask(PASSED, "아니면 그냥 두면 돼", false)
         if (b == base) { if (todo == null) say("상대 기다리는 중 · ${count}수 둠"); again(g, 450); return }
         // 새 판이 시작됐으면 처음부터
         if (st.game == 0 && b == Track.START && base != null) { first = true; track = null; again(g); return }
@@ -260,7 +264,7 @@ class AutoService : AccessibilityService() {
     }
 
     private fun think(g: Int, b: String) {
-        thinking = true
+        thinking = true; val ps = oppPass; oppPass = false
         say("${if (st.game == 0) (if (me == 1) "백" else "흑") else if (me == 1) "흑" else "백"} · 생각 중…")
         val prev = base; val lv = st.level; val n = st.size
         pool.execute {
@@ -268,7 +272,7 @@ class AutoService : AccessibilityService() {
             try {
                 when (st.game) {
                     0 -> { val t = track ?: Track(b.toCharArray()).also { track = it }; t.see(b.toCharArray()); val r = eng.chess(t.fen(me == 1), emptyList(), lv); m = r.move; win = r.win }
-                    1 -> { val r = eng.go(n, goCmds(b, prev, n), if (me == 1) 'b' else 'w', lv); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } }
+                    1 -> { val r = eng.go(n, goCmds(b, prev, n) + (if (ps) listOf("play ${if (me == 1) "w" else "b"} pass") else emptyList()), if (me == 1) 'b' else 'w', lv); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } }
                     else -> { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; i = o.think(a, me, lv, st.ban); win = o.winRate; if (i >= 0) m = "o" }
                 }
             } catch (e: Exception) { Log.e(TAG, "think", e) ; h.post { if (g == gen) { thinking = false; if (++fail > 3) stop("계산 실패 → 자동 정지") else { seen = null; again(g, 700) } } }; return@execute }

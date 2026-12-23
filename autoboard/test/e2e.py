@@ -77,9 +77,12 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     if game=='black':   # 최소화 → 다시 크게 → 실력 바꾸기(최강→쉬움→보통)
         time.sleep(3); tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
     if game=='omok': time.sleep(2); tap(p[0]+182*d,p[1]-52*d)
-    for i in range({'chess':3,'go':4,'pass':10,'omok':4}.get(game,6)):
+    for i in range({'chess':2,'go':3,'pass':13,'omok':3,'black':3}.get(game,6)):
         time.sleep(14); shot(f'{game}_{i}')
-        if game=='pass' and '할 일: 통과' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace'): break
+        if game=='pass':
+            g=sh('logcat','-d','-s','autoboard:*').decode(errors='replace')
+            if '할 일: 통과' in g: break
+            if '할 일: 상대가' in g and not g.rstrip().endswith('상대 통과'): tap(p[0]+60*d,p[1]-52*d); time.sleep(4); shot('pass_tap')
     if game=='chess':   # 승진: 폰이 a7에 있는 판을 띄움
         tap(*p); time.sleep(1); sh('shell','am','force-stop','com.example.boardgame'); sh('shell',"am start -n com.example.boardgame/.MainActivity --es moves 'a2a4 b7b5 a4b5 a7a6 b5a6 h7h6 a6a7 h6h5'"); time.sleep(6); im=shot('promo0')
         tap(p[0]+182*d,p[1]-52*d); tap(p[0]+182*d,p[1]-52*d); tap(*p); time.sleep(2); tap(p[0]+182*d,p[1]-52*d); time.sleep(9); im=shot('promo1')
