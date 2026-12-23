@@ -18,14 +18,17 @@ class Store(c: Context) {
     /** 시작할 때 내 색 물어보기. 끄면 알아서 알아봄 */
     var askColor: Boolean get() = p.getBoolean("askColor", true); set(v) { p.edit().putBoolean("askColor", v).apply() }
     /** 판 네모 (게임·크기마다 따로): 왼 위 오 아래 */
-    private val key get() = "rect$game" + if (game == 0) "" else "_$size"
+    var land = false        // 가로 화면이면 판·착수 버튼 자리를 따로 기억
+    private val side get() = if (land) "_land" else ""
+    val key get() = "rect$game" + (if (game == 0) "" else "_$size") + side
+    fun put(k: String, v: FloatArray) = p.edit().putString(k, v.joinToString(",")).apply()
     var rect: FloatArray?
         get() = p.getString(key, null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
         set(v) { p.edit().putString(key, v?.joinToString(",")).apply() }
     /** 착수(확인) 버튼 자리 */
     var ok: FloatArray?
-        get() = p.getString("ok$game", null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
-        set(v) { p.edit().putString("ok$game", v?.joinToString(",")).apply() }
+        get() = p.getString("ok$game$side", null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
+        set(v) { p.edit().putString("ok$game$side", v?.joinToString(",")).apply() }
     companion object {
         val NAMES = arrayOf("체스", "바둑", "오목"); val LEVELS = arrayOf("쉬움", "보통", "최강")
         val INK = Color.rgb(24, 33, 30); val PAPER = Color.rgb(238, 241, 239); val GROUND = Color.rgb(217, 223, 220); val SEAL = Color.rgb(163, 35, 27); val LINE = Color.rgb(168, 179, 173)

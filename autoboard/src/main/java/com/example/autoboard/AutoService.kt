@@ -34,10 +34,12 @@ class AutoService : AccessibilityService() {
 
     override fun onServiceConnected() {
         instance = this; wm = getSystemService(WINDOW_SERVICE) as WindowManager; st = Store(this); eng = Analyzer.engines(this); recs = Records(this); mem = Memory.of(this)
+        size = screen(); spin = turn(); st.land = size.width() > size.height()
+        dm.registerDisplayListener(turns, h)
     }
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
     override fun onInterrupt() {}
-    override fun onUnbind(i: Intent?): Boolean { stop(""); finish(3, "결과 모름"); hidePanel(); closeEdit(false); instance = null; return super.onUnbind(i) }
+    override fun onUnbind(i: Intent?): Boolean { stop(""); finish(3, "결과 모름"); hidePanel(); closeEdit(false); dm.unregisterDisplayListener(turns); instance = null; return super.onUnbind(i) }
     /** 앱에서 설정을 바꿨을 때 */
     fun reload() { if (running) stop("설정 바꿈 → 정지") }
 
@@ -46,7 +48,47 @@ class AutoService : AccessibilityService() {
     private fun olp(w: Int, hh: Int) = WindowManager.LayoutParams(w, hh, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT).apply {
         gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
-    private fun screen() = wm.currentWindowMetrics.bounds
+    private val dm by lazy { getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager }
+    private fun disp() = dm.getDisplay(Display.DEFAULT_DISPLAY)
+    @Suppress("DEPRECATION") private fun screen(): Rect { val o = Point(); disp().getRealSize(o); return Rect(0, 0, o.x, o.y) }
+    private fun turn() = disp().rotation
+
+    // ───────── 화면 돌리기 ─────────
+    private var size = Rect(); private var spin = 0
+    private class Spot(val x: Int, val y: Int, val mini: Boolean)
+    private val spots = HashMap<Boolean, Spot>()          // 가로·세로 따로 기억한 창 자리
+    private val turns = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(i: Int) {}
+        override fun onDisplayRemoved(i: Int) {}
+        override fun onDisplayChanged(i: Int) { if (i == Display.DEFAULT_DISPLAY) turned() }
+    }
+    override fun onConfigurationChanged(c: android.content.res.Configuration) { super.onConfigurationChanged(c); turned(); h.postDelayed({ turned() }, 400) }
+    /** 화면이 돌았으면 창을 화면 안으로 옮기고, 대국 중이면 판을 다시 찾아 이어 감 */
+    private fun turned() {
+        if (instance !== this) return
+        val s = screen(); val t = turn(); if (s == size && t == spin) return
+        val old = size; val was = st.land; val flip = s != size; size = s; spin = t; st.land = s.width() > s.height()
+        Log.i(TAG, "화면 돌아감 ${s.width()}x${s.height()}")
+        if (edit != null) closeEdit(true)
+        val lp = plp
+        if (flip && lp != null) {
+            val w = if (st.mini) dp(56) else PW; val ph = panel?.height ?: w
+            spots[was] = Spot(lp.x, lp.y, st.mini)
+            val k = spots[st.land]
+            if (k != null && was != st.land) { lp.x = k.x + (if (k.mini == st.mini) 0 else if (st.mini) PW - dp(56) else dp(56) - PW); lp.y = k.y }
+            else { lp.x = lp.x * maxOf(1, s.width() - w) / maxOf(1, old.width() - w); lp.y = lp.y * maxOf(1, s.height() - ph) / maxOf(1, old.height() - ph) }
+            lp.x = lp.x.coerceIn(0, maxOf(0, s.width() - w)); lp.y = lp.y.coerceIn(0, maxOf(0, s.height() - ph)); from = null; landed = null
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+            if (panel != null) { hidePanel(); showPanel() }
+        }
+        if (!running) return
+        // 하던 누르기·계산은 버리고 판부터 다시
+        gen++; touchable(true); if (thinking && passing) oppPass = true
+        thinking = false; seen = null; same = 0; bad = 0; ready = false; tapAt = System.currentTimeMillis(); veil()
+        if (quiz == 0) relook(700)
+    }
+    private var fitSpin = 0
+    private fun relook(ms: Long) { val g = gen; fitSpin = spin; if (st.fit) { say("판 찾는 중…"); h.postDelayed({ locate(g, 15) }, ms) } else h.postDelayed({ scan(g) }, ms) }
 
     // ───────── 떠 있는 패널 ─────────
     private var panel: LinearLayout? = null; private var plp: WindowManager.LayoutParams? = null
@@ -97,13 +139,20 @@ class AutoService : AccessibilityService() {
             colorRow = LinearLayout(this).apply { for ((k, t) in listOf("흑", "백").withIndex()) addView(btn(t, if (k == 0) INK else Color.WHITE, if (k == 0) Color.WHITE else INK) { start(k + 1) }.apply { textSize = 18f }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (k > 0) marginStart = dp(6) }) }
             root.addView(colorRow, 1, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2); bottomMargin = dp(2) })
             askRow = LinearLayout(this).apply { for ((k, t) in listOf("이겼어", "졌어", "비겼어").withIndex()) addView(btn(t, INK, Color.WHITE) { val v = intArrayOf(1, 0, 2)[k]; msg = ""; finish(v, "직접 알려 줌") }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (k > 0) marginStart = dp(6) }) }
+            val two = LinearLayout(this); quizA = btn("", Color.WHITE, INK) { answer(1) }; quizB = btn("", Color.WHITE, INK) { answer(2) }
+            for ((k, x) in listOf(quizA, quizB).withIndex()) two.addView(x.apply { textSize = 18f }, LinearLayout.LayoutParams(0, dp(52), 1f).apply { if (k > 0) marginStart = dp(6) })
+            quizRow = two; root.addView(two, 2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2); bottomMargin = dp(2) })
             root.addView(askRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
         lp.x = lp.x.coerceIn(0, maxOf(0, s.width() - lp.width)); panel = root; wm.addView(root, lp); veil(); refresh()
         root.post { if (panel === root && running && ready && covers()) { place(); runCatching { wm.updateViewLayout(root, lp) } }
-            if (panel === root && lp.y + root.height > s.height() - dp(24)) { lp.y = maxOf(dp(30), s.height() - dp(24) - root.height); runCatching { wm.updateViewLayout(root, lp) } }
+            if (panel === root) inside(root)
             if (panel === root) landed = lp.x to lp.y }
+        // 줄이 늘어 창이 길어져도 화면 밖으로 안 나가게
+        root.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t > ob - ot) root.post { if (panel === root) inside(root) } }
     }
+    private fun inside(root: View) { val lp = plp ?: return; val s = screen(); val y = if (lp.y + root.height > s.height() - dp(24)) maxOf(0, minOf(lp.y, s.height() - dp(24) - root.height)) else lp.y
+        val x = lp.x.coerceIn(0, maxOf(0, s.width() - lp.width)); if (x != lp.x || y != lp.y) { val same = landed == lp.x to lp.y; lp.x = x; lp.y = y; if (same) landed = x to y; runCatching { wm.updateViewLayout(root, lp) } } }
     /** 최소화 ↔ 크게. 그 뒤로 안 옮겼으면 바꾸기 전 자리로 정확히 돌아감 */
     private var from: Pair<Int, Int>? = null; private var landed: Pair<Int, Int>? = null; private var ready = false
     private fun resize(small: Boolean) {
@@ -121,6 +170,7 @@ class AutoService : AccessibilityService() {
             if (near != null) { lp.x = near.first; lp.y = near.second; return } }
         lp.x = (s.width() - w) / 2
         lp.y = if (r == null) dp(60) else if (s.height() - r[3] - edge() > ph + dp(60)) (r[3] + edge() + dp(14)).toInt() else maxOf(top, (r[1] - edge() - ph - dp(8)).toInt())
+        if (st.land && r != null) { lp.x = if (s.width() - r[2] >= r[0]) s.width() - w else 0; lp.y = top }      // 가로: 위아래는 좁으니 넓은 옆쪽
     }
     private fun edge(): Float { val r = st.rect ?: return 0f; return if (st.game == 0) 0f else (r[2] - r[0]) / (st.size - 1) * .6f }
     /** 우리 앱 화면이 떠 있을 때는 창을 숨김 */
@@ -135,6 +185,14 @@ class AutoService : AccessibilityService() {
     private var oppPass = false; private val PASSED = "상대가 통과했으면 여기 누르기"
     private fun ask(what: String, note: String = "", grow: Boolean = true) { todo = what; msg = note; Log.i(TAG, "할 일: $what"); if (st.mini && grow) { resize(false); wasMini = true } else refresh() }
     private fun finishTodo() { if (todo == null) return; todo = null; msg = ""; Log.i(TAG, "할 일 끝"); if (wasMini && !st.mini) resize(true) else refresh(); wasMini = false }
+    // 이어서 두기: 돌이 있는 판이면 누구 차례인지 물음
+    private var quiz = 0 /* 1 내 색 2 차례 */; private var whose = 0 /* 1 나 2 상대 */; private var passing = false
+    private var quizRow: View? = null; private lateinit var quizA: TextView; private lateinit var quizB: TextView
+    private fun unsure(b: String): Boolean { val k = b.count { it == '1' }; val w = b.count { it == '2' }
+        return if (k + w == 0 || (k == 1 && w == 0)) false else if (st.game == 1) true else !(k == w || k == w + 1) }
+    private fun answer(v: Int) { if (!running || quiz == 0) return
+        if (quiz == 1) { pick = v; quiz = 2; Log.i(TAG, "내 색 ${if (v == 1) "흑" else "백"}"); ask("지금 누구 차례?"); return }
+        whose = v; quiz = 0; Log.i(TAG, if (v == 1) "내 차례" else "상대 차례"); finishTodo(); seen = null; same = 0; bad = 0; if (fitSpin != spin) relook(250) else { val g = gen; h.postDelayed({ scan(g) }, 300) } }
     private fun say(s: String) { if (s != msg) Log.i(TAG, s); msg = s; refresh() }
     private var rate = -1; private var thinking = false
     private fun refresh() {
@@ -143,6 +201,7 @@ class AutoService : AccessibilityService() {
         askRow?.visibility = if (asking && !running && !choosing) View.VISIBLE else View.GONE
         val t = todo; info.setBackgroundColor(if (t != null) SEAL else PAPER); info.setTextColor(if (t != null) Color.WHITE else INK); info.textSize = if (t != null) 18f else 14f; info.typeface = if (t != null) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         if (choosing && !running) info.text = "≡ ${Store.NAMES[st.game]}\n내 색을 골라 줘" else if (t == null && asking && !running) info.text = "대국이 끝났으면 결과를 눌러 줘" + (if (msg.isEmpty()) "" else "\n$msg") else if (t != null) info.text = "할 일: $t" + if (msg.isEmpty()) "" else "\n($msg)" else info.text = "≡ ${Store.NAMES[st.game]}${if (st.game == 0) "" else " ${st.size}줄"}${if (running && rate >= 0) " · 내 승률 $rate%" else ""}\n${msg.ifEmpty { if (st.rect == null && !st.fit) "먼저 판 위치를 맞춰 줘" else "판을 띄우고 시작을 눌러" }}"
+        quizRow?.visibility = if (running && quiz != 0) View.VISIBLE else View.GONE; quizA.text = if (quiz == 1) "흑" else "내 차례"; quizB.text = if (quiz == 1) "백" else "상대 차례"
         run.text = if (running) "정지" else if (choosing) "취소" else "시작"; fitBtn.text = "자동 맞추기: ${if (st.fit) "켬" else "끔"}"; colorBtn.text = "색 고르기: ${if (st.askColor) "켬" else "끔"}"; colorRow?.visibility = if (choosing && !running) View.VISIBLE else View.GONE; gameBtn.text = "게임: ${Store.NAMES[st.game]}"; lvBtn.text = "실력: ${Store.LEVELS[st.level]}"
     }
 
@@ -190,10 +249,10 @@ class AutoService : AccessibilityService() {
         wm.addView(root, olp(-1, -1)); edit = root
     }
     private fun closeEdit(show: Boolean) { edit?.let { runCatching { wm.removeView(it) } }; edit = null; if (show) showPanel() }
-    private fun snap(r: FloatArray, ok: FloatArray?) {
+    private fun snap(r: FloatArray, ok: FloatArray?) { val t = spin
         shot { v -> if (v == null) { msg = "화면을 못 찍음 (캡처 막힌 앱?)"; showPanel(); return@shot }
             pool.execute { val n = if (st.game == 0) 9 else st.size; val s = if (st.fit) v.snap(r, n, st.game == 0) else r
-                h.post { st.rect = s; st.ok = ok; chess = null; Log.i(TAG, "rect ${s.joinToString()}"); msg = "판 위치 저장됨"; hidePanel(); showPanel() } } }
+                h.post { if (t != spin) { msg = "화면이 돌아가서 저장 안 함"; showPanel(); return@post }; st.rect = s; st.ok = ok; chess = null; Log.i(TAG, "rect ${s.joinToString()}"); msg = "판 위치 저장됨"; hidePanel(); showPanel() } } }
     }
 
     // ───────── 화면 찍기 ─────────
@@ -211,7 +270,7 @@ class AutoService : AccessibilityService() {
     // ───────── 두기 ─────────
     @Volatile var running = false; private set
     val onGo get() = st.game == 1
-    private var gen = 0                       // 정지하면 예전 일은 버림
+    @Volatile private var gen = 0                       // 정지하면 예전 일은 버림
     private var chess: Vision.Chess? = null; private var track: Track? = null
     private var seen: String? = null; private var same = 0; private var bad = 0
     private var base: String? = null          // 내가 두고 난 판 (이대로면 상대 기다림)
@@ -223,12 +282,12 @@ class AutoService : AccessibilityService() {
     private fun start(color: Int) {
         pick = color; choosing = false; Log.i(TAG, "내 색 ${arrayOf("자동", "흑", "백")[color]}")
         if (st.rect == null && !st.fit) { editRect(); return }
-        running = true; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
+        running = true; fitSpin = spin; quiz = 0; whose = 0; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
         if (!st.mini) resize(true)      // 시작하면 그 자리에서 작은 네모로
         val g = gen
         if (st.fit) { say("판 찾는 중…"); h.postDelayed({ locate(g) }, 200) } else { say("판 읽는 중…"); h.postDelayed({ scan(g) }, 400) }
     }
-    fun stop(s: String) { if (running && (rec?.plies?.size ?: 0) >= 6) asking = true; running = false; thinking = false; todo = null; choosing = false; wasMini = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
+    fun stop(s: String) { if (running && (rec?.plies?.size ?: 0) >= 6) asking = true; running = false; quiz = 0; whose = 0; thinking = false; todo = null; choosing = false; wasMini = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
     private var first = true; private var startAt = 0L; private var lostAsked = false
 
     // ───────── 기록 ─────────
@@ -252,18 +311,18 @@ class AutoService : AccessibilityService() {
     private fun watch(id: Long) { val p = Analyzer.progress[id] ?: return; if (!running) { msg = "졌다 · 이유 찾는 중 $p"; refresh() }; h.postDelayed({ watch(id) }, 500) }
 
     /** 판 자동 맞추기: 화면에서 판을 스스로 찾음 */
-    private fun locate(g: Int) {
+    private fun locate(g: Int, more: Int = 0) {
         if (g != gen) return
-        panel?.visibility = View.INVISIBLE      // 찾는 동안만 창을 숨겨서 판을 안 가리게
-        h.postDelayed({ find(g) }, 200)
+        if (more == 0 || more == 15) panel?.visibility = View.INVISIBLE      // 찾는 동안만 창을 숨겨서 판을 안 가리게
+        h.postDelayed({ find(g, more) }, 200)
     }
-    private fun find(g: Int) {
+    private fun find(g: Int, more: Int) {
         if (g != gen) { veil(); return }
         shot { v -> veil(); if (g != gen) return@shot
             if (v == null) { stop("화면을 못 찍음 (캡처 막힌 앱?)"); return@shot }
             pool.execute { val r = try { v.detect(if (st.game == 0) 9 else st.size, st.game == 0)?.takeIf { st.game == 0 || v.stones(it, st.size) != null } } catch (e: Exception) { Log.e(TAG, "detect", e); null }
                 h.post { if (g != gen) return@post
-                    if (r != null) { Log.i(TAG, "판 찾음 ${r.joinToString()}"); st.rect = r } else { Log.i(TAG, "판 못 찾음"); if (st.rect == null) { stop("판을 못 찾았어. 직접 맞춰 줘"); editRect(); return@post } }
+                    if (r != null) { Log.i(TAG, "판 찾음 ${r.joinToString()}"); st.rect = r } else { Log.i(TAG, "판 못 찾음"); if (more > 1 && st.rect == null) { h.postDelayed({ locate(g, more - 1) }, 900); return@post }; if (more == 1 && st.rect == null) { stop("돌린 뒤 판을 못 찾음 → 정지"); return@post }; if (st.rect == null) { stop("판을 못 찾았어. 직접 맞춰 줘"); editRect(); return@post } }
                     say("판 읽는 중…"); h.postDelayed({ scan(g) }, 350) } } }
     }
     /** 지금 나올 수 있는 체스판들 (못 알아본 칸 채우기용) */
@@ -273,7 +332,8 @@ class AutoService : AccessibilityService() {
 
     private fun scan(g: Int) {
         if (g != gen) return
-        ready = true
+        val r0 = st.rect; if (r0 == null) { stop("이 방향은 판 위치가 없어. '판 위치'를 눌러 맞춰 줘"); if (st.mini) resize(false); return }
+        val key = st.key; ready = true
         // 창이 판을 가리면 비켜 줌
         if (covers()) { place(); panel?.let { runCatching { wm.updateViewLayout(it, plp) } }; if (!covers()) { Log.i(TAG, "창 비킴"); h.postDelayed({ scan(g) }, 300); return } }
         val can = can(); val hidden = covers(); val pm = want != null && st.game == 0 && move.length == 5 && todo == null; val bd = before; val mv = move; val old = base ?: before
@@ -282,17 +342,18 @@ class AutoService : AccessibilityService() {
             if (g != gen) return@shot
             if (v == null) { stop("화면을 못 찍음 (캡처 막힌 앱?)"); return@shot }
             pool.execute {
-                var r = st.rect!!; var err = ""; var why = ""
+                if (g != gen) return@execute
+                var r = r0; var err = ""; var why = ""
                 val b: String? = try {
                     if (st.game == 0) {
                         var c = chess
                         if (c == null) { c = Vision.Chess(); if (c.learn(v, r)) { chess = c; h.post { if (g == gen) say("기물 32개 자동 세팅됨") } } else { err = c.error; c = null } }
                         else if (first) { val c2 = Vision.Chess(); if (c2.learn(v, r)) { chess = c2; c = c2 } }     // 새 판이면 다시 세팅
-                        if (c != null && fix && can != null) c.relocate(v, r, can)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.rect = it; r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
+                        if (c != null && fix && can != null) c.relocate(v, r, can)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.put(key, it); r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
                         val x = c?.read(v, r, can); if (x == null && c != null) why = if (c.badCount in 1..3) "${Track.nm(c.screen(c.badCell))} 칸을 못 알아봄" else "판이 가려졌거나 다른 화면"
                         x?.let { String(c!!.norm(it)) }
                     } else {
-                        if (fix) v.relocate(r, st.size, old!!)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.rect = it; r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
+                        if (fix) v.relocate(r, st.size, old!!)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.put(key, it); r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
                         v.stones(r, st.size)?.joinToString("").also { if (it == null) why = "판이 가려졌거나 다른 화면" }
                     }
                 } catch (e: Exception) { Log.e(TAG, "read", e); null }
@@ -341,7 +402,8 @@ class AutoService : AccessibilityService() {
         if (st.game == 2) Track.five(b, st.size).let { if (it != '0') { val w = it == '0' + me; if (!w && rec != null && rec!!.last != b) seeOpp(b, false); stop(if (it == '0' + me) "이겼다! ${count}수 둠" else "졌다 · ${count}수 둠"); finish(if (w) 1 else 0, "다섯 줄 완성"); return } }
         // 색이 '자동'인데 빈 판이면 상대가 먼저 두는지 잠깐 봄
         if (first && st.game != 0 && pick == 0 && b.all { it == '0' } && System.currentTimeMillis() - startAt < 4000) { again(g, 500); return }
-        if (first) { first = false; val go = begin(b); if (!go) base = b
+        if (first && st.game != 0 && whose == 0 && unsure(b)) { quiz = if (pick == 0) 1 else 2; ask(if (quiz == 1) "내 색이 뭐야?" else "지금 누구 차례?", "두던 판을 이어서 둠"); return }
+        if (first) { first = false; val go = begin(b); whose = 0; if (!go) base = b
             // 멈췄다가 같은 판을 이어서 두면 기록도 이어감
             val o = rec; if (o != null && !(o.game == st.game && o.me == me && o.last.length == b.length && (o.last == b || (if (o.game == 0) Learn.chessMove(o.last, b, me == 2) != null else Learn.stoneMove(o.last, b, '0' + (3 - me)) >= 0)))) finish(3, "결과 모름")
             if (rec == null) { rec = newRec(b); if (go && rec!!.start != b) seeOpp(b, false) }; asking = false }
@@ -363,7 +425,7 @@ class AutoService : AccessibilityService() {
         if (st.game == 0) { track = Track(b.toCharArray()); me = when (pick) { 1 -> 2; 2 -> 1; else -> if (chess!!.whiteBottom) 1 else 2 }; return !(b == Track.START && me == 2) }
         val k = b.count { it == '1' }; val w = b.count { it == '2' }
         me = if (pick != 0) pick else if (k == w) 1 else if (k > w) 2 else 1
-        return if (k + w == 0) me == 1 else if (st.game == 2 || k + w == 1) (me == 1) == (k == w) else true      // 오목은 돌 수로 누구 차례인지 앎
+        return if (whose != 0) whose == 1 else if (k + w == 0) me == 1 else if (st.game == 2 || k + w == 1) (me == 1) == (k == w) else true      // 오목은 돌 수로 누구 차례인지 앎
     }
 
     /** 상대가 끝내는 수를 두자마자 결과 창이 판을 가린 경우: 상대에게 한 수 만에 끝내는 수가 있었으면 진 것 */
@@ -385,7 +447,7 @@ class AutoService : AccessibilityService() {
             if (x.move == null) h.post { if (g == gen) { val w = x.win == 0.0; stop(if (w) "이겼다! 체크메이트 · ${count}수 둠" else "비겼다 · ${count}수 둠"); finish(if (w) 1 else 2, if (w) "체크메이트" else "스테일메이트") } } } }
 
     private fun think(g: Int, b: String) {
-        thinking = true; val ps = oppPass; oppPass = false
+        thinking = true; val ps = oppPass; oppPass = false; passing = ps
         say("${if (st.game == 0) (if (me == 1) "백" else "흑") else if (me == 1) "흑" else "백"} · 생각 중…")
         val prev = base; val lv = st.level; val n = st.size; seeOpp(b, ps); var known = false
         pool.execute {

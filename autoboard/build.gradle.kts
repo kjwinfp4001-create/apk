@@ -10,7 +10,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.5"
+        versionName = "1.6"
         // 새 체스 엔진이 커서 폰용 칩만 넣음 (시험할 때만 -Pabi=x86_64)
         ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") }
     }
