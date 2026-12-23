@@ -48,6 +48,8 @@ public class Vision {
     private float g(int i, int j, boolean hor) { int p = px[hor ? j * w + i : i * w + j]; return (p >> 16 & 255) * .3f + (p >> 8 & 255) * .59f + (p & 255) * .11f; }
 
     // ───── 바둑·오목: 교차점마다 0 빈칸 / 1 흑 / 2 백 ─────
+    /** 잘 읽혔을 때의 선 진하기 (꽉 찬 판에서 씀) */
+    public static float lastRef = 0;
     public byte[] stones(float[] r, int n) {
         float sx = (r[2] - r[0]) / (n - 1), sy = (r[3] - r[1]) / (n - 1), rad = Math.max(1, sx * .06f);
         int N = n * n; float[] D = new float[N], B = new float[N], L = new float[N], Q = new float[N];
@@ -69,13 +71,27 @@ public class Vision {
             L[i] = s / m; }
         float[] t = new float[N]; int k = 0; for (int i = 0; i < N; i++) if (Math.abs(D[i] - B[i]) < 15) t[k++] = L[i];
         float ref = 0; if (k > n) { t = Arrays.copyOf(t, k); Arrays.sort(t); ref = t[k * 2 / 3]; }
-        if (k < N / 6) return null;                       // 판이 아님
-        if (ref < 4) return null;                         // 선이 안 보임
+        if (k > N / 3 && ref >= 4) lastRef = ref; else if (k < N / 6) {
+            // 빈 자리가 적음: 돌로 거의 꽉 찬 판인지, 판이 아닌 화면인지
+            int far = 0; for (int i = 0; i < N; i++) if (D[i] < 105 || L[i] < lastRef * .5f || Q[i] > 60) far++;
+            float[] bs = B.clone(); Arrays.sort(bs); if (far < N * 2 / 3 || lastRef < 4 || bs[N * 3 / 4] - bs[N / 4] > 30) return null; ref = lastRef; }
+        if (lastRef >= 4 && ref < lastRef * .5f) {      // 흰 판에 흰 돌이 많으면 빈칸처럼 세어짐: 흑돌과 선이 보이는 빈칸이 있어야 진짜 판
+            int bk = 0, em = 0; for (int i = 0; i < N; i++) if (D[i] < 105) bk++; else if (L[i] > lastRef * .6f && Math.abs(D[i] - B[i]) < 15) em++;
+            if (bk < N / 5 || em < 1) return null; ref = lastRef; }
+        if (ref < 4) ref = 0;      // 선이 원래 안 보이는 판이면 색으로만
         byte[] o = new byte[N];
         for (int i = 0; i < N; i++) { float df = D[i] - B[i];
-            boolean on = Math.abs(df) > 35 || Q[i] > 60 || L[i] < ref * .35f || (Math.abs(df) > 18 && L[i] < ref * .7f);
+            boolean on = Math.abs(df) > 35 || Q[i] > 60 || L[i] < ref * .35f || (ref == 0 && (Math.abs(df) > 22 || Q[i] > 35)) || (Math.abs(df) > 18 && L[i] < ref * .7f);
             if (on) o[i] = (byte) (D[i] < 105 ? 1 : D[i] > 150 ? 2 : df < 0 ? 1 : 2); }
         return o;
+    }
+
+    /** 바둑·오목판이 밀렸을 때: 전 판과 돌 2개까지만 다른 자리 */
+    public float[] relocate(float[] r, int n, String base) {
+        float c = (r[3] - r[1]) / (n - 1);
+        for (float d = 0; d <= 4; d += .5f) for (int g = -1; g <= 1; g += 2) { if (d == 0 && g > 0) continue; float[] q = snap(new float[]{r[0], r[1] + g * d * c, r[2], r[3] + g * d * c}, n, false); if (q[1] < 0 || q[3] > h) continue;
+            byte[] b = stones(q, n); if (b == null) continue; int k = 0; for (int i = 0; i < b.length; i++) if (b[i] + '0' != base.charAt(i)) k++; if (k <= 2) return q; }
+        return null;
     }
 
     // ───── 체스 ─────
@@ -133,25 +149,90 @@ public class Vision {
             ready = true; return true;
         }
 
-        private char one(float[] p, int q, boolean adj, float[] cost) {
-            float[] d = Z; if (adj) { float[] a = corner(p), b = corner(bg[q]); d = new float[]{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
-            boolean[] m = new boolean[S * S]; int n = 0; for (int k = 0; k < S * S; k++) if (dist(p, k * 3, bg[q], k * 3, d) > T) { m[k] = true; n++; }
-            cost[0] = 0; if (n < S * S * .035f) return '.';
-            float best = 9; char bc = '?';
-            for (int t = 0; t < N; t++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { float c = 0; int u = 0;
-                for (int y = 1; y < S - 1; y++) for (int x = 1; x < S - 1; x++) { int a = y * S + x, b = (y + dy) * S + x + dx; if (m[a] && tm[t][b]) { u++; c += Math.min(110, dist(p, a * 3, tp[t], b * 3, Z)) / 110 * .9f; } else if (m[a] || tm[t][b]) { u++; c++; } }
-                c /= Math.max(1, u); if (c < best) { best = c; bc = tc[t]; } }
-            cost[0] = best; if (best < .45f) return bc;
-            return n < S * S * .17f ? '.' : '?';
+        static final String KIND = ".KQRBNPkqrbnp";
+        /** 한 칸을 바탕색 후보마다 재 봄. cost[종류]에 가장 좋은 점수 */
+        private char one(float[] p, int q, float[] cost) {
+            java.util.Arrays.fill(cost, 1); float[] cb = corner(bg[q]), cp = corner(p), eb = edge(bg[q]), ep = edge(p), ib = inner(bg[q]), ip = inner(p);
+            float[][] ds = {Z, {cp[0] - cb[0], cp[1] - cb[1], cp[2] - cb[2]}, {ep[0] - eb[0], ep[1] - eb[1], ep[2] - eb[2]}, {ip[0] - ib[0], ip[1] - ib[1], ip[2] - ib[2]}}; int small = S * S;
+            for (int z = 0; z < 4; z++) { float[] d = ds[z]; if (z > 0 && Math.abs(d[0]) < 5 && Math.abs(d[1]) < 5 && Math.abs(d[2]) < 5) continue;
+                boolean[] m = new boolean[S * S]; int n = 0; for (int k = 0; k < S * S; k++) if (dist(p, k * 3, bg[q], k * 3, d) > T) { m[k] = true; n++; }
+                small = Math.min(small, n); if (n < S * S * .035f) { cost[0] = 0; continue; } if (n > S * S * .96f) continue; match(p, m, 0, cost);
+                // 테두리·모서리 표시(선택·힌트)는 가운데만 보고 다시
+                int in = 0; boolean[] c = m.clone(); for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) if (x < 3 || y < 3 || x >= S - 3 || y >= S - 3) { if (c[y * S + x]) in++; c[y * S + x] = false; } if (in > 40) match(p, c, 3, cost); }
+            if (cost[0] == 0) return '.'; cost[0] = Math.min(1, small * 1.7f / (S * S));
+            float best = 9; int bi = 0; for (int i = 1; i < 13; i++) if (cost[i] < best) { best = cost[i]; bi = i; }
+            if (best < .45f) return KIND.charAt(bi);
+            if (small < S * S * .17f) { cost[0] = .1f; return '.'; }
+            return '?';
+        }
+        private void match(float[] p, boolean[] m, int pad, float[] cost) {
+            for (int t = 0; t < N; t++) { int kd = KIND.indexOf(tc[t]); for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { float c = 0; int u = 0, e = Math.max(1, pad);
+                for (int y = e; y < S - e; y++) for (int x = e; x < S - e; x++) { int a = y * S + x, b = (y + dy) * S + x + dx; if (m[a] && tm[t][b]) { u++; c += Math.min(110, dist(p, a * 3, tp[t], b * 3, Z)) / 110 * .9f; } else if (m[a] || tm[t][b]) { u++; c++; } }
+                c = c / Math.max(1, u) + (pad > 1 ? .03f : 0); if (c < cost[kd]) cost[kd] = c; } }
+        }
+        /** 테두리 안쪽 모서리 색 (칸 둘레에 선이 그어졌을 때) */
+        private static float[] inner(float[] p) { float[] o = new float[3], t = new float[16]; for (int c = 0; c < 3; c++) { int k = 0; for (int a : new int[]{4, 5, S - 6, S - 5}) for (int b : new int[]{4, 5, S - 6, S - 5}) t[k++] = p[(b * S + a) * 3 + c]; Arrays.sort(t); o[c] = (t[7] + t[8]) / 2; } return o; }
+        /** 네 변 가운데 색 (모서리에 표시가 있어도 되게) */
+        private static float[] edge(float[] p) { float[] o = new float[3], t = new float[32]; for (int c = 0; c < 3; c++) { int k = 0; for (int a = S / 2 - 7; a < S / 2 + 9; a += 4) for (int b : new int[]{0, 1}) { t[k++] = p[(b * S + a) * 3 + c]; t[k++] = p[((S - 1 - b) * S + a) * 3 + c]; t[k++] = p[(a * S + b) * 3 + c]; t[k++] = p[(a * S + S - 1 - b) * 3 + c]; } Arrays.sort(t); o[c] = t[16]; } return o; }
+
+        /** 못 알아본 칸 (화면 순서, 없으면 -1)과 개수 */
+        public int badCell = -1, badCount = 0;
+        /** 화면 순서 64칸. 못 읽으면 null */
+        public char[] read(Vision v, float[] r) { return read(v, r, null); }
+        /** can: 지금 나올 수 있는 판들(a8부터 순서). 못 알아본 칸이 있으면 이 중에서 딱 맞는 걸 찾음 */
+        public char[] read(Vision v, float[] r, java.util.Collection<String> can) {
+            char[] o = new char[64]; float[][] cost = new float[64][13]; badCell = -1; badCount = 0;
+            for (int i = 0; i < 64; i++) { o[i] = one(v.cell(r, i), ((i >> 3) + i) & 1, cost[i]); if (o[i] == '?') { badCount++; badCell = i; } }
+            if (badCount == 0 && kings(o)) return o;
+            if (can == null || badCount > 10) return null;
+            float b1 = 9e9f, b2 = 9e9f; char[] best = null;
+            for (String s : can) { char[] c = norm(s.toCharArray()); float t = 0; int miss = 0;
+                for (int i = 0; i < 64 && t < b2; i++) { if (o[i] == c[i]) continue; float x = cost[i][KIND.indexOf(c[i])]; if (o[i] == '?') t += x; else { float y = cost[i][KIND.indexOf(o[i])]; miss++; t += y > .3f && x < .6f ? x - y + .2f : 9; } }
+                if (t < b1) { b2 = b1; b1 = t; best = c; } else if (t < b2) b2 = t; }
+            return best != null && b1 < Math.max(1, badCount) * .85f && b2 - b1 > .12f ? best : null;
+        }
+        private static boolean kings(char[] o) { int K = 0, k = 0; for (char c : o) { if (c == 'K') K++; if (c == 'k') k++; } return K == 1 && k == 1; }
+
+        /** 판이 위아래로 밀렸을 때 새 자리 찾기. 나올 수 있는 판이 읽히는 자리만 인정 */
+        public float[] relocate(Vision v, float[] r, java.util.Collection<String> can) {
+            float c = (r[3] - r[1]) / 8;
+            for (float d : new float[]{0, .5f, -.5f, 1, -1, 1.5f, -1.5f, 2, -2}) { float[] q = v.snap(new float[]{r[0], r[1] + d * c, r[2], r[3] + d * c}, 9, true);
+                if (q[1] < 0 || q[3] > v.h) continue; char[] b = read(v, q, can); if (b != null && can.contains(new String(norm(b)))) return q; }
+            return null;
         }
 
-        /** 화면 순서(왼쪽 위부터) 64칸. 못 읽으면 null */
-        public char[] read(Vision v, float[] r) {
-            char[] o = new char[64]; float[] c1 = new float[1], c2 = new float[1]; int K = 0, k = 0;
-            for (int i = 0; i < 64; i++) { float[] p = v.cell(r, i); int q = ((i >> 3) + i) & 1; char a = one(p, q, false, c1);
-                if (a == '?' || c1[0] > .3f) { char b = one(p, q, true, c2); if (a == '?' || (b != '?' && c2[0] < c1[0] && b != '.')) a = b; }
-                if (a == '?') return null; o[i] = a; if (a == 'K') K++; if (a == 'k') k++; }
-            return K == 1 && k == 1 ? o : null;
+        // ───── 승진 고르는 창에서 기물 찾기 ─────
+        /** 화면에서 want(예 'Q') 그림을 찾음 → {x, y}. dest: 폰이 간 칸(화면 순서) — 퀸이 거기 뜨는 앱이 많음. 판 위에 원래 있던 같은 기물은 뺌. 없으면 null. board: 화면 순서 */
+        public float[] find(Vision v, float[] r, char want, char[] board, int dest, int skip) {
+            float cw = (r[2] - r[0]) / 8, ch = (r[3] - r[1]) / 8; boolean up = Character.isUpperCase(want); int G = S / 2;
+            java.util.List<Integer> kinds = new java.util.ArrayList<>(); int wi = -1;
+            for (int t = 0; t < N; t++) if (Character.isUpperCase(tc[t]) == up && Character.toLowerCase(tc[t]) != 'p') { boolean seen = false; for (int k : kinds) if (tc[k] == tc[t]) seen = true; if (!seen) { if (tc[t] == want) wi = kinds.size(); kinds.add(t); } }
+            if (wi < 0) return null;
+            // 본보기를 14×14로
+            int K = kinds.size(); float[][] q = new float[K][G * G * 3]; boolean[][] qm = new boolean[K][G * G];
+            for (int k = 0; k < K; k++) for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) { int c = 0; for (int j = 0; j < 4; j++) { int i = (y * 2 + j / 2) * S + x * 2 + j % 2; if (tm[kinds.get(k)][i]) c++; for (int z = 0; z < 3; z++) q[k][(y * G + x) * 3 + z] += tp[kinds.get(k)][i * 3 + z] / 4; } qm[k][y * G + x] = c >= 2; }
+            java.util.List<float[]> hit = new java.util.ArrayList<>(); float y0 = Math.max(0, r[1] - ch * 2), y1 = Math.min(v.h, r[3] + ch * 4); float[] g = new float[G * G * 3], c3 = new float[3];
+            for (float sc : new float[]{1f, .9f, .8f, .7f, 1.1f, 1.2f, 1.32f, 1.45f}) {
+                float f = cw * sc * .9f / G; int dw = (int) (v.w / f), dh = (int) ((y1 - y0) / f); float[] d = new float[dw * dh * 3];
+                for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { v.avg(x * f, y0 + y * f, (x + 1) * f, y0 + (y + 1) * f, c3); System.arraycopy(c3, 0, d, (y * dw + x) * 3, 3); }
+                for (int y = 0; y + G <= dh; y++) for (int x = 0; x + G <= dw; x++) {
+                    float cx = (x + G / 2f) * f, cy = y0 + (y + G / 2f) * f; int gx = Math.round((cx - r[0]) / cw - .5f), gy = Math.round((cy - r[1]) / ch - .5f);
+                    if (gx >= 0 && gy >= 0 && gx < 8 && gy < 8 && board[gy * 8 + gx] != '.' && Character.isUpperCase(board[gy * 8 + gx]) == up && Math.hypot(cx - r[0] - (gx + .5f) * cw, cy - r[1] - (gy + .5f) * ch) < cw * .35f) continue;
+                    for (int in = 0; in < 3; in += 2) { if (!flatBg(d, dw, x + in, y + in, G - in * 2, c3)) continue;      // 네모 바탕 / 동그란 바탕
+                    for (int j = 0; j < G; j++) System.arraycopy(d, ((y + j) * dw + x) * 3, g, j * G * 3, G * 3);
+                    float s = same(g, c3, q[wi], qm[wi], G, .57f); if (s >= .56f) continue; boolean ok = true;
+                    for (int k = 0; k < K && ok; k++) if (k != wi && same(g, c3, q[k], qm[k], G, s + .04f) < s + .03f) ok = false;
+                    if (ok) hit.add(new float[]{cx, cy, Math.hypot(cx - r[0] - ((dest & 7) + .5f) * cw, cy - r[1] - ((dest >> 3) + .5f) * ch) < cw * .3f ? s - .12f : s}); } } }
+            hit.sort((a, b) -> Float.compare(a[2], b[2])); java.util.List<float[]> ok = new java.util.ArrayList<>();
+            for (float[] a : hit) { boolean dup = false; for (float[] b : ok) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < cw * .5f) dup = true; if (dup) continue; ok.add(a); if (skip-- <= 0) return new float[]{a[0], a[1], a[2]}; }
+            return null;
+        }
+        /** 네 모서리가 한 색이면 그 색을 e에 */
+        private static boolean flatBg(float[] d, int w, int x, int y, int G, float[] e) { int a = (y * w + x) * 3, b = a + (G - 1) * 3, c = a + (G - 1) * w * 3, f = c + (G - 1) * 3; for (int z = 0; z < 3; z++) { float p = d[a + z], q = d[b + z], r = d[c + z], s = d[f + z], lo = Math.min(Math.min(p, q), Math.min(r, s)), hi = Math.max(Math.max(p, q), Math.max(r, s)); float m = (p + q + r + s - lo - hi) / 2; int far = 0; if (Math.abs(p - m) > 24) far++; if (Math.abs(q - m) > 24) far++; if (Math.abs(r - m) > 24) far++; if (Math.abs(s - m) > 24) far++; if (far > 1) return false; e[z] = m; } return true; }
+        /** 한 가지 색 바탕 위의 그림과 본보기 비교 (0 같음 ~ 1 다름). lim을 넘으면 그만 */
+        private float same(float[] g, float[] e, float[] q, boolean[] qm, int G, float lim) {
+            float o = 0; int u = 0, n = 0; for (int i = 0; i < G * G; i++) { int X = i % G * 2 - G + 1, Y = i / G * 2 - G + 1; if (X * X + Y * Y > 200) continue; boolean m = dist(g, i * 3, e, 0, Z) > T; if (m) n++; if (m && qm[i]) { u++; o += Math.min(110, dist(g, i * 3, q, i * 3, Z)) / 110 * .9f; } else if (m || qm[i]) { u++; o++; } if (o > lim * G * G) return 1; }
+            return n < G * G / 10 ? 1 : o / u;
         }
         /** 화면 순서 ↔ a8부터 순서 */
         public char[] norm(char[] s) { if (whiteBottom) return s; char[] o = new char[64]; for (int i = 0; i < 64; i++) o[i] = s[63 - i]; return o; }

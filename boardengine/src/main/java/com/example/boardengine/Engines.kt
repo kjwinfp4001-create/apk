@@ -7,7 +7,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /** 답: move = 체스 "e2e4" / 바둑 "D4"·"pass" (없으면 null), win = 둘 차례인 쪽 승률 0~1, lead = 집 차이 */
-class Reply(val move: String?, val win: Double, val lead: Double? = null)
+class Reply(val move: String?, val win: Double, val lead: Double? = null, /** 체스: 몇 수 만에 메이트 */ val mate: Int? = null)
 
 /** 체스(Stockfish 11) · 바둑(KataGo) 엔진을 따로 실행해서 말을 주고받음. 메인 스레드에서 부르지 말 것 */
 class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfish + 큰 바둑 모델 */ private val strong: Boolean = false) {
@@ -64,14 +64,15 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
     private fun ask(p: Proc, fen: String?, moves: List<String>, go: String): Reply {
         p.send("position ${if (fen == null) "startpos" else "fen $fen"}${if (moves.isEmpty()) "" else moves.joinToString(" ", " moves ")}")
         p.send(go)
-        var win = 0.5
+        var win = 0.5; var mate: Int? = null
         while (true) {
             val s = p.line(15000)
             Regex("score (cp|mate) (-?\\d+)").find(s)?.let {
                 val v = it.groupValues[2].toInt()
+                mate = if (it.groupValues[1] == "mate") v else null
                 win = if (it.groupValues[1] == "mate") (if (v > 0) 1.0 else 0.0) else 1 / (1 + Math.exp(-v / 280.0))
             }
-            if (s.startsWith("bestmove")) return Reply(s.split(" ")[1].takeIf { it != "(none)" }, win)
+            if (s.startsWith("bestmove")) return Reply(s.split(" ")[1].takeIf { it != "(none)" }, win, null, mate)
         }
     }
 

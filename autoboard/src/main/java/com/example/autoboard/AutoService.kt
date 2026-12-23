@@ -55,7 +55,7 @@ class AutoService : AccessibilityService() {
     private fun btn(s: String, bg: Int, fg: Int, f: () -> Unit) = TextView(this).apply {
         text = s; textSize = 14f; setTextColor(fg); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; background = box(bg, if (bg == SEAL) SEAL else INK); minHeight = dp(44); setPadding(dp(10), 0, dp(10), 0); setOnClickListener { f() } }
 
-    private var mini: TextView? = null; private lateinit var gameBtn: TextView; private lateinit var lvBtn: TextView; private var askRow: View? = null
+    private var mini: TextView? = null; private lateinit var gameBtn: TextView; private lateinit var lvBtn: TextView; private var askRow: View? = null; private lateinit var autoBtn: TextView
     private val PW get() = dp(264)
 
     /** 끌면 옮기고, 톡 누르면 tap */
@@ -85,11 +85,13 @@ class AutoService : AccessibilityService() {
             head.addView(info, LinearLayout.LayoutParams(0, -2, 1f)); head.addView(btn("–", PAPER, INK) { resize(true) }.apply { textSize = 20f; contentDescription = "최소화" }, LinearLayout.LayoutParams(dp(44), dp(44)))
             root.addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
             fun row(vararg v: Pair<View, Float>) = root.addView(LinearLayout(this).apply { for ((x, w) in v) addView(x, LinearLayout.LayoutParams(0, dp(44), w).apply { if (childCount > 0) marginStart = dp(6) }) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
-            run = btn("시작", SEAL, Color.WHITE) { if (running) stop("정지함") else start() }
+            run = btn("시작", SEAL, Color.WHITE) { if (running || pending) stop("정지함") else start() }
             row(run to 1.2f, btn("판 위치", PAPER, INK) { stop(""); editRect() } to 1f, btn("닫기", PAPER, INK) { stop(""); if (asking) finish(3, "결과 모름"); hidePanel() } to .8f)
             gameBtn = btn("", PAPER, INK) { stop(""); if (asking) finish(3, "결과 모름"); st.game = (st.game + 1) % 3; chess = null; msg = ""; Log.i(TAG, "게임 ${Store.NAMES[st.game]}"); refresh() }
             lvBtn = btn("", PAPER, INK) { st.level = (st.level + 1) % 3; Log.i(TAG, "실력 ${Store.LEVELS[st.level]}"); refresh() }
             row(gameBtn to 1f, lvBtn to 1f)
+            autoBtn = btn("", PAPER, INK) { if (!st.auto && st.macro(st.game, true).isEmpty() && st.macro(st.game, false).isEmpty()) toast("먼저 오른쪽 [끝난 뒤 녹화]로 할 일을 녹화해 줘"); st.auto = !st.auto; Log.i(TAG, "끝난 뒤 ${st.auto}"); refresh() }
+            row(autoBtn to 1f, btn("끝난 뒤 녹화", PAPER, INK) { stop(""); record() } to 1f)
             askRow = LinearLayout(this).apply { for ((k, t) in listOf("이겼어", "졌어", "비겼어").withIndex()) addView(btn(t, INK, Color.WHITE) { val v = intArrayOf(1, 0, 2)[k]; msg = ""; finish(v, "직접 알려 줌") }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (k > 0) marginStart = dp(6) }) }
             root.addView(askRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
@@ -100,7 +102,7 @@ class AutoService : AccessibilityService() {
     /** 최소화 ↔ 크게. 누른 자리(오른쪽 위)를 기준으로 줄고 커짐 */
     private fun resize(small: Boolean) { val lp = plp!!; val d = PW - dp(56); st.mini = small; hidePanel(); lp.x += if (small) d else -d; Log.i(TAG, if (small) "최소화" else "크게"); showPanel() }
     /** 판을 안 가리는 곳에 놓기 */
-    private fun place() { val lp = plp ?: return; val s = screen(); lp.x = (s.width() - lp.width) / 2; val r = st.rect; val ph = dp(156)
+    private fun place() { val lp = plp ?: return; val s = screen(); lp.x = (s.width() - lp.width) / 2; val r = st.rect; val ph = dp(210)
         lp.y = if (r == null) dp(60) else if (s.height() - r[3] - edge() > ph + dp(60)) (r[3] + edge() + dp(14)).toInt() else maxOf(dp(30), (r[1] - edge() - ph - dp(8)).toInt()) }
     private fun edge(): Float { val r = st.rect ?: return 0f; return if (st.game == 0) 0f else (r[2] - r[0]) / (st.size - 1) * .6f }
     private fun hidePanel() { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
@@ -117,11 +119,11 @@ class AutoService : AccessibilityService() {
     private var rate = -1; private var thinking = false
     private fun refresh() {
         if (panel == null) return
-        mini?.let { it.background = box(if (running) SEAL else INK, PAPER); it.text = if (!running) (if (asking) "끝?" else "멈춤") else if (todo != null) "할 일!" else if (bad >= 8) "안 보임" else if (thinking) "생각 중" else if (rate < 0) "대기" else "$rate%"; it.textSize = if (it.text.length > 3) 12f else 16f; return }
+        mini?.let { it.background = box(if (running) SEAL else INK, PAPER); it.text = if (pending) "새 판" else if (!running) (if (asking) "끝?" else "멈춤") else if (todo != null) "할 일!" else if (bad >= 8) "안 보임" else if (thinking) "생각 중" else if (rate < 0) "대기" else "$rate%"; it.textSize = if (it.text.length > 3) 12f else 16f; return }
         askRow?.visibility = if (asking && !running) View.VISIBLE else View.GONE
         val t = todo; info.setBackgroundColor(if (t != null) SEAL else PAPER); info.setTextColor(if (t != null) Color.WHITE else INK); info.textSize = if (t != null) 18f else 14f; info.typeface = if (t != null) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         if (t == null && asking && !running) info.text = "대국이 끝났으면 결과를 눌러 줘" + (if (msg.isEmpty()) "" else "\n$msg") else if (t != null) info.text = "할 일: $t" + if (msg.isEmpty()) "" else "\n($msg)" else info.text = "≡ ${Store.NAMES[st.game]}${if (st.game == 0) "" else " ${st.size}줄"}${if (running && rate >= 0) " · 내 승률 $rate%" else ""}\n${msg.ifEmpty { if (st.rect == null) "먼저 판 위치를 맞춰 줘" else "판을 띄우고 시작을 눌러" }}"
-        run.text = if (running) "정지" else "시작"; gameBtn.text = "게임: ${Store.NAMES[st.game]}"; lvBtn.text = "실력: ${Store.LEVELS[st.level]}"
+        run.text = if (running || pending) "정지" else "시작"; autoBtn.text = "끝난 뒤: ${if (st.auto) "켬" else "끔"}"; gameBtn.text = "게임: ${Store.NAMES[st.game]}"; lvBtn.text = "실력: ${Store.LEVELS[st.level]}"
     }
 
     // ───────── 판 위치 맞추기 ─────────
@@ -195,14 +197,14 @@ class AutoService : AccessibilityService() {
     private var before: String? = null; private var want: String? = null; private var move = ""; private var idx = -1
     private var tries = 0; private var tapAt = 0L; private var me = 1; private var count = 0; private var fail = 0
 
-    private fun start() {
+    private fun start(auto: Boolean = false) {
         if (st.rect == null) { editRect(); return }
         if (covers()) place().also { panel?.let { p -> wm.updateViewLayout(p, plp) } }
-        running = true; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null
+        running = true; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); awaitUntil = if (auto) startAt + 30000 else 0; if (!auto) played = 0; pending = false; lostAsked = false
         say("판 읽는 중…"); val g = gen; h.postDelayed({ scan(g) }, 400)
     }
-    fun stop(s: String) { if (running && (rec?.plies?.size ?: 0) >= 6) asking = true; running = false; thinking = false; todo = null; wasMini = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
-    private var first = true
+    fun stop(s: String) { if (running && (rec?.plies?.size ?: 0) >= 6) asking = true; running = false; thinking = false; todo = null; pending = false; awaitUntil = 0; wasMini = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
+    private var first = true; private var startAt = 0L; private var awaitUntil = 0L; private var played = 0; private var pending = false; private var lostAsked = false
 
     // ───────── 기록 ─────────
     private var rec: Rec? = null; private var asking = false
@@ -219,34 +221,64 @@ class AutoService : AccessibilityService() {
     private fun finish(result: Int, why: String) {
         asking = false; val r = rec ?: return; rec = null; if (r.plies.size < 4) { refresh(); return }
         r.result = result; r.why = why; recs.save(r); Log.i(TAG, "기록 저장 ${Rec.RESULT[result]} ${r.plies.size}수 $why")
-        if (result == 0) { msg = "졌다 · 이유 찾는 중"; Analyzer.run(this, r.id) { x -> if (!running && x != null) { msg = Analyzer.reason(x); refresh() } }; watch(r.id) } else if (msg.isEmpty()) msg = "기록에 저장함"
-        refresh()
+        if (result == 0) { msg = "졌다 · 이유 찾는 중"; Analyzer.run(this, r.id) { x -> if (!running && !pending && x != null) { msg = Analyzer.reason(x); refresh() } }; watch(r.id) } else if (msg.isEmpty()) msg = "기록에 저장함"
+        refresh(); if (result != 3) nextGame(result)
     }
-    private fun watch(id: Long) { val p = Analyzer.progress[id] ?: return; if (!running) { msg = "졌다 · 이유 찾는 중 $p"; refresh() }; h.postDelayed({ watch(id) }, 500) }
+    private fun watch(id: Long) { val p = Analyzer.progress[id] ?: return; if (!running && !pending) { msg = "졌다 · 이유 찾는 중 $p"; refresh() }; h.postDelayed({ watch(id) }, 500) }
+
+    /** 지금 나올 수 있는 체스판들 (못 알아본 칸 채우기용) */
+    private fun can(): Set<String>? { if (st.game != 0) return null; val w = want; val b = w ?: base ?: return null; val o = Moves.next(b, me == 2); o += b; if (w != null) { o += before!!; if (move.length == 5) for (c in "qrbn") o += String(Track.apply(before!!.toCharArray(), move.take(4) + c)) }; return o }
+    private fun promoted(b: String?) = b != null && b[Track.sq(move)] == '.' && b[Track.sq(move.substring(2))] != (if (me == 1) 'P' else 'p')
+    private var promoTry = 0; private var promoMiss = 0; private var badWhy = ""
 
     private fun scan(g: Int) {
         if (g != gen) return
+        // 창이 판을 가리면 비켜 줌
+        if (covers()) { place(); panel?.let { runCatching { wm.updateViewLayout(it, plp) } }; if (!covers()) { Log.i(TAG, "창 비킴"); h.postDelayed({ scan(g) }, 300); return } }
+        val can = can(); val hidden = covers(); val pm = want != null && st.game == 0 && move.length == 5 && todo == null; val bd = before; val mv = move; val old = base ?: before
+        val fix = bad > 0 && bad % 8 == 6 && !first && old != null
         shot { v ->
             if (g != gen) return@shot
             if (v == null) { stop("화면을 못 찍음 (캡처 막힌 앱?)"); return@shot }
             pool.execute {
-                val r = st.rect!!; var err = ""
+                var r = st.rect!!; var err = ""; var why = ""
                 val b: String? = try {
                     if (st.game == 0) {
                         var c = chess
                         if (c == null) { c = Vision.Chess(); if (c.learn(v, r)) { chess = c; val w = c.whiteBottom; h.post { if (g == gen) say("기물 32개 자동 세팅됨 · 나는 ${if (w) "백" else "흑"}") } } else { err = c.error; c = null } }
                         else if (first) { val c2 = Vision.Chess(); if (c2.learn(v, r)) { chess = c2; c = c2 } }     // 새 판이면 다시 세팅
-                        c?.read(v, r)?.let { String(c.norm(it)) }
-                    } else v.stones(r, st.size)?.joinToString("")
+                        if (c != null && fix && can != null) c.relocate(v, r, can)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.rect = it; r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
+                        val x = c?.read(v, r, can); if (x == null && c != null) why = if (c.badCount in 1..3) "${Track.nm(c.screen(c.badCell))} 칸을 못 알아봄" else "판이 가려졌거나 다른 화면"
+                        x?.let { String(c!!.norm(it)) }
+                    } else {
+                        if (fix) v.relocate(r, st.size, old!!)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.rect = it; r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
+                        v.stones(r, st.size)?.joinToString("").also { if (it == null) why = "판이 가려졌거나 다른 화면" }
+                    }
                 } catch (e: Exception) { Log.e(TAG, "read", e); null }
-                h.post { if (g == gen) judge(g, b, err) }
+                if (hidden && b == null) why = "떠 있는 창이 판을 가림"
+                if (b == null && bad == 5 && awaitUntil == 0L) runCatching { Unread.save(this, v, r, why) }
+                // 승진: 고르는 창에서 기물을 찾아 누름
+                if (pm && !promoted(b) && System.currentTimeMillis() - tapAt > 700 && chess != null) {
+                    val c = chess!!; val q = if (promoTry < 2) c.find(v, r, if (me == 1) mv[4].uppercaseChar() else mv[4], c.norm(bd!!.toCharArray()), c.screen(Track.sq(mv.substring(2))), 0) else null
+                    h.post { if (g != gen) return@post
+                        if (q != null) { promoTry++; Log.i(TAG, "자동 승진 누름 ${q.joinToString()}"); say("${piece(mv[4])} 자동으로 고름"); tapAt = System.currentTimeMillis(); touch(listOf(floatArrayOf(q[0], q[1])), g) { tapAt = System.currentTimeMillis(); again(g, 900) } }
+                        else if (b == bd && tries < 2 && System.currentTimeMillis() - tapAt > 2500) tap(g)
+                        else { if (++promoMiss >= 3 || promoTry >= 2) ask("${piece(mv[4])}으로 바꾸기".replace("나이트으로", "나이트로"), "${mv.substring(0, 2)} → ${mv.substring(2, 4)}"); again(g, 500) } }
+                    return@execute
+                }
+                h.post { if (g == gen) { badWhy = why; judge(g, b, err) } }
             }
         }
     }
+    private fun piece(c: Char) = when (c) { 'q' -> "퀸"; 'r' -> "룩"; 'b' -> "비숍"; else -> "나이트" }
     private fun again(g: Int, ms: Long = 350) { h.postDelayed({ scan(g) }, ms) }
 
     private fun judge(g: Int, b: String?, err: String) {
-        if (b == null) { seen = null; if (++bad == 8 && todo == null) say(err.ifEmpty { "판이 안 읽힘 · 기다리는 중" }); if (bad > (if (todo == null) 60 else 500)) { stop("판이 안 보임 → 자동 정지 (대국이 끝났거나 판 위치가 틀어짐)"); return }; again(g, 600); return }
+        val now = System.currentTimeMillis()
+        // 끝난 뒤 자동 시작: 새 판이 보일 때까지 기다림
+        if (awaitUntil > 0) { val fresh = b != null && (if (st.game == 0) b == Track.START || Learn.chessMove(Track.START, b, true) != null else b.count { it != '0' } <= 1)
+            if (fresh) { awaitUntil = 0; bad = 0; Log.i(TAG, "새 판 보임") } else if (now > awaitUntil) { stop("새 판이 안 보여서 멈춤"); return } else { say("새 판 기다리는 중"); again(g, 600); return } }
+        if (b == null) { seen = null; if (++bad == 6 && todo == null) say(err.ifEmpty { badWhy }); if (bad == 10 && !lostAsked && want == null && base != null) { lostAsked = true; guessLost(g) }; if (bad > (if (todo == null) 60 else 500)) { stop("판이 안 보임 → 자동 정지 (대국이 끝났거나 판 위치가 틀어짐)"); return }; again(g, 600); return }
         bad = 0
         if (b != seen) { seen = b; same = 1; again(g); return }
         if (++same < 2) { again(g); return }
@@ -267,6 +299,8 @@ class AutoService : AccessibilityService() {
             Log.i(TAG, "played $count")
         }
         if (st.game == 2) Track.five(b, st.size).let { if (it != '0') { val w = it == '0' + me; if (!w && rec != null && rec!!.last != b) seeOpp(b, false); stop(if (it == '0' + me) "이겼다! ${count}수 둠" else "졌다 · ${count}수 둠"); finish(if (w) 1 else 0, "다섯 줄 완성"); return } }
+        // 색이 '자동'인데 빈 판이면 상대가 먼저 두는지 잠깐 봄
+        if (first && st.game != 0 && st.side == 0 && b.all { it == '0' } && System.currentTimeMillis() - startAt < 4000) { again(g, 500); return }
         if (first) { first = false; val go = begin(b); if (!go) base = b
             // 멈췄다가 같은 판을 이어서 두면 기록도 이어감
             val o = rec; if (o != null && !(o.game == st.game && o.me == me && o.last.length == b.length && (o.last == b || (if (o.game == 0) Learn.chessMove(o.last, b, me == 2) != null else Learn.stoneMove(o.last, b, '0' + (3 - me)) >= 0)))) finish(3, "결과 모름")
@@ -290,6 +324,59 @@ class AutoService : AccessibilityService() {
         val k = b.count { it == '1' }; val w = b.count { it == '2' }
         me = if (st.side != 0) st.side else if (k == w) 1 else if (k > w) 2 else 1
         return if (k + w == 0) me == 1 else true
+    }
+
+    /** 상대가 끝내는 수를 두자마자 결과 창이 판을 가린 경우: 상대에게 한 수 만에 끝내는 수가 있었으면 진 것 */
+    private fun guessLost(g: Int) { val b = base ?: return; val n = st.size; val o = '0' + (3 - me); val f = if (st.game == 0) track?.fen(me != 1) ?: return else ""
+        if (st.game == 1) return
+        pool.execute { val lost = if (st.game == 0) runCatching { eng.chess(f, emptyList(), 2, 300).mate == 1 }.getOrDefault(false) else b.indices.any { b[it] == '0' && Track.five(StringBuilder(b).also { x -> x.setCharAt(it, o) }.toString(), n) == o }
+            if (lost) h.post { if (g == gen && bad > 0) { stop("졌다 · ${count}수 둠"); finish(0, if (st.game == 0) "체크메이트" else "다섯 줄 완성") } } } }
+
+    // ───────── 끝난 뒤 자동으로 할 일 ─────────
+    private fun nextGame(result: Int) {
+        if (!st.auto) return; played++
+        val a = st.macro(st.game, result != 0); val m = a.ifEmpty { st.macro(st.game, result == 0) }
+        if (m.isEmpty()) { msg += "\n끝난 뒤 할 일이 녹화 안 됨"; refresh(); return }
+        if (st.limit > 0 && played >= st.limit) { msg += "\n${st.limit}판 끝 → 멈춤"; Log.i(TAG, "판 수 끝"); refresh(); return }
+        pending = true; val g = gen; Log.i(TAG, "끝난 뒤 할 일 ${m.size}개 (${played}판 끝)"); refresh()
+        fun step(i: Int) { if (g != gen) { touchable(true); return }
+            if (i == m.size) { touchable(true); h.postDelayed({ if (g == gen) { Log.i(TAG, "자동으로 다시 시작"); start(true) } }, 1200); return }
+            h.postDelayed({ if (g == gen) { touchable(false); play(m[i]) { step(i + 1) } } else touchable(true) }, m[i].gap.coerceIn(400, 15000)) }
+        h.postDelayed({ step(0) }, 2500)
+    }
+    /** 녹화한 손동작 하나를 그대로 */
+    private fun play(t: Touch, done: () -> Unit) {
+        val path = Path().apply { moveTo(t.pts[0].coerceAtLeast(0f), t.pts[1].coerceAtLeast(0f)); for (k in 2 until t.pts.size step 2) lineTo(t.pts[k].coerceAtLeast(0f), t.pts[k + 1].coerceAtLeast(0f)) }
+        val d = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, t.ms.coerceIn(40, 10000))).build()
+        if (!dispatchGesture(d, object : GestureResultCallback() { override fun onCompleted(x: GestureDescription?) { h.postDelayed(done, 60) }; override fun onCancelled(x: GestureDescription?) { h.postDelayed(done, 60) } }, null)) h.post(done)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun record() {
+        if (edit != null) return; hidePanel(); val list = ArrayList<Touch>(); var win = true; var endAt = 0L; var busy = false
+        val s = screen(); val lp = olp(-1, -1); val root = FrameLayout(this); val p = Paint(Paint.ANTI_ALIAS_FLAG); lateinit var info: TextView; lateinit var who: TextView
+        fun upd() { info.text = "평소처럼 눌러 줘 · ${list.size}번"; who.text = if (win) "이겼을 때" else "졌을 때" }
+        fun pass(on: Boolean) { val f = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; lp.flags = if (on) lp.flags or f else lp.flags and f.inv(); runCatching { wm.updateViewLayout(root, lp) } }
+        val v = object : View(this) { val cur = ArrayList<Float>(); var t0 = 0L
+            override fun onDraw(c: Canvas) { val o = IntArray(2); getLocationOnScreen(o); p.style = Paint.Style.STROKE; p.strokeWidth = dp(3).toFloat(); p.color = SEAL; c.drawRect(2f, 2f, width - 2f, height - 2f, p)
+                list.forEachIndexed { i, t -> val x = t.pts[0] - o[0]; val y = t.pts[1] - o[1]; p.style = Paint.Style.FILL; p.color = Color.argb(150, 163, 35, 27); c.drawRect(x - dp(12), y - dp(12), x + dp(12), y + dp(12), p); p.color = Color.WHITE; p.textSize = dp(13).toFloat(); p.textAlign = Paint.Align.CENTER; c.drawText("${i + 1}", x, y + dp(5), p) } }
+            override fun onTouchEvent(e: MotionEvent): Boolean { if (busy) return true
+                when (e.action) { MotionEvent.ACTION_DOWN -> { cur.clear(); t0 = e.eventTime; cur += e.rawX; cur += e.rawY }
+                    MotionEvent.ACTION_MOVE -> if (hypot(e.rawX - cur[cur.size - 2], e.rawY - cur[cur.size - 1]) > dp(8)) { cur += e.rawX; cur += e.rawY }
+                    MotionEvent.ACTION_UP -> { val now = System.currentTimeMillis(); val t = Touch(if (endAt == 0L) 500 else now - (e.eventTime - t0) - endAt, e.eventTime - t0, cur.toFloatArray()); list += t; upd(); invalidate()
+                        busy = true; pass(true); h.postDelayed({ play(t) { h.postDelayed({ pass(false); busy = false; endAt = System.currentTimeMillis() }, 80) } }, 150) } }
+                return true } }
+        root.addView(v)
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = box(PAPER, INK); setPadding(dp(8), dp(4), dp(8), dp(8)) }
+        info = TextView(this).apply { textSize = 14f; setTextColor(INK); setPadding(dp(4), dp(6), dp(4), dp(8)) }; bar.addView(info)
+        val row = LinearLayout(this); fun add(b: View, w: Float) = row.addView(b, LinearLayout.LayoutParams(0, dp(44), w).apply { if (row.childCount > 0) marginStart = dp(6) })
+        who = btn("", INK, Color.WHITE) { win = !win; upd() }; add(who, 1.5f); add(btn("취소", PAPER, INK) { closeEdit(true) }, 1f)
+        add(btn("저장", SEAL, Color.WHITE) { if (list.isEmpty()) toast("한 번 이상 눌러 줘") else { st.macro(st.game, win, list); st.auto = true; Log.i(TAG, "녹화 저장 ${if (win) "이김" else "짐"} ${list.size}개"); msg = "${if (win) "이겼을" else "졌을"} 때 할 일 ${list.size}개 저장 · 끝난 뒤 켬"; closeEdit(true) } }, 1f)
+        bar.addView(row)
+        // 막대는 끌어서 옮길 수 있음
+        var sx = 0f; var sy = 0f; info.setOnTouchListener { _, e -> if (e.action == MotionEvent.ACTION_DOWN) { sx = e.rawX - bar.translationX; sy = e.rawY - bar.translationY } else if (e.action == MotionEvent.ACTION_MOVE) { bar.translationX = e.rawX - sx; bar.translationY = e.rawY - sy }; true }
+        root.addView(bar, FrameLayout.LayoutParams(minOf(dp(320), s.width() - dp(24)), -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(40) })
+        upd(); wm.addView(root, lp); edit = root
     }
 
     /** 내가 둔 수로 체스가 끝났는지 */
@@ -320,7 +407,7 @@ class AutoService : AccessibilityService() {
                 before = b; move = mv; idx = at; tries = 0; Log.i(TAG, "승률 $rate% 실력 $lv")
                 want = if (st.game == 0) String(Track.apply(b.toCharArray(), mv)) else if (st.game == 1) Track.goPlay(b, n, at, '0' + me) else StringBuilder(b).also { it.setCharAt(at, '0' + me) }.toString()
                 say("${if (st.game == 0) "${mv.substring(0, 2)} → ${mv.substring(2, 4)}" else if (st.game == 1) mv else "${at % n + 1}열 ${at / n + 1}줄"} 둠${if (kn) " (배운 수)" else ""}")
-                if (mv.length == 5 && st.game == 0) ask("${mapOf('q' to "퀸", 'r' to "룩", 'b' to "비숍", 'n' to "나이트")[mv[4]]}으로 바꾸기".replace("나이트으로", "나이트로"), "${mv.substring(0, 2)} → ${mv.substring(2, 4)}")
+                promoTry = 0; promoMiss = 0
                 tap(g)
             }
         }
@@ -340,15 +427,12 @@ class AutoService : AccessibilityService() {
             fun at(q: Int) { val i = chess!!.screen(q); pts += floatArrayOf(r[0] + (i % 8 + .5f) * s, r[1] + (i / 8 + .5f) * t) }
             at(Track.sq(move)); at(Track.sq(move.substring(2)))
         } else { val n = st.size; pts += floatArrayOf(r[0] + (idx % n) * (r[2] - r[0]) / (n - 1), r[1] + (idx / n) * (r[3] - r[1]) / (n - 1)); st.ok?.let { pts += it } }
-        // 누를 자리를 창이 가릴 때만 잠깐 통과시킴
+        h.postDelayed({ if (g == gen) touch(pts, g) { tapAt = System.currentTimeMillis(); again(g, 400) } }, 60)
+    }
+    /** 여러 자리를 차례로 톡톡. 누를 자리를 창이 가릴 때만 잠깐 통과시킴 */
+    private fun touch(pts: List<FloatArray>, g: Int, done: () -> Unit) {
         val w = panel; val lp = plp; if (w != null && lp != null && pts.any { it[0] >= lp.x && it[0] <= lp.x + w.width && it[1] >= lp.y && it[1] <= lp.y + w.height }) touchable(false)
-        fun go(k: Int) {
-            if (g != gen) { touchable(true); return }
-            if (k == pts.size) { touchable(true); tapAt = System.currentTimeMillis(); again(g, 400); return }
-            val d = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(pts[k][0].coerceAtLeast(0f), pts[k][1].coerceAtLeast(0f)) }, 0, 60)).build()
-            val next = Runnable { go(k + 1) }; val gap = if (st.game == 0 && k == 1) 700L else 260L
-            if (!dispatchGesture(d, object : GestureResultCallback() { override fun onCompleted(x: GestureDescription?) { h.postDelayed(next, gap) }; override fun onCancelled(x: GestureDescription?) { h.postDelayed(next, gap) } }, null)) h.postDelayed(next, gap)
-        }
-        h.postDelayed({ go(0) }, 60)
+        fun go(k: Int) { if (g != gen) { touchable(true); return }; if (k == pts.size) { touchable(true); done(); return }; play(Touch(0, 60, pts[k])) { h.postDelayed({ go(k + 1) }, 200) } }
+        go(0)
     }
 }

@@ -63,6 +63,10 @@ class MainActivity : Activity() {
         if (st.game == 1) row("판 크기", "${st.goSize}줄") { st.goSize = when (st.goSize) { 19 -> 9; 9 -> 13; else -> 19 } }
         if (st.game == 2) { row("판 크기", "${st.omokSize}줄") { st.omokSize = if (st.omokSize == 15) 19 else if (st.omokSize == 19) 13 else 15 }
             row("3·3 금지", if (st.ban) "켬" else "끔") { st.ban = !st.ban } }
+        row("끝난 뒤 자동으로", if (st.auto) "켬" else "끔") { st.auto = !st.auto }
+        if (st.auto) { row("몇 판까지", if (st.limit == 0) "계속" else "${st.limit}판") { st.limit = when (st.limit) { 5 -> 10; 10 -> 0; else -> 5 } }
+            val a = st.macro(st.game, true).size; val c = st.macro(st.game, false).size
+            row("녹화한 할 일", if (a + c == 0) "없음 (창에서 녹화)" else "이김 $a · 짐 $c") { if (a + c > 0) android.app.AlertDialog.Builder(this).setMessage("${Store.NAMES[st.game]}에서 녹화한 할 일을 지울까?").setPositiveButton("지우기") { _, _ -> st.macro(st.game, true, emptyList()); st.macro(st.game, false, emptyList()); render() }.setNegativeButton("아니", null).show() } }
         val on = enabled()
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
         col.addView(text("컴퓨터 상대·연습용. 사람 상대 온라인 대국에서 쓰면 반칙이고 계정이 막힐 수 있음.", 13f, Color.rgb(72, 84, 79)), lp(top = 10, bottom = 12))

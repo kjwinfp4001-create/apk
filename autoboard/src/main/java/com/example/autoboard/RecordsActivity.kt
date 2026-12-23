@@ -59,6 +59,9 @@ class RecordsActivity : Page() {
             addView(text("진 판에서 배운 수 ${mem.size}개", 15f, soft), LinearLayout.LayoutParams(0, -2, 1f))
             if (mem.size > 0) addView(btn("배운 수 지우기", GROUND, INK) { AlertDialog.Builder(this@RecordsActivity).setMessage("배운 수 ${mem.size}개를 다 지울까?").setPositiveButton("지우기") { _, _ -> mem.clear(); draw() }.setNegativeButton("아니", null).show() }.apply { setPadding(dp(12), 0, dp(12), 0) }, LinearLayout.LayoutParams(-2, dp(44)))
         }, lp(top = 4, bottom = 12))
+        val un = Unread.list(this).size
+        if (un > 0) col.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; addView(text("안 읽힌 화면 ${un}장", 15f, soft), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(btn("사진첩에 저장", GROUND, INK) { val k = Unread.export(this@RecordsActivity); Toast.makeText(this@RecordsActivity, "사진첩 → 자동대국에 ${k}장 저장", Toast.LENGTH_LONG).show(); draw() }.apply { setPadding(dp(12), 0, dp(12), 0) }, LinearLayout.LayoutParams(-2, dp(44))) }, lp(bottom = 12))
         if (L.isEmpty()) col.addView(text("아직 끝난 판이 없어. 자동 대국이 끝나면 여기에 모여.", 16f, soft), lp(top = 30))
         for (r in L) col.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(PAPER); setPadding(dp(14), dp(12), dp(14), dp(12)); contentDescription = "기록 ${title(r)}"
