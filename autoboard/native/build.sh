@@ -22,10 +22,12 @@ if [ ! -d "$R" ]; then
   git init -q "$R"; git -C "$R" fetch -q --depth 1 https://github.com/dhbloo/rapfi 1387d11312190ec66665d361ff07a7c70221b78a; git -C "$R" checkout -q FETCH_HEAD
   git -C "$R" submodule update --init --depth 1 Networks
 fi
+# 안드로이드는 pthread가 libc 안에 있어서 빈 파일로 대신함
+mkdir -p "$W/stub"; [ -f "$W/stub/libpthread.a" ] || llvm-ar rc "$W/stub/libpthread.a"
 for V in arm64-v8a:librapfi:USE_NEON arm64-v8a:librapfi_dot:USE_NEON_DOTPROD x86_64:librapfi:USE_SSE; do
   IFS=: read -r ABI NAME OPT <<< "$V"
   cmake -S "$R/Rapfi" -B "$W/rb-$ABI-$NAME" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-30 \
-    -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -D$OPT=ON -DNO_COMMAND_MODULES=ON -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+    -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -D$OPT=ON -DNO_COMMAND_MODULES=ON -DCMAKE_EXE_LINKER_FLAGS="-L$W/stub -Wl,-z,max-page-size=16384"
   cmake --build "$W/rb-$ABI-$NAME" -j"$(nproc)"
   cp "$W/rb-$ABI-$NAME/pbrain-rapfi" "$ROOT/src/main/jniLibs/$ABI/$NAME.so"; llvm-strip "$ROOT/src/main/jniLibs/$ABI/$NAME.so"
 done

@@ -81,9 +81,8 @@ jobs:
       - run: |
           git clone -q --depth 1 -b v1.15.3 https://github.com/lightvector/KataGo k; cp k/cpp/tests/models/g170e-b10c128-s1141046784-d204142634.bin.gz b10.bin.gz
           curl -fsSL -A "Mozilla/5.0" -o b18.bin.gz https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz
-          curl -fsSL -o k.zip https://github.com/lightvector/KataGo/releases/download/v1.15.3/katago-v1.15.3-eigenavx2-linux-x64.zip && unzip -q k.zip -d kb && chmod +x kb/katago
-          sudo apt-get install -y -qq libzip-dev > /dev/null || true
-          (cd kb && (./katago version || (./katago --appimage-extract > /dev/null && ln -sf squashfs-root/AppRun kk))) || true
+          sudo apt-get install -y -qq libeigen3-dev > /dev/null
+          cmake -S k/cpp -B kb -DUSE_BACKEND=EIGEN -DUSE_AVX2=1 -DNO_GIT_REVISION=1 -DNO_LIBZIP=1 -DCMAKE_BUILD_TYPE=Release > /dev/null && cmake --build kb -j4 > /dev/null 2>&1
           python3 autoboard/test/go_match.py kb/katago b18.bin.gz b10.bin.gz ${{ matrix.size }} ${{ matrix.game }}
   # 가상 폰에서 자동 대국이 심해 대국을 실제로 두는지
   e2e:

@@ -169,7 +169,8 @@ nnMutexPoolSizePowerOfTwo = 12
         return try {
             val p = rap ?: openRapfi().also { rap = it; rapSize = 0 }
             if (rapSize != n) { p.send("START $n"); while (true) { val s = p.line(60000); if (s.startsWith("OK")) break; if (s.startsWith("ERROR")) throw IllegalStateException(s) }; rapSize = n }
-            p.send("INFO rule ${if (ban && n == 15) 4 else 0}"); p.send("INFO timeout_turn $ms"); p.send("INFO timeout_match 0")
+            // 금수 규칙(렌주)은 내가 흑일 때만. 백이면 흑의 4·4도 막아야 하니 자유 규칙으로 봄
+            p.send("INFO rule ${if (ban && me == 1 && n == 15) 4 else 0}"); p.send("INFO timeout_turn $ms"); p.send("INFO timeout_match 0")
             p.send("YXBLOCKRESET"); if (block.isNotEmpty()) p.send(block.joinToString("\n", "YXBLOCK\n", "\nDONE") { "${it % n},${it / n}" })
             val x = b.indices.filter { b[it] == '1' }; val y = b.indices.filter { b[it] == '2' }; val sb = StringBuilder("BOARD\n")
             // 첫 돌은 흑으로 치므로 흑부터 번갈아 적음
