@@ -232,7 +232,7 @@ class AutoService : AccessibilityService() {
                 if (tries < 3) { tap(g); return }
                 say("눌러도 안 둬짐 · 상대 차례면 기다리는 중"); base = b; want = null; again(g, 800); return
             }
-            val done = if (st.game == 0) b[Track.sq(move)] != before!![Track.sq(move)] && (move.length < 5 || b[Track.sq(move.substring(2))] != (if (me == 1) 'P' else 'p')) else b[idx] == '0' + me || b.count { it != '0' } > before!!.count { it != '0' }
+            val done = if (st.game == 0) b[Track.sq(move)] != before!![Track.sq(move)] && (move.length < 5 || b[Track.sq(move.substring(2))] != (if (me == 1) 'P' else 'p')) else b[idx] == '0' + me || b.indices.any { b[it] == '0' + (3 - me) && before!![it] != b[it] }   // 두자마자 따였어도 상대가 뒀으면 된 것
             if (!done) { again(g); return }
             count++;             // 승진: 다른 기물을 골랐어도 고른 대로 따라감
             if (move.length == 5) { val t = Track.sq(move.substring(2)); if (b[t] != '.' && b[t].isUpperCase() == (me == 1)) want = StringBuilder(want!!).also { it.setCharAt(t, b[t]) }.toString() }
@@ -301,7 +301,8 @@ class AutoService : AccessibilityService() {
             fun at(q: Int) { val i = chess!!.screen(q); pts += floatArrayOf(r[0] + (i % 8 + .5f) * s, r[1] + (i / 8 + .5f) * t) }
             at(Track.sq(move)); at(Track.sq(move.substring(2)))
         } else { val n = st.size; pts += floatArrayOf(r[0] + (idx % n) * (r[2] - r[0]) / (n - 1), r[1] + (idx / n) * (r[3] - r[1]) / (n - 1)); st.ok?.let { pts += it } }
-        touchable(false)
+        // 누를 자리를 창이 가릴 때만 잠깐 통과시킴
+        val w = panel; val lp = plp; if (w != null && lp != null && pts.any { it[0] >= lp.x && it[0] <= lp.x + w.width && it[1] >= lp.y && it[1] <= lp.y + w.height }) touchable(false)
         fun go(k: Int) {
             if (g != gen) { touchable(true); return }
             if (k == pts.size) { touchable(true); tapAt = System.currentTimeMillis(); again(g, 400); return }
