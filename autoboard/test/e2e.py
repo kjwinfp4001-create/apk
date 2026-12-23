@@ -5,16 +5,24 @@ OUT='e2e-out'; os.makedirs(OUT,exist_ok=True); N=[0]
 def sh(*a,inp=None): return subprocess.run(['adb',*a],input=inp,capture_output=True,timeout=120).stdout
 def shot(tag):
     im=Image.open(io.BytesIO(sh('exec-out','screencap','-p'))).convert('RGB'); N[0]+=1; im.resize((im.width//2,im.height//2)).save(f'{OUT}/{N[0]:02d}_{tag}.png'); return im
+def sheet():
+    import base64,glob
+    fs=sorted(glob.glob(OUT+'/*.png')); W=8; T=Image.new('RGB',(W*150,((len(fs)-1)//W+1)*334))
+    for i,f in enumerate(fs): T.paste(Image.open(f).resize((150,334)),(i%W*150,i//W*334))
+    bio=io.BytesIO(); T.save(bio,'JPEG',quality=70); d=base64.b64encode(bio.getvalue()).decode()
+    for i in range(0,len(d),4000): print('IMG:'+d[i:i+4000])
 def tap(x,y): sh('shell','input','tap',str(int(x)),str(int(y))); time.sleep(1)
 def find(text):
-    for _ in range(12):
+    for _ in range(30):
         sh('shell','uiautomator','dump','/sdcard/u.xml'); x=sh('exec-out','cat','/sdcard/u.xml').decode()
         for m in re.finditer(r'<node[^>]*?>',x):
             t=re.search(r' text="([^"]*)"',m[0])[1] or re.search(r'content-desc="([^"]*)"',m[0])[1]
             if t==text or (text.endswith('*') and t.startswith(text[:-1])):
                 a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',m[0])[1]))); return (a[0]+a[2])/2,(a[1]+a[3])/2
+        w=re.search(r'text="Wait"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]',x)   # "응답 없음" 창 닫기
+        if w: a=list(map(int,w.groups())); tap((a[0]+a[2])/2,(a[1]+a[3])/2)
         time.sleep(1.5)
-    shot('못찾음'); raise SystemExit('못 찾음: '+text)
+    shot('못찾음'); sheet(); print(x[:1500]); raise SystemExit('못 찾음: '+text)
 def box(im,cols,tol=6):
     """그 색들이 있는 네모"""
     px=im.load(); xs=[];ys=[]
@@ -33,6 +41,7 @@ def seal(im,part=None):
     for y in ys[1:]: (g[-1].append(y) if y-g[-1][-1]<=60 else g.append([y]))
     b=max(g,key=len); m=b[len(b)//2]; return (rows[b[1]][0]+rows[b[1]][1])/2,(b[0]+b[-1])/2
 sh('install','-r','SeaBoard.apk'); sh('install','-r','AutoBoard.apk'); sh('shell','settings','put','global','window_animation_scale','0'); sh('shell','settings','put','global','transition_animation_scale','0')
+time.sleep(30)
 SVC='com.example.autoboard/com.example.autoboard.AutoService'; res={}
 for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),('omok','오목',2)):
     sh('shell','settings','put','secure','enabled_accessibility_services','""'); sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame')
@@ -64,10 +73,7 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     for i in range(9): time.sleep(14); shot(f'{game}_{i}')
     log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-6000:],flush=True)
     k=[int(v) for v in re.findall(r'played (\d+)',log)]; res[game]=(max(k) if k else 0,'대국 끝' in log or '이겼다' in log)
-import base64,glob
-fs=sorted(glob.glob(OUT+'/*.png')); W=8; T=Image.new('RGB',(W*150,((len(fs)-1)//W+1)*334))
-for i,f in enumerate(fs): T.paste(Image.open(f).resize((150,334)),(i%W*150,i//W*334))
-bio=io.BytesIO(); T.save(bio,'JPEG',quality=70); d=base64.b64encode(bio.getvalue()).decode()
-for i in range(0,len(d),4000): print('IMG:'+d[i:i+4000])
+sheet()
 print('결과',res); bad=[n for n,(k,e) in res.items() if k<5]
+L=open(OUT+'/black.log').read(); bad+=[] if '최소화' in L and '실력 보통' in L else ['창']
 sys.exit('부족: '+str(bad) if bad else 0)
