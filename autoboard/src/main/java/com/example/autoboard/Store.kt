@@ -25,7 +25,9 @@ class Store(c: Context) {
     var rect: FloatArray?
         get() = p.getString(key, null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
         set(v) { p.edit().putString(key, v?.joinToString(",")).apply() }
-    /** 착수(확인) 버튼 자리 */
+    /** 이 자리에 두기 버튼을 눌러야 하는 게임인지 (바둑·오목 따로) */
+    var useOk: Boolean get() = game != 0 && p.getBoolean("useOk$game", p.contains("ok$game")); set(v) { p.edit().putBoolean("useOk$game", v).apply() }
+    /** 두기 버튼 자리 */
     var ok: FloatArray?
         get() = p.getString("ok$game$side", null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
         set(v) { p.edit().putString("ok$game$side", v?.joinToString(",")).apply() }
