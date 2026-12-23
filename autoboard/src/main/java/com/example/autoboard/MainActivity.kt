@@ -38,7 +38,10 @@ class MainActivity : Activity() {
 
     private fun render() {
         col.removeAllViews()
-        col.addView(text("무엇을 둘까", 32f, bold = true), lp(bottom = 12))
+        col.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL
+            addView(text("무엇을 둘까", 32f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(btn("기록", GROUND, INK, true) { startActivity(Intent(this@MainActivity, RecordsActivity::class.java)) }, LinearLayout.LayoutParams(dp(76), dp(44)))
+        }, lp(bottom = 12))
         val sub = arrayOf("시작 배치를 보고\n기물 자동 세팅", "${st.goSize}줄 판을 읽고\n좋은 자리에 착수", "${st.omokSize}줄 판을 읽고\n다섯 줄 만들기")
         for (g in 0..2) {
             val on = g == st.game

@@ -40,7 +40,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
 
     // ───── 체스 ─────
     @Synchronized
-    fun chess(fen: String?, moves: List<String>, level: Int): Reply {
+    fun chess(fen: String?, moves: List<String>, level: Int, ms: Int? = null): Reply {
         if (strong && level == 2 && !newBad && File("$lib/libstockfish19.so").exists()) {
             try {
                 val p = sfNew ?: Proc(listOf("$lib/libstockfish19.so"), ctx.filesDir).also {
@@ -48,7 +48,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
                     it.send("setoption name Threads value $hard"); it.send("setoption name Hash value 64")
                     it.send("isready"); while (it.line(30000) != "readyok") {}
                 }
-                return ask(p, fen, moves, "go movetime 3000")
+                return ask(p, fen, moves, "go movetime ${ms ?: 3000}")
             } catch (e: Exception) { android.util.Log.e("boardengine", "새 체스 엔진", e); sfNew?.kill(); sfNew = null; newBad = true }   // 안 되는 폰이면 예전 엔진으로
         }
         try {
@@ -58,7 +58,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
                 it.send("setoption name Hash value 32")
             }
             p.send("setoption name Skill Level value ${intArrayOf(0, 7, 20)[level]}")
-            return ask(p, fen, moves, arrayOf("go depth 2", "go movetime 350", "go movetime 1500")[level])
+            return ask(p, fen, moves, if (ms != null) "go movetime $ms" else arrayOf("go depth 2", "go movetime 350", "go movetime 1500")[level])
         } catch (e: Exception) { sf?.kill(); sf = null; throw e }
     }
     private fun ask(p: Proc, fen: String?, moves: List<String>, go: String): Reply {
@@ -126,9 +126,9 @@ nnMutexPoolSizePowerOfTwo = 12
 
     /** cmds: "play b D4" · "set_position b D4 w Q16" 같은 준비 명령, me: 'b'/'w' */
     @Synchronized
-    fun go(n: Int, cmds: List<String>, me: Char, level: Int): Reply = try {
+    fun go(n: Int, cmds: List<String>, me: Char, level: Int, visits: Int? = null): Reply = try {
         val big = strong && level == 2; val p = kata(big); setup(p, n, cmds)
-        gtp(p, "kata-set-param maxVisits ${if (big) 3000 else intArrayOf(2, 10, 400)[level]}")
+        gtp(p, "kata-set-param maxVisits ${visits ?: if (big) 3000 else intArrayOf(2, 10, 400)[level]}")
         gtp(p, "kata-set-param maxTime ${if (big) 8 else intArrayOf(2, 3, 4)[level]}")
         gtp(p, "kata-set-param chosenMoveTemperature ${arrayOf("1.0", "0.7", "0.1")[level]}")
         val r = gtp(p, "kata-search_analyze $me 100000")

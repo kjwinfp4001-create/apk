@@ -21,6 +21,21 @@ public class LogicTest {
         assertEquals('0', r.charAt(0)); assertEquals('1', r.charAt(9));
         StringBuilder o = new StringBuilder("0".repeat(225)); for (int k = 0; k < 4; k++) o.setCharAt(4 + k * 14, '2'); assertEquals('0', Track.five(o.toString(), 15)); o.setCharAt(4 + 4 * 14, '2'); assertEquals('2', Track.five(o.toString(), 15));
     }
+    @Test public void 상대_수_알아내기() {
+        String a = Track.START; for (String m : new String[]{"e2e4", "g8f6", "e4e5", "d7d5"}) { String b = new String(Track.apply(a.toCharArray(), m)); assertEquals(m, Learn.chessMove(a, b, Character.isUpperCase(a.charAt(Track.sq(m))))); a = b; }
+        String e = new String(Track.apply(a.toCharArray(), "e5d6")); assertEquals("e5d6", Learn.chessMove(a, e, true));                  // 앙파상
+        String k = "r...k..r........................................R...K..R"; k = "r...k..r" + ".".repeat(48) + "R...K..R";
+        for (String m : new String[]{"e1g1", "e1c1"}) assertEquals(m, Learn.chessMove(k, new String(Track.apply(k.toCharArray(), m)), true));
+        for (String m : new String[]{"e8g8", "e8c8"}) assertEquals(m, Learn.chessMove(k, new String(Track.apply(k.toCharArray(), m)), false));
+        String p = ".n......P" + ".".repeat(55); assertEquals("a7b8n", Learn.chessMove(p, new String(Track.apply(p.toCharArray(), "a7b8n")), true));
+        assertNull(Learn.chessMove(Track.START, a, true));
+    }
+    @Test public void 돌려도_같은_모양() {
+        java.util.Random r = new java.util.Random(5);
+        for (int z = 0; z < 50; z++) { int n = 9; StringBuilder s = new StringBuilder(); for (int i = 0; i < 81; i++) s.append(r.nextInt(5) == 0 ? "12".charAt(r.nextInt(2)) : '0'); String b = s.toString(); int m = r.nextInt(81), k = Learn.toKey(b, n, m);
+            assertEquals(m, Learn.fromKey(b, n, k));
+            for (int t = 0; t < 8; t++) { String c = Learn.turn(b, n, t); assertEquals(Learn.key(1, n, b, 1, "9"), Learn.key(1, n, c, 1, "9")); int x = Learn.fromKey(c, n, k); assertEquals(k, Learn.toKey(c, n, x)); } }
+    }
     @Test public void 바둑판_읽기() {
         int w = 800, n = 9, s = 80; int[] px = new int[w * w]; java.util.Arrays.fill(px, 0xFFDCB35C);
         for (int i = 0; i < n; i++) for (int k = 80; k <= 720; k++) for (int d = -1; d <= 1; d++) { px[(80 + i * s + d) * w + k] = 0xFF000000; px[k * w + 80 + i * s + d] = 0xFF000000; }
