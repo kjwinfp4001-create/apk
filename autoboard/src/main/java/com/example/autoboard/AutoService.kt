@@ -104,7 +104,7 @@ class AutoService : AccessibilityService() {
     private inner class Icon(var name: String, res: Int, bg: Int = PAPER, f: () -> Unit) : View(this@AutoService) {
         private var res = 0; private var bg = 0; private var tint: Int? = null; private var pic: android.graphics.drawable.Drawable? = null; var label = ""
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = INK; textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-        init { set(name, res, bg); setOnClickListener { f() }; setOnLongClickListener { toast(name); true } }
+        init { set(name, res, bg); setOnClickListener { f() }; setOnLongClickListener { toast(this@Icon.name); true } }
         fun set(n: String, r: Int, b: Int = PAPER, t: Int? = null, l: String = "") {
             name = n; contentDescription = n
             if (r != res || t != tint) { res = r; tint = t; pic = getDrawable(r)!!.mutate().also { if (t != null) it.setTint(t) } }
