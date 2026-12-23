@@ -1,0 +1,20 @@
+name: 심해 대국 · 자동 대국 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["boardengine/**", "boardgame/**", "autoboard/**", ".github/workflows/boardgames.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - id: eng
+        uses: actions/cache@v4
+        with:
+          path: |
+            boardengine/src/main/jniLibs
+            boardengine/src/main/assets/engine
+          key: engines-${{ hashFiles('boardengine/native/build.sh') }}
+      - if: steps.eng.outputs.cache-hit != 'true'
+        run: sudo apt-get install -y libeigen3-dev && boardengine/native/build.sh
