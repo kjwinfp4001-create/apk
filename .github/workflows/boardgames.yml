@@ -74,6 +74,9 @@ jobs:
     needs: build
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { games: ["chess", "black,go", "pass", "omok", "lose"] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -90,7 +93,7 @@ jobs:
           target: google_apis
           profile: pixel_6
           cores: 4
-          script: python3 autoboard/test/e2e.py
+          script: python3 autoboard/test/e2e.py ${{ matrix.games }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: e2e, path: e2e-out }
+        with: { name: "e2e-${{ matrix.games }}", path: e2e-out }

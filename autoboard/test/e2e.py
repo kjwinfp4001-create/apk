@@ -48,7 +48,8 @@ def boom(t,v,tb):
     import traceback; traceback.print_exception(t,v,tb); shot('오류'); sheet(); print(sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardengine:*').decode(errors='replace')[-3000:],flush=True)
 sys.excepthook=boom
 SVC='com.example.autoboard/com.example.autoboard.AutoService'; res={}
-for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),('pass','바둑',1),('omok','오목',2),('lose','오목',2)):
+ONLY=sys.argv[1].split(',') if len(sys.argv)>1 else None
+for game,name,gi in(x for x in(('chess','체스',0),('black','체스',0),('go','바둑',1),('pass','바둑',1),('omok','오목',2),('lose','오목',2)) if not ONLY or x[0] in ONLY):
     sh('shell','settings','put','secure','enabled_accessibility_services','""'); sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame')
     sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(6); shot(game+'_home')
     tap(*find(name+'*')); tap(*find('최강' if game=='lose' else '쉬움')); 
@@ -70,8 +71,9 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     sh('shell','settings','put','secure','enabled_accessibility_services',SVC); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
     sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(3); p=seal(shot(game+'_auto')); tap(*p); time.sleep(1); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(2)
     im=shot(game+'_panel'); p=seal(im); d=im.width/411*1.0; tap(*p)
+    time.sleep(5); q=seal(shot(game+'_run')); p=q or p     # 창이 판을 피해 옮겨 갔을 수 있음
     if game=='black':   # 최소화 → 다시 크게 → 실력 바꾸기(최강→쉬움→보통)
-        time.sleep(3); tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
+        tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
     for i in range({'chess':4,'go':4,'pass':13,'omok':3,'lose':6,'black':3}.get(game,6)):
         time.sleep(14); shot(f'{game}_{i}')
         if game=='pass':
@@ -83,6 +85,7 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
         for _ in range(12):
             if '기록 저장' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace') and box(shot('끝'),GOLD): break
             time.sleep(4)
+        p=seal(shot('끝2')) or p
         tap(p[0]+168*d,p[1]+100*d); time.sleep(1); im=shot('녹화'); b=box(im,GOLD); print('다시 두기',b,flush=True); tap((b[0]+b[2])/2,(b[1]+b[3])/2); time.sleep(2); im=shot('녹화2'); tap(*seal(im)); time.sleep(2); im=shot('녹화3'); tap(*seal(im))
         for i in range(24):
             time.sleep(6); g=sh('logcat','-d','-s','autoboard:*').decode(errors='replace')
@@ -95,16 +98,20 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
         shot('이유'); sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(3); im=shot('앱'); tap(im.width-58*d,(24+16+22+6)*d); time.sleep(3); im=shot('기록'); tap(im.width/2,(24+14+44+14+30+60+40)*d); time.sleep(3); shot('판')
         sh('shell','input','swipe','540','1900','540','500'); time.sleep(1); shot('판2')
     if game=='chess':   # 승진: 폰이 a7에 있는 판을 띄움
-        tap(*p); time.sleep(1); sh('shell','am','force-stop','com.example.boardgame'); sh('shell',"am start -n com.example.boardgame/.MainActivity --es moves 'a2a4 b7b5 a4b5 a7a6 b5a6 h7h6 a6a7 h6h5'"); time.sleep(6); im=shot('promo0')
+        p=seal(shot('승진전')) or p; tap(*p); time.sleep(1); sh('shell','am','force-stop','com.example.boardgame'); sh('shell',"am start -n com.example.boardgame/.MainActivity --es moves 'a2a4 b7b5 a4b5 a7a6 b5a6 h7h6 a6a7 h6h5'"); time.sleep(6); im=shot('promo0')
         tap(p[0]+182*d,p[1]-52*d); tap(p[0]+182*d,p[1]-52*d); tap(*p); time.sleep(2); tap(p[0]+182*d,p[1]-52*d); time.sleep(9); im=shot('promo1')
         time.sleep(20); shot('promo3')
     log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-9000:],flush=True)
     k=[int(v) for v in re.findall(r'played (\d+)',log)]; res[game]=(max(k) if k else 0,'대국 끝' in log or '이겼다' in log)
 sheet()
 print('결과',res); bad=[n for n,(k,e) in res.items() if k<4]
-C=open(OUT+'/chess.log').read(); bad+=[] if re.search('자동 승진 누름.*played',C,re.S) else ['승진']; bad+=[] if '할 일: 통과' in open(OUT+'/pass.log').read() else ['통과']
-Z=open(OUT+'/lose.log').read(); bad+=[] if '기록 저장 패' in Z and '분석 끝' in Z else ['기록']
-bad+=[g for g in('chess','black','go','omok') if '판 찾음' not in open(OUT+f'/{g}.log').read()]
-O=open(OUT+'/omok.log').read(); bad+=[] if '자동으로 다시 시작' in O and '새 판 보임' in O and O.count('기록 저장')>=2 else ['반복']
-L=open(OUT+'/black.log').read(); bad+=[] if '최소화' in L and '실력 보통' in L else ['창']
+R=lambda g:open(f'{OUT}/{g}.log').read() if g in res else None
+def need(g,name,ok):
+    if R(g) is not None and not ok(R(g)): bad.append(name)
+need('chess','승진',lambda L:re.search('자동 승진 누름.*played',L,re.S))
+need('pass','통과',lambda L:'할 일: 통과' in L)
+need('lose','기록',lambda L:'기록 저장 패' in L and '분석 끝' in L)
+need('omok','반복',lambda L:'자동으로 다시 시작' in L and '새 판 보임' in L and L.count('기록 저장')>=2)
+need('black','창',lambda L:'최소화' in L and '실력 보통' in L)
+for g in res: need(g,g+' 판 찾기',lambda L:'판 찾음' in L)
 sys.exit('부족: '+str(bad) if bad else 0)
