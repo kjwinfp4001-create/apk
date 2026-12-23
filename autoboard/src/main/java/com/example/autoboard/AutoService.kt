@@ -1,0 +1,273 @@
+package com.example.autoboard
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.graphics.*
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.*
+import android.view.accessibility.AccessibilityEvent
+import android.widget.*
+import com.example.autoboard.Store.Companion.GROUND
+import com.example.autoboard.Store.Companion.INK
+import com.example.autoboard.Store.Companion.PAPER
+import com.example.autoboard.Store.Companion.SEAL
+import com.example.boardengine.Engines
+import java.util.concurrent.Executors
+import kotlin.math.abs
+import kotlin.math.hypot
+
+/** 화면을 찍어 판을 읽고 → 계산하고 → 눌러 줌 */
+class AutoService : AccessibilityService() {
+    companion object { var instance: AutoService? = null; const val TAG = "autoboard" }
+
+    private val h = Handler(Looper.getMainLooper())
+    private val pool = Executors.newSingleThreadExecutor()
+    private lateinit var wm: WindowManager
+    private lateinit var st: Store
+    private lateinit var eng: Engines
+    private var omok: Omok? = null
+
+    override fun onServiceConnected() {
+        instance = this; wm = getSystemService(WINDOW_SERVICE) as WindowManager; st = Store(this); eng = Engines(applicationContext)
+    }
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+    override fun onUnbind(i: Intent?): Boolean { stop(""); hidePanel(); closeEdit(false); instance = null; eng.close(); return super.onUnbind(i) }
+    /** 앱에서 설정을 바꿨을 때 */
+    fun reload() { if (running) stop("설정 바꿈 → 정지") }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun olp(w: Int, hh: Int) = WindowManager.LayoutParams(w, hh, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.TRANSLUCENT).apply {
+        gravity = Gravity.TOP or Gravity.START; layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
+    private fun screen() = wm.currentWindowMetrics.bounds
+
+    // ───────── 떠 있는 패널 ─────────
+    private var panel: LinearLayout? = null; private var plp: WindowManager.LayoutParams? = null
+    private lateinit var info: TextView; private lateinit var run: TextView
+    private fun box(bg: Int, line: Int) = android.graphics.drawable.GradientDrawable().apply { setColor(bg); setStroke(dp(2), line) }
+    private fun btn(s: String, bg: Int, fg: Int, f: () -> Unit) = TextView(this).apply {
+        text = s; textSize = 14f; setTextColor(fg); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; background = box(bg, if (bg == SEAL) SEAL else INK); minHeight = dp(44); setPadding(dp(10), 0, dp(10), 0); setOnClickListener { f() } }
+
+    @SuppressLint("ClickableViewAccessibility")
+    fun showPanel() {
+        if (panel != null) { refresh(); return }
+        info = TextView(this).apply { textSize = 14f; setTextColor(INK); setPadding(dp(10), dp(8), dp(10), dp(8)); maxLines = 2; gravity = Gravity.CENTER_VERTICAL; minHeight = dp(44) }
+        run = btn("시작", SEAL, Color.WHITE) { if (running) stop("정지함") else start() }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = box(PAPER, INK); setPadding(dp(6), dp(2), dp(6), dp(6)) }
+        root.addView(info, LinearLayout.LayoutParams(-1, -2))
+        val row = LinearLayout(this)
+        fun add(v: View, w: Float) = row.addView(v, LinearLayout.LayoutParams(0, dp(44), w).apply { if (row.childCount > 0) marginStart = dp(6) })
+        add(run, 1.2f); add(btn("판 위치", PAPER, INK) { stop(""); editRect() }, 1f); add(btn("닫기", PAPER, INK) { stop(""); hidePanel() }, .8f)
+        root.addView(row, LinearLayout.LayoutParams(-1, -2))
+        val lp = olp(dp(264), -2)
+        var sx = 0f; var sy = 0f; var ox = 0; var oy = 0
+        info.setOnTouchListener { _, e -> when (e.action) {
+            MotionEvent.ACTION_DOWN -> { sx = e.rawX; sy = e.rawY; ox = lp.x; oy = lp.y }
+            MotionEvent.ACTION_MOVE -> { lp.x = ox + (e.rawX - sx).toInt(); lp.y = oy + (e.rawY - sy).toInt(); panel?.let { wm.updateViewLayout(it, lp) } } }; true }
+        panel = root; plp = lp; place(); wm.addView(root, lp); refresh()
+    }
+    /** 판을 안 가리는 곳에 놓기 */
+    private fun place() { val lp = plp ?: return; val s = screen(); lp.x = (s.width() - dp(264)) / 2; val r = st.rect; val ph = dp(104)
+        lp.y = if (r == null) dp(60) else if (s.height() - r[3] - edge() > ph + dp(60)) (r[3] + edge() + dp(14)).toInt() else maxOf(dp(30), (r[1] - edge() - ph - dp(8)).toInt()) }
+    private fun edge(): Float { val r = st.rect ?: return 0f; return if (st.game == 0) 0f else (r[2] - r[0]) / (st.size - 1) * .6f }
+    private fun hidePanel() { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
+    private fun covers(): Boolean { val p = panel ?: return false; val lp = plp!!; val r = st.rect ?: return false; val e = edge()
+        return lp.x < r[2] + e && lp.x + p.width > r[0] - e && lp.y < r[3] + e && lp.y + p.height > r[1] - e }
+    private fun touchable(on: Boolean) { val p = panel ?: return; val lp = plp!!; val f = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; lp.flags = if (on) lp.flags and f.inv() else lp.flags or f; runCatching { wm.updateViewLayout(p, lp) } }
+    private var msg = ""
+    private fun say(s: String) { if (s != msg) Log.i(TAG, s); msg = s; refresh() }
+    private fun refresh() { if (panel == null) return; info.text = "≡ ${Store.NAMES[st.game]}${if (st.game == 0) "" else " ${st.size}줄"} · ${Store.LEVELS[st.level]}\n${msg.ifEmpty { if (st.rect == null) "먼저 판 위치를 맞춰 줘" else "판을 띄우고 시작을 눌러" }}"; run.text = if (running) "정지" else "시작" }
+
+    // ───────── 판 위치 맞추기 ─────────
+    private var edit: View? = null
+    @SuppressLint("ClickableViewAccessibility")
+    fun editRect() {
+        if (edit != null) return; hidePanel()
+        val s = screen(); val n = if (st.game == 0) 9 else st.size; val m = if (st.game == 0) 0f else s.width() / (n + 1f)
+        val r = st.rect ?: floatArrayOf(m, s.height() * .3f, s.width() - m, s.height() * .3f + s.width() - 2 * m)
+        var ok = st.ok; val p = Paint(Paint.ANTI_ALIAS_FLAG); val hs = dp(16).toFloat()
+        val v = object : View(this) {
+            var g = 0; var lx = 0f; var ly = 0f
+            override fun onDraw(c: Canvas) {
+                val o = IntArray(2); getLocationOnScreen(o); c.translate(-o[0].toFloat(), -o[1].toFloat())
+                c.drawColor(Color.argb(60, 0, 0, 0)); p.color = SEAL; p.strokeWidth = dp(1).toFloat().coerceAtLeast(2f)
+                for (i in 0 until n) { val x = r[0] + (r[2] - r[0]) * i / (n - 1); val y = r[1] + (r[3] - r[1]) * i / (n - 1); c.drawLine(x, r[1], x, r[3], p); c.drawLine(r[0], y, r[2], y, p) }
+                for ((x, y) in listOf(r[0] to r[1], r[2] to r[3])) { p.color = SEAL; c.drawRect(x - hs, y - hs, x + hs, y + hs, p); p.color = Color.WHITE; c.drawRect(x - hs * .25f, y - hs * .8f, x + hs * .25f, y + hs * .8f, p); c.drawRect(x - hs * .8f, y - hs * .25f, x + hs * .8f, y + hs * .25f, p) }
+                ok?.let { p.color = INK; c.drawRect(it[0] - hs * 1.6f, it[1] - hs, it[0] + hs * 1.6f, it[1] + hs, p); p.color = Color.WHITE; p.textSize = dp(13).toFloat(); p.textAlign = Paint.Align.CENTER; c.drawText("착수", it[0], it[1] + dp(5), p) }
+            }
+            override fun onTouchEvent(e: MotionEvent): Boolean {
+                when (e.action) {
+                    MotionEvent.ACTION_DOWN -> { lx = e.rawX; ly = e.rawY; val k = ok; val t = hs * 2.4f
+                        g = when { k != null && abs(lx - k[0]) < t && abs(ly - k[1]) < hs * 1.6f -> 4; hypot(lx - r[0], ly - r[1]) < t -> 1; hypot(lx - r[2], ly - r[3]) < t -> 2; lx > r[0] && lx < r[2] && ly > r[1] && ly < r[3] -> 3; else -> 0 } }
+                    MotionEvent.ACTION_MOVE -> { val dx = e.rawX - lx; val dy = e.rawY - ly; lx = e.rawX; ly = e.rawY
+                        if (g == 1 || g == 3) { r[0] += dx; r[1] += dy }; if (g == 2 || g == 3) { r[2] += dx; r[3] += dy }; if (g == 4) ok = floatArrayOf(ok!![0] + dx, ok!![1] + dy)
+                        if (r[2] - r[0] < dp(120)) r[2] = r[0] + dp(120); if (r[3] - r[1] < dp(120)) r[3] = r[1] + dp(120); invalidate() }
+                }
+                return true
+            }
+        }
+        val root = FrameLayout(this); root.addView(v)
+        val bar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(PAPER); setPadding(dp(14), dp(10), dp(14), dp(14)) }
+        bar.addView(TextView(this).apply { text = if (st.game == 0) "빨간 두 모서리를 판의 바깥 모서리에 대충 맞춰. 나머지는 자동으로 딱 맞춰 줌." else "빨간 두 모서리를 맨 끝 줄이 만나는 점에 대충 맞춰. 나머지는 자동으로 딱 맞춰 줌."; textSize = 14f; setTextColor(INK) })
+        val row = LinearLayout(this).apply { setPadding(0, dp(10), 0, 0) }
+        fun add(b: View, w: Float) = row.addView(b, LinearLayout.LayoutParams(0, dp(46), w).apply { if (row.childCount > 0) marginStart = dp(8) })
+        lateinit var okb: TextView
+        okb = btn(if (ok == null) "착수 버튼 없음" else "착수 버튼 있음", PAPER, INK) { ok = if (ok == null) floatArrayOf(s.width() / 2f, minOf(r[3] + dp(90), s.height() - dp(80).toFloat())) else null; okb.text = if (ok == null) "착수 버튼 없음" else "착수 버튼 있음"; v.invalidate() }
+        if (st.game != 0) add(okb, 1.3f)
+        add(btn("취소", PAPER, INK) { closeEdit(true) }, .7f)
+        add(btn("맞춤", SEAL, Color.WHITE) { closeEdit(false); h.postDelayed({ snap(r, ok) }, 450) }, 1f)
+        bar.addView(row)
+        root.addView(bar, FrameLayout.LayoutParams(-1, -2, if (r[1] > s.height() * .28f) Gravity.TOP else Gravity.BOTTOM).apply { topMargin = dp(36); bottomMargin = dp(40) })
+        wm.addView(root, olp(-1, -1)); edit = root
+    }
+    private fun closeEdit(show: Boolean) { edit?.let { runCatching { wm.removeView(it) } }; edit = null; if (show) showPanel() }
+    private fun snap(r: FloatArray, ok: FloatArray?) {
+        shot { v -> if (v == null) { msg = "화면을 못 찍음 (캡처 막힌 앱?)"; showPanel(); return@shot }
+            pool.execute { val n = if (st.game == 0) 9 else st.size; val s = v.snap(r, n, st.game == 0)
+                h.post { st.rect = s; st.ok = ok; chess = null; Log.i(TAG, "rect ${s.joinToString()}"); msg = "판 위치 저장됨"; hidePanel(); showPanel() } } }
+    }
+
+    // ───────── 화면 찍기 ─────────
+    private fun shot(done: (Vision?) -> Unit) {
+        takeScreenshot(Display.DEFAULT_DISPLAY, pool, object : TakeScreenshotCallback {
+            override fun onSuccess(res: ScreenshotResult) {
+                val v = try { val hw = Bitmap.wrapHardwareBuffer(res.hardwareBuffer, res.colorSpace)!!; val b = hw.copy(Bitmap.Config.ARGB_8888, false); hw.recycle(); res.hardwareBuffer.close()
+                    val px = IntArray(b.width * b.height); b.getPixels(px, 0, b.width, 0, 0, b.width, b.height); Vision(px, b.width, b.height).also { b.recycle() } } catch (e: Exception) { Log.e(TAG, "shot", e); null }
+                h.post { done(v) }
+            }
+            override fun onFailure(c: Int) { h.postDelayed({ if (c == ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) shot(done) else done(null) }, 350) }
+        })
+    }
+
+    // ───────── 두기 ─────────
+    var running = false; private set
+    private var gen = 0                       // 정지하면 예전 일은 버림
+    private var chess: Vision.Chess? = null; private var track: Track? = null
+    private var seen: String? = null; private var same = 0; private var bad = 0
+    private var base: String? = null          // 내가 두고 난 판 (이대로면 상대 기다림)
+    private var before: String? = null; private var want: String? = null; private var move = ""; private var idx = -1
+    private var tries = 0; private var tapAt = 0L; private var me = 1; private var count = 0; private var fail = 0
+
+    private fun start() {
+        if (st.rect == null) { editRect(); return }
+        if (covers()) place().also { panel?.let { p -> wm.updateViewLayout(p, plp) } }
+        running = true; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null
+        say("판 읽는 중…"); val g = gen; h.postDelayed({ scan(g) }, 400)
+    }
+    fun stop(s: String) { running = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
+    private var first = true
+
+    private fun scan(g: Int) {
+        if (g != gen) return
+        shot { v ->
+            if (g != gen) return@shot
+            if (v == null) { stop("화면을 못 찍음 (캡처 막힌 앱?)"); return@shot }
+            pool.execute {
+                val r = st.rect!!; var err = ""
+                val b: String? = try {
+                    if (st.game == 0) {
+                        var c = chess
+                        if (c == null) { c = Vision.Chess(); if (c.learn(v, r)) { chess = c; val w = c.whiteBottom; h.post { if (g == gen) say("기물 32개 자동 세팅됨 · 나는 ${if (w) "백" else "흑"}") } } else { err = c.error; c = null } }
+                        else if (first) { val c2 = Vision.Chess(); if (c2.learn(v, r)) { chess = c2; c = c2 } }     // 새 판이면 다시 세팅
+                        c?.read(v, r)?.let { String(c.norm(it)) }
+                    } else v.stones(r, st.size)?.joinToString("")
+                } catch (e: Exception) { Log.e(TAG, "read", e); null }
+                h.post { if (g == gen) judge(g, b, err) }
+            }
+        }
+    }
+    private fun again(g: Int, ms: Long = 350) { h.postDelayed({ scan(g) }, ms) }
+
+    private fun judge(g: Int, b: String?, err: String) {
+        if (b == null) { seen = null; if (++bad == 8) say(err.ifEmpty { "판이 안 읽힘 · 기다리는 중" }); if (bad > 60) { stop("인식 실패 → 자동 정지. 판 위치를 다시 맞춰 줘"); return }; again(g, 600); return }
+        bad = 0
+        if (b != seen) { seen = b; same = 1; again(g); return }
+        if (++same < 2) { again(g); return }
+        // 내가 방금 누른 뒤
+        if (want != null) {
+            if (b == before) {
+                if (System.currentTimeMillis() - tapAt < 2500) { again(g); return }
+                if (tries < 3) { tap(g); return }
+                say(if (move.length == 5) "승진 기물을 직접 골라 줘" else "눌러도 안 둬짐 · 상대 차례면 기다리는 중"); base = b; want = null; again(g, 800); return
+            }
+            val done = if (st.game == 0) b[Track.sq(move)] != before!![Track.sq(move)] else b[idx] == '0' + me || b.count { it != '0' } > before!!.count { it != '0' }
+            if (!done) { again(g); return }
+            count++; if (st.game == 0) { track?.see(want!!.toCharArray()) }
+            base = want; want = null; fail = 0
+            Log.i(TAG, "played $count")
+        }
+        if (first) { first = false; if (!begin(b)) { base = b } }
+        if (b == base) { say("상대 기다리는 중 · ${count}수 둠"); again(g, 450); return }
+        // 새 판이 시작됐으면 처음부터
+        if (st.game == 0 && b == Track.START && base != null) { first = true; track = null; again(g); return }
+        if (st.game != 0 && b.all { it == '0' } && base != null && base!!.any { it != '0' }) { first = true; base = null; again(g); return }
+        if (st.game != 0 && base != null && !oppMoved(b)) { again(g, 500); return }
+        think(g, b)
+    }
+    /** 돌 놀이에서 상대 돌이 새로 생겼는지 */
+    private fun oppMoved(b: String): Boolean { val o = '0' + (3 - me); return b.indices.any { b[it] == o && base!![it] != o } }
+
+    /** 시작할 때 내 차례면 true */
+    private fun begin(b: String): Boolean {
+        if (st.game == 0) { track = Track(b.toCharArray()); me = if (chess!!.whiteBottom) 1 else 2; return !(b == Track.START && me == 2) }
+        val k = b.count { it == '1' }; val w = b.count { it == '2' }
+        me = if (st.side != 0) st.side else if (k == w) 1 else if (k > w) 2 else 1
+        return if (k + w == 0) me == 1 else true
+    }
+
+    private fun think(g: Int, b: String) {
+        say("${if (st.game == 0) (if (me == 1) "백" else "흑") else if (me == 1) "흑" else "백"} · 생각 중…")
+        val prev = base; val lv = st.level; val n = st.size
+        pool.execute {
+            var m: String? = null; var i = -1; var win = .5; var pass = false
+            try {
+                when (st.game) {
+                    0 -> { val t = track ?: Track(b.toCharArray()).also { track = it }; t.see(b.toCharArray()); val r = eng.chess(t.fen(me == 1), emptyList(), lv); m = r.move; win = r.win }
+                    1 -> { val r = eng.go(n, goCmds(b, prev, n), if (me == 1) 'b' else 'w', lv); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } }
+                    else -> { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; i = o.think(a, me, lv, st.ban); win = o.winRate; if (i >= 0) m = "o" }
+                }
+            } catch (e: Exception) { Log.e(TAG, "think", e) ; h.post { if (g == gen) { if (++fail > 3) stop("계산 실패 → 자동 정지") else { seen = null; again(g, 700) } } }; return@execute }
+            val mv = m; val at = i; val rate = win
+            h.post {
+                if (g != gen) return@post
+                if (pass) { stop("통과할 차례 → 앱에서 통과를 눌러 줘"); return@post }
+                if (mv == null) { stop("대국 끝 · ${count}수 둠"); return@post }
+                before = b; move = mv; idx = at; tries = 0
+                want = if (st.game == 0) String(Track.apply(b.toCharArray(), mv)) else StringBuilder(b).also { it.setCharAt(at, '0' + me) }.toString()
+                say("${if (st.game == 0) "${mv.substring(0, 2)} → ${mv.substring(2, 4)}" else if (st.game == 1) mv else "${at % n + 1}열 ${at / n + 1}줄"} · 내 승률 ${(rate * 100).toInt()}%")
+                tap(g)
+            }
+        }
+    }
+    /** 패를 알 수 있게: 전 판 + 상대가 방금 둔 수 */
+    private fun goCmds(b: String, prev: String?, n: Int): List<String> {
+        fun set(s: String) = s.indices.filter { s[it] != '0' }.joinToString(" ") { "${if (s[it] == '1') "b" else "w"} ${Engines.vertex(it, n)}" }.let { if (it.isEmpty()) emptyList() else listOf("set_position $it") }
+        val o = '0' + (3 - me)
+        if (prev != null) { val add = b.indices.filter { b[it] == o && prev[it] != o }; if (add.size == 1 && prev[add[0]] == '0' && b.indices.none { b[it] == '0' + me && prev[it] != b[it] }) return set(prev) + "play ${if (o == '1') "b" else "w"} ${Engines.vertex(add[0], n)}" }
+        return set(b)
+    }
+
+    private fun tap(g: Int) {
+        tries++; tapAt = System.currentTimeMillis(); seen = null; same = 0
+        val r = st.rect!!; val pts = ArrayList<FloatArray>()
+        if (st.game == 0) { val s = (r[2] - r[0]) / 8; val t = (r[3] - r[1]) / 8
+            fun at(q: Int) { val i = chess!!.screen(q); pts += floatArrayOf(r[0] + (i % 8 + .5f) * s, r[1] + (i / 8 + .5f) * t) }
+            at(Track.sq(move)); at(Track.sq(move.substring(2))); if (move.length == 5) at(Track.sq(move.substring(2)))     // 승진 창은 보통 그 칸에 퀸
+        } else { val n = st.size; pts += floatArrayOf(r[0] + (idx % n) * (r[2] - r[0]) / (n - 1), r[1] + (idx / n) * (r[3] - r[1]) / (n - 1)); st.ok?.let { pts += it } }
+        touchable(false)
+        fun go(k: Int) {
+            if (g != gen) { touchable(true); return }
+            if (k == pts.size) { touchable(true); tapAt = System.currentTimeMillis(); again(g, 400); return }
+            val d = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(Path().apply { moveTo(pts[k][0].coerceAtLeast(0f), pts[k][1].coerceAtLeast(0f)) }, 0, 60)).build()
+            val next = Runnable { go(k + 1) }; val gap = if (st.game == 0 && k == 1) 700L else 260L
+            if (!dispatchGesture(d, object : GestureResultCallback() { override fun onCompleted(x: GestureDescription?) { h.postDelayed(next, gap) }; override fun onCancelled(x: GestureDescription?) { h.postDelayed(next, gap) } }, null)) h.postDelayed(next, gap)
+        }
+        h.postDelayed({ go(0) }, 60)
+    }
+}

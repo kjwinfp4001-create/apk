@@ -1,0 +1,7 @@
+<resources>
+    <style name="Sea" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#130e34</item>
+        <item name="android:statusBarColor">#130e34</item>
+        <item name="android:navigationBarColor">#130e34</item>
+    </style>
+</resources>

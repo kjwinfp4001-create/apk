@@ -18,3 +18,49 @@ jobs:
           key: engines-${{ hashFiles('boardengine/native/build.sh') }}
       - if: steps.eng.outputs.cache-hit != 'true'
         run: sudo apt-get install -y libeigen3-dev && boardengine/native/build.sh
+      - run: node boardgame/test/rules.test.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :autoboard:testDebugUnitTest :boardgame:assembleDebug :autoboard:assembleDebug --no-daemon
+      - run: |
+          cp boardgame/build/outputs/apk/debug/boardgame-debug.apk SeaBoard.apk
+          cp autoboard/build/outputs/apk/debug/autoboard-debug.apk AutoBoard.apk
+          ls -la *.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: "*.apk" }
+      - name: Release
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "board-${{ github.run_number }}"
+          name: "심해 대국 · 자동 대국 ${{ github.run_number }}"
+          body: "SeaBoard.apk = AI랑 두는 체스·바둑·오목 / AutoBoard.apk = 자동 대국 (컴퓨터 상대·연습용). 엔진: Stockfish 11 (GPLv3), KataGo 1.15.3 (MIT) — 소스는 boardengine/native/build.sh 참고"
+          files: |
+            SeaBoard.apk
+            AutoBoard.apk
+  # 가상 폰에서 자동 대국이 심해 대국을 실제로 두는지
+  e2e:
+    needs: build
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          pip install pillow
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          script: python3 autoboard/test/e2e.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: e2e, path: e2e-out }
