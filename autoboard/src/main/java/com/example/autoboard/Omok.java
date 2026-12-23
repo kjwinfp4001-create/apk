@@ -32,6 +32,9 @@ public class Omok {
             if (e < l || e > r) continue; if (r - l == 3 && g(x + d[0] * (l - 1), y + d[1] * (l - 1)) == 0 && g(x + d[0] * (r + 1), y + d[1] * (r + 1)) == 0) return true; } return false; }
     boolean double3(int i, int c) { b[i] = c; int n = 0; if (!five(i)) for (int[] d : DIR) if (open3(i, d)) n++; b[i] = 0; return n >= 2; }
 
+    /** 3·3 금지로 못 두는 빈칸들 */
+    public List<Integer> banned(byte[] bd, int t) { b = new int[Z * Z]; for (int i = 0; i < Z * Z; i++) b[i] = bd[i]; List<Integer> o = new ArrayList<>(); for (int i = 0; i < Z * Z; i++) if (b[i] == 0 && double3(i, t)) o.add(i); return o; }
+
     int[] cand(int c, int k) { int o = 3 - c; boolean[] near = new boolean[Z * Z]; for (int i = 0; i < Z * Z; i++) if (b[i] != 0) { int x = i % Z, y = i / Z; for (int a = -2; a <= 2; a++) for (int d = -2; d <= 2; d++) if (g(x + a, y + d) != 9) near[(y + d) * Z + x + a] = true; }
         List<double[]> L = new ArrayList<>(); for (int i = 0; i < Z * Z; i++) { if (b[i] != 0 || !near[i]) continue; double v = 0; for (int w : at[i]) { int A = cnt[c][w], B = cnt[o][w]; if (B == 0) v += (SC[A + 1] - SC[A]) * 1.1; if (A == 0) v += SC[B + 1] - SC[B]; } L.add(new double[]{v, i}); }
         L.sort((p, q) -> Double.compare(q[0], p[0])); int[] R = new int[k]; int n = 0; for (double[] v : L) { if (n >= k) break; int i = (int) v[1]; if (ban && double3(i, c)) continue; R[n++] = i; } return java.util.Arrays.copyOf(R, n); }

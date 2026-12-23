@@ -13,3 +13,27 @@ done
 mkdir -p "$ROOT/src/main/assets/engine"
 [ -d "$W/kata" ] || git clone --depth 1 -b v1.15.3 https://github.com/lightvector/KataGo "$W/kata"
 cp "$W/kata/cpp/tests/models/g170e-b10c128-s1141046784-d204142634.bin.gz" "$ROOT/src/main/assets/engine/go10.bin"
+
+# 무적용: KataGo 18블록 모델 + Rapfi(오목)
+curl -fsSL --retry 3 -A "Mozilla/5.0" -o "$ROOT/src/main/assets/engine/go18.bin" https://media.katagotraining.org/uploaded/networks/models/kata1/kata1-b18c384nbt-s9996604416-d4316597426.bin.gz
+gzip -t < "$ROOT/src/main/assets/engine/go18.bin"
+R="$W/rapfi"
+if [ ! -d "$R" ]; then
+  git init -q "$R"; git -C "$R" fetch -q --depth 1 https://github.com/dhbloo/rapfi 1387d11312190ec66665d361ff07a7c70221b78a; git -C "$R" checkout -q FETCH_HEAD
+  git -C "$R" submodule update --init --depth 1 Networks
+fi
+for V in arm64-v8a:librapfi:USE_NEON arm64-v8a:librapfi_dot:USE_NEON_DOTPROD x86_64:librapfi:USE_SSE; do
+  IFS=: read -r ABI NAME OPT <<< "$V"
+  cmake -S "$R/Rapfi" -B "$W/rb-$ABI-$NAME" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-30 \
+    -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -D$OPT=ON -DNO_COMMAND_MODULES=ON -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384"
+  cmake --build "$W/rb-$ABI-$NAME" -j"$(nproc)"
+  cp "$W/rb-$ABI-$NAME/pbrain-rapfi" "$ROOT/src/main/jniLibs/$ABI/$NAME.so"; llvm-strip "$ROOT/src/main/jniLibs/$ABI/$NAME.so"
+done
+cp "$R/Networks/mix9svq/mix9svqfreestyle_bsmix.bin.lz4" "$R"/Networks/mix9svq/mix9svqrenju_*.lz4 "$R/Networks/classical/model210901.bin" "$ROOT/src/main/assets/engine/"
+# 안 쓰는 '정확히 다섯' 규칙은 뺌
+python3 - "$R/Networks/config-example/config.toml" "$ROOT/src/main/assets/engine/rapfi.toml" <<'P'
+import sys
+s=open(sys.argv[1],encoding='utf-8').read(); a='[[model.evaluator.weights]]\nweight_file = "mix9svqstandard_bs15.bin.lz4"\n'; assert a in s
+open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,''))
+P
+ls -la "$ROOT/src/main/assets/engine" "$ROOT"/src/main/jniLibs/*

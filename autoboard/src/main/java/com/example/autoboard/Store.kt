@@ -7,7 +7,10 @@ import android.graphics.Color
 class Store(c: Context) {
     private val p = c.getSharedPreferences("auto", Context.MODE_PRIVATE)
     var game: Int get() = p.getInt("game", 0); set(v) { p.edit().putInt("game", v).apply() }           // 0 체스 1 바둑 2 오목
-    var level: Int get() = p.getInt("level", 2); set(v) { p.edit().putInt("level", v).apply() }
+    var level: Int get() = p.getInt("level", 2).coerceIn(2, 3); set(v) { p.edit().putInt("level", v).apply() }
+    /** 무적일 때 한 수 최대 시간(초) */
+    var sec: Int get() = p.getInt("sec", 30); set(v) { p.edit().putInt("sec", v).apply() }
+    fun nextSec() { sec = when (sec) { 5 -> 10; 10 -> 30; else -> 5 } }
     var goSize: Int get() = p.getInt("goSize", 19); set(v) { p.edit().putInt("goSize", v).apply() }
     var omokSize: Int get() = p.getInt("omokSize", 15); set(v) { p.edit().putInt("omokSize", v).apply() }
     var ban: Boolean get() = p.getBoolean("ban", true); set(v) { p.edit().putBoolean("ban", v).apply() }
@@ -32,7 +35,7 @@ class Store(c: Context) {
         get() = p.getString("ok$game$side", null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
         set(v) { p.edit().putString("ok$game$side", v?.joinToString(",")).apply() }
     companion object {
-        val NAMES = arrayOf("체스", "바둑", "오목"); val LEVELS = arrayOf("쉬움", "보통", "최강")
+        val NAMES = arrayOf("체스", "바둑", "오목"); val LEVELS = arrayOf("쉬움", "보통", "최강", "무적")
         val INK = Color.rgb(24, 33, 30); val PAPER = Color.rgb(238, 241, 239); val GROUND = Color.rgb(217, 223, 220); val SEAL = Color.rgb(163, 35, 27); val LINE = Color.rgb(168, 179, 173)
     }
 }

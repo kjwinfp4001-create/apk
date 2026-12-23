@@ -98,7 +98,7 @@ class AutoService : AccessibilityService() {
         text = s; textSize = 14f; setTextColor(fg); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; background = box(bg, if (bg == SEAL) SEAL else INK); minHeight = dp(44); setPadding(dp(10), 0, dp(10), 0); setOnClickListener { f() } }
 
     private var mini: TextView? = null; private lateinit var gameBtn: TextView; private lateinit var lvBtn: TextView; private var askRow: View? = null; private var colorRow: View? = null; private lateinit var colorBtn: TextView; private lateinit var fitBtn: TextView
-    private lateinit var okBtn: TextView; private lateinit var okPos: TextView; private var okRow: View? = null
+    private lateinit var secBtn: TextView; private lateinit var okBtn: TextView; private lateinit var okPos: TextView; private var okRow: View? = null
     private val PW get() = dp(264)
 
     /** 끌면 옮기고, 톡 누르면 tap */
@@ -131,8 +131,10 @@ class AutoService : AccessibilityService() {
             run = btn("시작", SEAL, Color.WHITE) { if (running) stop("정지함") else if (choosing) { choosing = false; msg = ""; refresh() } else if (st.askColor) { choosing = true; Log.i(TAG, "색 고르기"); refresh() } else start(0) }
             row(run to 1.2f, btn("판 위치", PAPER, INK) { stop(""); editRect() } to 1f, btn("닫기", PAPER, INK) { stop(""); if (asking) finish(3, "결과 모름"); hidePanel() } to .8f)
             gameBtn = btn("", PAPER, INK) { stop(""); if (asking) finish(3, "결과 모름"); st.game = (st.game + 1) % 3; chess = null; msg = ""; Log.i(TAG, "게임 ${Store.NAMES[st.game]}"); refresh() }
-            lvBtn = btn("", PAPER, INK) { st.level = (st.level + 1) % 3; Log.i(TAG, "실력 ${Store.LEVELS[st.level]}"); refresh() }
+            lvBtn = btn("", PAPER, INK) { st.level = 5 - st.level; Log.i(TAG, "실력 ${Store.LEVELS[st.level]}"); refresh() }
+            secBtn = btn("", PAPER, INK) { st.nextSec(); Log.i(TAG, "한 수 시간 ${st.sec}"); refresh() }
             row(gameBtn to 1f, lvBtn to 1f)
+            root.addView(secBtn, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
             colorBtn = btn("", PAPER, INK) { st.askColor = !st.askColor; if (!st.askColor) choosing = false; Log.i(TAG, "색 고르기 ${st.askColor}"); refresh() }
             fitBtn = btn("", PAPER, INK) { st.fit = !st.fit; Log.i(TAG, "자동 맞추기 ${st.fit}"); refresh() }
             for (x in listOf(fitBtn, colorBtn)) { x.textSize = 12f; x.setPadding(0, 0, 0, 0) }
@@ -208,7 +210,7 @@ class AutoService : AccessibilityService() {
         if (choosing && !running) info.text = "≡ ${Store.NAMES[st.game]}\n내 색을 골라 줘" else if (t == null && asking && !running) info.text = "대국이 끝났으면 결과를 눌러 줘" + (if (msg.isEmpty()) "" else "\n$msg") else if (t != null) info.text = "할 일: $t" + if (msg.isEmpty()) "" else "\n($msg)" else info.text = "≡ ${Store.NAMES[st.game]}${if (st.game == 0) "" else " ${st.size}줄"}${if (running && rate >= 0) " · 내 승률 $rate%" else ""}\n${msg.ifEmpty { if (st.rect == null && !st.fit) "먼저 판 위치를 맞춰 줘" else "판을 띄우고 시작을 눌러" }}"
         quizRow?.visibility = if (running && quiz != 0) View.VISIBLE else View.GONE; quizA.text = if (quiz == 1) "흑" else "내 차례"; quizB.text = if (quiz == 1) "백" else "상대 차례"
         okRow?.visibility = if (st.game != 0) View.VISIBLE else View.GONE; okBtn.text = "두기 버튼: ${if (st.useOk) "켬" else "끔"}"; okPos.visibility = if (st.useOk) View.VISIBLE else View.GONE
-        run.text = if (running) "정지" else if (choosing) "취소" else "시작"; fitBtn.text = "자동 맞추기: ${if (st.fit) "켬" else "끔"}"; colorBtn.text = "색 고르기: ${if (st.askColor) "켬" else "끔"}"; colorRow?.visibility = if (choosing && !running) View.VISIBLE else View.GONE; gameBtn.text = "게임: ${Store.NAMES[st.game]}"; lvBtn.text = "실력: ${Store.LEVELS[st.level]}"
+        run.text = if (running) "정지" else if (choosing) "취소" else "시작"; fitBtn.text = "자동 맞추기: ${if (st.fit) "켬" else "끔"}"; colorBtn.text = "색 고르기: ${if (st.askColor) "켬" else "끔"}"; colorRow?.visibility = if (choosing && !running) View.VISIBLE else View.GONE; gameBtn.text = "게임: ${Store.NAMES[st.game]}"; lvBtn.text = "실력: ${Store.LEVELS[st.level]}"; secBtn.visibility = if (st.level == 3) View.VISIBLE else View.GONE; secBtn.text = "한 수 시간: 최대 ${if (st.game == 1) st.sec else minOf(st.sec, 10)}초"
     }
 
     // ───────── 판 위치 맞추기 ─────────
@@ -483,23 +485,25 @@ class AutoService : AccessibilityService() {
         pool.execute { val x = runCatching { eng.chess(f, emptyList(), 0) }.getOrNull() ?: return@execute
             if (x.move == null) h.post { if (g == gen) { val w = x.win == 0.0; stop(if (w) "이겼다! 체크메이트 · ${count}수 둠" else "비겼다 · ${count}수 둠"); finish(if (w) 1 else 2, if (w) "체크메이트" else "스테일메이트") } } } }
 
+    private var fell = false
     private fun think(g: Int, b: String) {
         thinking = true; val ps = oppPass; oppPass = false; passing = ps
         say("${if (st.game == 0) (if (me == 1) "백" else "흑") else if (me == 1) "흑" else "백"} · 생각 중…")
-        val prev = base; val lv = st.level; val n = st.size; seeOpp(b, ps); var known = false
+        val prev = base; val lv = st.level; val god = lv == 3; val ms = minOf(st.sec, 10) * 1000; val sec = st.sec; val n = st.size; seeOpp(b, ps); var known = false
         pool.execute {
             var m: String? = null; var i = -1; var win = .5; var pass = false
             try {
                 when (st.game) {
-                    0 -> { val t = track ?: Track(b.toCharArray()).also { track = it }; t.see(b.toCharArray()); val f = t.fen(me == 1); val k = mem.get(0, 8, b, me, Analyzer.castle(f)); if (k != null) { m = k; win = -1.0; known = true } else { val r = eng.chess(f, emptyList(), lv); m = r.move; win = r.win } }
-                    1 -> { val k = if (ps) null else mem.get(1, n, b, me, "$n")?.takeIf { it != "pass" && Track.goPlay(b, n, it.toInt(), '0' + me) != prev }
-                        if (k != null) { i = k.toInt(); m = Engines.vertex(i, n); win = -1.0; known = true } else { val r = eng.go(n, goCmds(b, prev, n) + (if (ps) listOf("play ${if (me == 1) "w" else "b"} pass") else emptyList()), if (me == 1) 'b' else 'w', lv); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } } }
-                    else -> { val k = mem.get(2, n, b, me, "$n"); if (k != null) { i = k.toInt(); m = "o"; win = -1.0; known = true } else { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; i = o.think(a, me, lv, st.ban); win = o.winRate; if (i >= 0) m = "o" } }
+                    0 -> { val t = track ?: Track(b.toCharArray()).also { track = it }; t.see(b.toCharArray()); val f = t.fen(me == 1); val k = if (god) null else mem.get(0, 8, b, me, Analyzer.castle(f)); if (k != null) { m = k; win = -1.0; known = true } else { val r = eng.chess(f, emptyList(), lv, if (god) ms else null); m = r.move; win = r.win } }
+                    1 -> { val k = if (ps || god) null else mem.get(1, n, b, me, "$n")?.takeIf { it != "pass" && Track.goPlay(b, n, it.toInt(), '0' + me) != prev }
+                        if (k != null) { i = k.toInt(); m = Engines.vertex(i, n); win = -1.0; known = true } else { val r = eng.go(n, goCmds(b, prev, n) + (if (ps) listOf("play ${if (me == 1) "w" else "b"} pass") else emptyList()), if (me == 1) 'b' else 'w', lv, null, sec); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } } }
+                    else -> { val k = if (god) null else mem.get(2, n, b, me, "$n"); if (k != null) { i = k.toInt(); m = "o"; win = -1.0; known = true } else { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; val x = if (god) eng.omok(n, b, me, st.ban, if (st.ban) o.banned(a, me) else emptyList(), ms) else null; if (x != null) { i = x.first; win = x.second } else { i = o.think(a, me, 2, st.ban); win = o.winRate }; if (i >= 0) m = "o" } }
                 }
             } catch (e: Exception) { Log.e(TAG, "think", e) ; h.post { if (g == gen) { thinking = false; if (++fail > 3) stop("계산 실패 → 자동 정지") else { seen = null; again(g, 700) } } }; return@execute }
             val mv = m; val at = i; val rate0 = win; val kn = known
             h.post {
                 if (g != gen) return@post
+                if (god && !fell && ((st.game == 1 && eng.godGoBad) || (st.game == 2 && eng.godOmokBad))) { fell = true; Log.i(TAG, "무적 안 됨 → 최강"); toast("이 폰에서는 무적이 안 돌아서 최강으로 둠") }
                 thinking = false; if (rate0 >= 0) rate = (rate0 * 100).toInt(); if (kn) Log.i(TAG, "배운 수")
                 if (pass) { base = b; rec?.add(true, "pass", b); if (ps) { val w = rate0 >= .5; stop("통과 누르면 끝 · ${if (w) "이겼다!" else "졌다"}"); finish(if (w) 1 else 0, "둘 다 통과"); return@post }; ask("통과 누르기"); again(g, 500); return@post }
                 if (mv == null) { val l = st.game == 0 && rate0 == 0.0; stop(if (l) "졌다 · 체크메이트" else "비겼다 · ${count}수 둠"); finish(if (l) 0 else 2, if (l) "체크메이트" else if (st.game == 0) "스테일메이트" else "둘 곳 없음"); return@post }

@@ -10,7 +10,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.7"
+        versionName = "1.8"
         // 새 체스 엔진이 커서 폰용 칩만 넣음 (시험할 때만 -Pabi=x86_64)
         ndk { abiFilters += (findProperty("abi") as String? ?: "arm64-v8a") }
     }
@@ -27,7 +27,7 @@ android {
     buildTypes { getByName("debug") { isDebuggable = hasProperty("abi") } }
     // 엔진은 실행 파일이라 설치 때 풀려 있어야 함
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } }
-    androidResources { noCompress += "bin" }
+    androidResources { noCompress += listOf("bin", "lz4") }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
