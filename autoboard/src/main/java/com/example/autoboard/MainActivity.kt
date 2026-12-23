@@ -30,7 +30,8 @@ class MainActivity : Activity() {
             setOnApplyWindowInsetsListener { v, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(s.left, s.top, s.right, s.bottom); WindowInsets.CONSUMED }
         })
     }
-    override fun onResume() { super.onResume(); render() }
+    override fun onResume() { super.onResume(); AutoService.instance?.veil(true); render() }
+    override fun onStop() { AutoService.instance?.veil(false); super.onStop() }
 
     private fun text(s: String, size: Float, c: Int = INK, bold: Boolean = false) = TextView(this).apply { text = s; textSize = size; setTextColor(c); if (bold) typeface = serif }
     private fun enabled(): Boolean = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
@@ -63,6 +64,7 @@ class MainActivity : Activity() {
         if (st.game == 1) row("판 크기", "${st.goSize}줄") { st.goSize = when (st.goSize) { 19 -> 9; 9 -> 13; else -> 19 } }
         if (st.game == 2) { row("판 크기", "${st.omokSize}줄") { st.omokSize = if (st.omokSize == 15) 19 else if (st.omokSize == 19) 13 else 15 }
             row("3·3 금지", if (st.ban) "켬" else "끔") { st.ban = !st.ban } }
+        row("판 자동 맞추기", if (st.fit) "켬" else "끔") { st.fit = !st.fit }
         row("끝난 뒤 자동으로", if (st.auto) "켬" else "끔") { st.auto = !st.auto }
         if (st.auto) { row("몇 판까지", if (st.limit == 0) "계속" else "${st.limit}판") { st.limit = when (st.limit) { 5 -> 10; 10 -> 0; else -> 5 } }
             val a = st.macro(st.game, true).size; val c = st.macro(st.game, false).size

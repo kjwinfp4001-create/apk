@@ -14,6 +14,8 @@ class Store(c: Context) {
     var ban: Boolean get() = p.getBoolean("ban", true); set(v) { p.edit().putBoolean("ban", v).apply() }
     val size get() = if (game == 1) goSize else omokSize
     var mini: Boolean get() = p.getBoolean("mini", false); set(v) { p.edit().putBoolean("mini", v).apply() }
+    /** 판 자동 맞추기 */
+    var fit: Boolean get() = p.getBoolean("fit", true); set(v) { p.edit().putBoolean("fit", v).apply() }
     // 끝난 뒤 자동으로 할 일
     var auto: Boolean get() = p.getBoolean("auto", false); set(v) { p.edit().putBoolean("auto", v).apply() }
     var limit: Int get() = p.getInt("limit", 5); set(v) { p.edit().putInt("limit", v).apply() }        // 0 = 계속

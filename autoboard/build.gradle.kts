@@ -23,6 +23,8 @@ android {
             keyPassword = "android"
         }
     }
+    // 디버그 표시가 켜져 있으면 폰이 코드를 느리게 돌림 → 배포용은 끔 (시험할 때만 켬)
+    buildTypes { getByName("debug") { isDebuggable = hasProperty("abi") } }
     // 엔진은 실행 파일이라 설치 때 풀려 있어야 함
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/*.so" } }
     androidResources { noCompress += "bin" }

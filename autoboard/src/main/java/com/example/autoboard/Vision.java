@@ -15,6 +15,7 @@ public class Vision {
         for (int y = b; y < d; y++) for (int x = a; x < c; x++) { int p = px[y * w + x]; r += p >> 16 & 255; g += p >> 8 & 255; l += p & 255; n++; }
         o[0] = (float) r / n; o[1] = (float) g / n; o[2] = (float) l / n;
     }
+    Vision shrink(int k) { int a = w / k, b = h / k; int[] o = new int[a * b]; int n = k * k; for (int y = 0; y < b; y++) for (int x = 0; x < a; x++) { int r = 0, g = 0, l = 0; for (int j = 0; j < k; j++) { int i = (y * k + j) * w + x * k; for (int e = i + k; i < e; i++) { int p = px[i]; r += p >> 16 & 255; g += p >> 8 & 255; l += p & 255; } } o[y * a + x] = (r / n) << 16 | (g / n) << 8 | l / n; } return new Vision(o, a, b); }
     static int clamp(int v, int a, int b) { return v < a ? a : Math.min(v, b); }
     static float lum(float[] c) { return c[0] * .3f + c[1] * .59f + c[2] * .11f; }
     private float lumAt(float x, float y, float r) { float[] c = new float[3]; avg(x - r, y - r, x + r, y + r, c); return lum(c); }
@@ -46,6 +47,55 @@ public class Vision {
         return new float[]{ba, bb};
     }
     private float g(int i, int j, boolean hor) { int p = px[hor ? j * w + i : i * w + j]; return (p >> 16 & 255) * .3f + (p >> 8 & 255) * .59f + (p & 255) * .11f; }
+
+    // ───── 화면에서 판을 스스로 찾기 ─────
+    /** n: 선 개수(체스 9). 못 찾으면 null */
+    public float[] detect(int n, boolean chess) { float[] r = chess ? checker() : grid(n); return r == null ? null : snap(r, n, chess); }
+
+    /** 두 색이 번갈아 나오는 8×8 */
+    private float[] checker() {
+        int k = Math.max(1, w / 270), dw = w / k, dh = h / k; float[] g = new float[dw * dh], c = new float[3];
+        for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { avg(x * k, y * k, x * k + k, y * k + k, c); g[y * dw + x] = lum(c); }
+        float best = 0; float[] r = null; float[] a = new float[128], b = new float[128];
+        for (float s = dw / 8f; s > dw / 13f; s -= .125f) for (int y0 = 0; y0 + 8 * s <= dh; y0++) for (float x0 = 0; x0 + 8 * s <= dw + .01f; x0 += 1.5f) {
+            // 먼저 몇 칸만: 가운데 줄에서 밝기가 번갈아 바뀌는지
+            float o = .13f * s; int row = (int) (y0 + 3 * s + o) * dw, row2 = (int) (y0 + 4 * s + o) * dw; boolean ok = false;
+            for (int t = 0; t < 8 && !ok; t += 6) { float p = g[row + (int) (x0 + t * s + o)], q = g[row + (int) (x0 + (t + 1) * s + o)]; if (Math.abs(p - q) < 12) continue; int miss = 0;      // 강조된 칸 몇 개는 봐줌
+                for (int i = 0; i < 8 && miss < 4; i++) { float u = g[row + (int) (x0 + i * s + o)], v = g[row2 + (int) (x0 + i * s + o)]; boolean even = (i & 1) == 0; if (Math.abs(u - (even ? p : q)) > Math.abs(u - (even ? q : p))) miss++; if (Math.abs(v - (even ? q : p)) > Math.abs(v - (even ? p : q))) miss++; }
+                ok = miss < 4; }
+            if (!ok) continue;
+            int m = 0, z = 0; for (int i = 0; i < 64; i++) for (int e = 0; e < 4; e++) { float v = g[(int) (y0 + (i >> 3) * s + ((e & 2) == 0 ? o : s - o)) * dw + Math.min(dw - 1, (int) (x0 + (i & 7) * s + ((e & 1) == 0 ? o : s - o)))]; if ((((i >> 3) + i) & 1) == 0) a[m++] = v; else b[z++] = v; }
+            Arrays.sort(a); Arrays.sort(b); float d = Math.abs(a[64] - b[64]); if (d < 12) continue; float mid = (a[64] + b[64]) / 2; int good = 0; for (float v : a) if (v > mid == a[64] > b[64]) good++; for (float v : b) if (v > mid == b[64] > a[64]) good++;
+            float sc = good / 256f; if (sc < .86f) continue; float tight = 1 / (1 + (a[96] - a[32] + b[96] - b[32]) / d); sc = sc * 4 + tight * .1f + s / dw; if (sc > best) { best = sc; r = new float[]{x0 * k, y0 * k, (x0 + 8 * s) * k, (y0 + 8 * s) * k}; } }
+        return r;
+    }
+
+    public static float DB;
+    /** 같은 간격의 가는 선 n개가 가로세로로 */
+    private float[] grid(int n) {
+        int k = Math.max(1, Math.round(w / 480f)), dw = w / k, dh = h / k; float[] g = new float[dw * dh], c = new float[3];
+        for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { avg(x * k, y * k, x * k + k, y * k + k, c); g[y * dw + x] = lum(c); }
+        // 세로선·가로선 점수
+        float[] V = new float[dw * dh], H = new float[dw * dh];
+        for (int y = 3; y < dh - 3; y++) for (int x = 3; x < dw - 3; x++) { int i = y * dw + x; float m = g[i]; float l = g[i - 3], r = g[i + 3], u = g[i - 3 * dw], d = g[i + 3 * dw];
+            if (Math.abs(l - r) < 14) V[i] = Math.min(40, Math.abs((l + r) / 2 - m)); if (Math.abs(u - d) < 14) H[i] = Math.min(40, Math.abs((u + d) / 2 - m)); }
+        float best = 0; float[] out = null; int band = Math.max(20, dw / 3);
+        // 판 높이만큼의 띠마다 세로선을 찾고, 거기 맞는 가로선을 찾음
+        DB = 0;
+        for (int y0 = 0; y0 + band <= dh; y0 += band / 3) { float[] f = new float[dw]; for (int x = 0; x < dw; x++) { float s = 0; for (int y = y0; y < y0 + band; y++) s += V[y * dw + x]; f[x] = s / band; } f = fat(f);
+            float bs = 0, bx = 0, bc = 0; for (float s = (dw - 1f) / (n - 1); s > dw * .5f / (n - 1); s -= 1f / (n - 1)) for (float x0 = 0; x0 + s * (n - 1) < dw; x0++) { float v = comb(f, x0, s, n); if (v > bs) { bs = v; bx = x0; bc = s; } }
+            if (bs < 2.5f) continue; int a = (int) bx, b = (int) (bx + bc * (n - 1)); float[] q = new float[dh]; for (int y = 0; y < dh; y++) { float s = 0; for (int x = a; x <= b; x++) s += H[y * dw + x]; q[y] = s / (b - a + 1); } q = fat(q);
+            float hs = 0, hy = 0, hc = 0; for (float s = bc * .97f; s <= bc * 1.03f; s += bc * .006f) for (float y = 0; y + s * (n - 1) < dh; y++) { float v = comb(q, y, s, n); if (v > hs) { hs = v; hy = y; hc = s; } }
+            if (hs < 2.5f) continue; if (bs + hs > best) { best = bs + hs; DB = Math.min(bs, hs); out = new float[]{bx * k, hy * k, (bx + bc * (n - 1)) * k, (hy + hc * (n - 1)) * k}; } }
+        return DB < 9 ? null : out;      // 선이 너무 약하면 판이 아님
+    }
+    private static float[] fat(float[] f) { float[] o = new float[f.length]; for (int i = 0; i < f.length; i++) o[i] = Math.max(f[i], Math.max(i > 0 ? f[i - 1] : 0, i + 1 < f.length ? f[i + 1] : 0)); return o; }
+    /** n개 선이 다 있고(약한 1/4도), 선 사이와 바깥 다음 자리엔 없을수록 큼 */
+    private static float comb(float[] f, float x0, float s, int n) {
+        float[] v = new float[n]; float mid = 0; for (int i = 0; i < n; i++) { v[i] = f[Math.min(f.length - 1, Math.round(x0 + i * s))]; if (i == 3 && v[0] + v[1] + v[2] + v[3] < 6) return 0; if (i < n - 1) mid += f[Math.min(f.length - 1, Math.round(x0 + (i + .5f) * s))]; }
+        float sum = 0; for (float a : v) sum += a; float first = v[0], end = v[n - 1]; Arrays.sort(v); float lo = Math.round(x0 - s) >= 0 ? f[Math.round(x0 - s)] : 0, hi = Math.round(x0 + n * s) < f.length ? f[Math.round(x0 + n * s)] : 0;
+        return v[n / 4] * .5f + sum / n * .5f + Math.min(first, end) * .3f - mid / (n - 1) - (lo + hi) * .3f;
+    }
 
     // ───── 바둑·오목: 교차점마다 0 빈칸 / 1 흑 / 2 백 ─────
     /** 잘 읽혔을 때의 선 진하기 (꽉 찬 판에서 씀) */
@@ -204,6 +254,8 @@ public class Vision {
         // ───── 승진 고르는 창에서 기물 찾기 ─────
         /** 화면에서 want(예 'Q') 그림을 찾음 → {x, y}. dest: 폰이 간 칸(화면 순서) — 퀸이 거기 뜨는 앱이 많음. 판 위에 원래 있던 같은 기물은 뺌. 없으면 null. board: 화면 순서 */
         public float[] find(Vision v, float[] r, char want, char[] board, int dest, int skip) {
+            int sm = (int) ((r[2] - r[0]) / 8 * .63f / (S / 2) / 2); if (sm > 1) {      // 작게 줄여서 빠르게
+                float[] q = find(v.shrink(sm), new float[]{r[0] / sm, r[1] / sm, r[2] / sm, r[3] / sm}, want, board, dest, skip); return q == null ? null : new float[]{q[0] * sm, q[1] * sm, q[2]}; }
             float cw = (r[2] - r[0]) / 8, ch = (r[3] - r[1]) / 8; boolean up = Character.isUpperCase(want); int G = S / 2;
             java.util.List<Integer> kinds = new java.util.ArrayList<>(); int wi = -1;
             for (int t = 0; t < N; t++) if (Character.isUpperCase(tc[t]) == up && Character.toLowerCase(tc[t]) != 'p') { boolean seen = false; for (int k : kinds) if (tc[k] == tc[t]) seen = true; if (!seen) { if (tc[t] == want) wi = kinds.size(); kinds.add(t); } }
@@ -215,7 +267,9 @@ public class Vision {
             for (float sc : new float[]{1f, .9f, .8f, .7f, 1.1f, 1.2f, 1.32f, 1.45f}) {
                 float f = cw * sc * .9f / G; int dw = (int) (v.w / f), dh = (int) ((y1 - y0) / f); float[] d = new float[dw * dh * 3];
                 for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { v.avg(x * f, y0 + y * f, (x + 1) * f, y0 + (y + 1) * f, c3); System.arraycopy(c3, 0, d, (y * dw + x) * 3, 3); }
-                for (int y = 0; y + G <= dh; y++) for (int x = 0; x + G <= dw; x++) {
+                // 두 칸씩 건너뛰며 대충 → 비슷한 데만 자세히
+                boolean[] near = new boolean[dw * dh]; for (int y = 0; y + G <= dh; y += 2) for (int x = 0; x + G <= dw; x += 2) for (int in = 0; in < 3; in += 2) { if (!flatBg(d, dw, x + in, y + in, G - in * 2, c3)) continue; for (int j = 0; j < G; j++) System.arraycopy(d, ((y + j) * dw + x) * 3, g, j * G * 3, G * 3); if (same(g, c3, q[wi], qm[wi], G, .74f) < .73f) for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (y + b >= 0 && x + a >= 0) near[Math.min(dw * dh - 1, (y + b) * dw + x + a)] = true; }
+                for (int y = 0; y + G <= dh; y++) for (int x = 0; x + G <= dw; x++) { if (!near[y * dw + x]) continue;
                     float cx = (x + G / 2f) * f, cy = y0 + (y + G / 2f) * f; int gx = Math.round((cx - r[0]) / cw - .5f), gy = Math.round((cy - r[1]) / ch - .5f);
                     if (gx >= 0 && gy >= 0 && gx < 8 && gy < 8 && board[gy * 8 + gx] != '.' && Character.isUpperCase(board[gy * 8 + gx]) == up && Math.hypot(cx - r[0] - (gx + .5f) * cw, cy - r[1] - (gy + .5f) * ch) < cw * .35f) continue;
                     for (int in = 0; in < 3; in += 2) { if (!flatBg(d, dw, x + in, y + in, G - in * 2, c3)) continue;      // 네모 바탕 / 동그란 바탕
