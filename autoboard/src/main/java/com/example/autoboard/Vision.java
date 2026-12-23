@@ -277,31 +277,48 @@ public class Vision {
                 float[] q = find(v.shrink(sm), new float[]{r[0] / sm, r[1] / sm, r[2] / sm, r[3] / sm}, want, board, dest, skip); return q == null ? null : new float[]{q[0] * sm, q[1] * sm, q[2]}; }
             float cw = (r[2] - r[0]) / 8, ch = (r[3] - r[1]) / 8; boolean up = Character.isUpperCase(want); int G = S / 2;
             java.util.List<Integer> kinds = new java.util.ArrayList<>(); int wi = -1;
-            for (int t = 0; t < N; t++) if (Character.isUpperCase(tc[t]) == up && Character.toLowerCase(tc[t]) != 'p') { boolean seen = false; for (int k : kinds) if (tc[k] == tc[t]) seen = true; if (!seen) { if (tc[t] == want) wi = kinds.size(); kinds.add(t); } }
+            for (int t = 0; t < N; t++) if (Character.isUpperCase(tc[t]) == up && "qrbn".indexOf(Character.toLowerCase(tc[t])) >= 0) { boolean seen = false; for (int k : kinds) if (tc[k] == tc[t]) seen = true; if (!seen) { if (tc[t] == want) wi = kinds.size(); kinds.add(t); } }
             if (wi < 0) return null;
             // 본보기를 14×14로
             int K = kinds.size(); float[][] q = new float[K][G * G * 3]; boolean[][] qm = new boolean[K][G * G];
             for (int k = 0; k < K; k++) for (int y = 0; y < G; y++) for (int x = 0; x < G; x++) { int c = 0; for (int j = 0; j < 4; j++) { int i = (y * 2 + j / 2) * S + x * 2 + j % 2; if (tm[kinds.get(k)][i]) c++; for (int z = 0; z < 3; z++) q[k][(y * G + x) * 3 + z] += tp[kinds.get(k)][i * 3 + z] / 4; } qm[k][y * G + x] = c >= 2; }
-            java.util.List<float[]> hit = new java.util.ArrayList<>(); float y0 = Math.max(0, r[1] - ch * 2), y1 = Math.min(v.h, r[3] + ch * 4); float[] g = new float[G * G * 3], c3 = new float[3];
-            for (float sc : new float[]{1f, .9f, .8f, .7f, 1.1f, 1.2f, 1.32f, 1.45f}) {
-                float f = cw * sc * .9f / G; int dw = (int) (v.w / f), dh = (int) ((y1 - y0) / f); float[] d = new float[dw * dh * 3];
-                for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { v.avg(x * f, y0 + y * f, (x + 1) * f, y0 + (y + 1) * f, c3); System.arraycopy(c3, 0, d, (y * dw + x) * 3, 3); }
-                // 두 칸씩 건너뛰며 대충 → 비슷한 데만 자세히
-                boolean[] near = new boolean[dw * dh]; for (int y = 0; y + G <= dh; y += 2) for (int x = 0; x + G <= dw; x += 2) for (int in = 0; in < 3; in += 2) { if (!flatBg(d, dw, x + in, y + in, G - in * 2, c3)) continue; for (int j = 0; j < G; j++) System.arraycopy(d, ((y + j) * dw + x) * 3, g, j * G * 3, G * 3); if (same(g, c3, q[wi], qm[wi], G, .74f) < .73f) for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (y + b >= 0 && x + a >= 0) near[Math.min(dw * dh - 1, (y + b) * dw + x + a)] = true; }
-                for (int y = 0; y + G <= dh; y++) for (int x = 0; x + G <= dw; x++) { if (!near[y * dw + x]) continue;
+            float y0 = Math.max(0, r[1] - ch * 2), y1 = Math.min(v.h, r[3] + ch * 4); float[] SC = {1f, .9f, .8f, .7f, 1.1f, 1.2f, 1.32f, 1.45f}; float[][] D = new float[SC.length][];
+            java.util.List<float[]> hit = search(v, SC, D, cw, y0, y1, q[wi], qm[wi], r, ch, board, up, .56f);
+            for (float[] a : hit) if (Math.hypot(a[0] - r[0] - ((dest & 7) + .5f) * cw, a[1] - r[1] - ((dest >> 3) + .5f) * ch) < cw * .3f) a[3] = .12f;
+            hit.sort((a, b) -> Float.compare(a[2] - a[3], b[2] - b[3])); java.util.List<float[]> ok = new java.util.ArrayList<>();
+            for (float[] a : hit) { boolean dup = false; for (float[] b : ok) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < cw * .5f) dup = true; if (!dup && ok.size() < 10) ok.add(a); }
+            // 후보마다 자리를 잘게 옮겨 가며 네 종류를 다시 재고, 찾는 기물이 가장 닮은 데만 인정
+            java.util.List<float[]> good = new java.util.ArrayList<>();
+            for (float[] a : ok) { float[] m = new float[K]; Arrays.fill(m, 9); float bx = a[0], by = a[1];
+                for (float sc : SC) { float f = cw * sc * .9f / G; for (int dy = -4; dy <= 4; dy++) for (int dx = -4; dx <= 4; dx++) { float X = a[0] + dx * cw * .03f, Y = a[1] + dy * cw * .03f, x0 = X - G * f / 2, yy = Y - G * f / 2; if (x0 < 0 || yy < 0 || x0 + G * f >= v.w || yy + G * f >= v.h) continue; float[] g = new float[G * G * 3], c3 = new float[3];
+                    for (int i = 0; i < G * G; i++) { float px = x0 + i % G * f, py = yy + i / G * f; v.avg(px, py, px + f, py + f, c3); System.arraycopy(c3, 0, g, i * 3, 3); }
+                    for (int in = 0; in < 3; in += 2) { if (!flatBg(g, G, in, in, G - in * 2, c3)) continue; for (int k = 0; k < K; k++) { float t = same(g, c3, q[k], qm[k], G, m[k]); if (t < m[k]) { m[k] = t; if (k == wi) { bx = X; by = Y; } } } } } }
+                boolean mine = m[wi] < .5f; for (int k = 0; k < K; k++) if (k != wi && m[k] <= m[wi]) mine = false; if (mine) good.add(new float[]{bx, by, m[wi] - a[3]}); }
+            good.sort((a, b) -> Float.compare(a[2], b[2])); if (good.size() > skip) return good.get(skip);
+            return null;
+        }
+        /** 여러 크기로 본보기 하나를 찾음 → {x, y, 점수, 0}. */
+        private java.util.List<float[]> search(Vision v, float[] SC, float[][] D, float cw, float y0, float y1, float[] q, boolean[] qm, float[] r, float ch, char[] board, boolean up, float lim) {
+            int G = S / 2; java.util.List<float[]> hit = new java.util.ArrayList<>(); float[] g = new float[G * G * 3], c3 = new float[3];
+            for (int z = 0; z < SC.length; z++) { float f = cw * SC[z] * .9f / G; int dw = (int) (v.w / f), dh = (int) ((y1 - y0) / f);
+                if (D[z] == null) { D[z] = new float[dw * dh * 3]; for (int y = 0; y < dh; y++) for (int x = 0; x < dw; x++) { v.avg(x * f, y0 + y * f, (x + 1) * f, y0 + (y + 1) * f, c3); System.arraycopy(c3, 0, D[z], (y * dw + x) * 3, 3); } }
+                float[] d = D[z]; int xa = 0, xb = dw - G, ya = 0, yb = dh - G;
+                // 넓게 볼 때는 두 칸씩 건너뛰며 대충 → 비슷한 데만 자세히
+                boolean[] near = new boolean[dw * dh]; for (int y = ya; y <= yb; y += 2) for (int x = xa; x <= xb; x += 2) for (int in = 0; in < 3; in += 2) { if (!flatBg(d, dw, x + in, y + in, G - in * 2, c3)) continue; for (int j = 0; j < G; j++) System.arraycopy(d, ((y + j) * dw + x) * 3, g, j * G * 3, G * 3); if (same(g, c3, q, qm, G, .74f) < .73f) for (int b = -1; b < 2; b++) for (int a = -1; a < 2; a++) if (y + b >= 0 && x + a >= 0) near[Math.min(dw * dh - 1, (y + b) * dw + x + a)] = true; }
+                for (int y = ya; y <= yb; y++) for (int x = xa; x <= xb; x++) { if (!near[y * dw + x]) continue;
                     float cx = (x + G / 2f) * f, cy = y0 + (y + G / 2f) * f; int gx = Math.round((cx - r[0]) / cw - .5f), gy = Math.round((cy - r[1]) / ch - .5f);
                     if (gx >= 0 && gy >= 0 && gx < 8 && gy < 8 && board[gy * 8 + gx] != '.' && Character.isUpperCase(board[gy * 8 + gx]) == up && Math.hypot(cx - r[0] - (gx + .5f) * cw, cy - r[1] - (gy + .5f) * ch) < cw * .35f) continue;
                     for (int in = 0; in < 3; in += 2) { if (!flatBg(d, dw, x + in, y + in, G - in * 2, c3)) continue;      // 네모 바탕 / 동그란 바탕
-                    for (int j = 0; j < G; j++) System.arraycopy(d, ((y + j) * dw + x) * 3, g, j * G * 3, G * 3);
-                    float s = same(g, c3, q[wi], qm[wi], G, .57f); if (s >= .56f) continue; boolean ok = true;
-                    for (int k = 0; k < K && ok; k++) if (k != wi && same(g, c3, q[k], qm[k], G, s + .04f) < s + .03f) ok = false;
-                    if (ok) hit.add(new float[]{cx, cy, Math.hypot(cx - r[0] - ((dest & 7) + .5f) * cw, cy - r[1] - ((dest >> 3) + .5f) * ch) < cw * .3f ? s - .12f : s}); } } }
-            hit.sort((a, b) -> Float.compare(a[2], b[2])); java.util.List<float[]> ok = new java.util.ArrayList<>();
-            for (float[] a : hit) { boolean dup = false; for (float[] b : ok) if (Math.hypot(a[0] - b[0], a[1] - b[1]) < cw * .5f) dup = true; if (dup) continue; ok.add(a); if (skip-- <= 0) return new float[]{a[0], a[1], a[2]}; }
-            return null;
+                        for (int j = 0; j < G; j++) System.arraycopy(d, ((y + j) * dw + x) * 3, g, j * G * 3, G * 3);
+                        float s = same(g, c3, q, qm, G, lim + .01f); if (s < lim) hit.add(new float[]{cx, cy, s, 0}); } } }
+            return hit;
         }
-        /** 네 모서리가 한 색이면 그 색을 e에 */
-        private static boolean flatBg(float[] d, int w, int x, int y, int G, float[] e) { int a = (y * w + x) * 3, b = a + (G - 1) * 3, c = a + (G - 1) * w * 3, f = c + (G - 1) * 3; for (int z = 0; z < 3; z++) { float p = d[a + z], q = d[b + z], r = d[c + z], s = d[f + z], lo = Math.min(Math.min(p, q), Math.min(r, s)), hi = Math.max(Math.max(p, q), Math.max(r, s)); float m = (p + q + r + s - lo - hi) / 2; int far = 0; if (Math.abs(p - m) > 24) far++; if (Math.abs(q - m) > 24) far++; if (Math.abs(r - m) > 24) far++; if (Math.abs(s - m) > 24) far++; if (far > 1) return false; e[z] = m; } return true; }
+        /** 네 모서리 중 둘 이상이 같은 색이면 그 색을 e에 (기물 받침이 모서리에 닿아도 되게) */
+        private static boolean flatBg(float[] d, int w, int x, int y, int G, float[] e) {
+            int a = (y * w + x) * 3, c = a + (G - 1) * w * 3; int[] k = {a, a + (G - 1) * 3, c, c + (G - 1) * 3}; int best = 1;
+            for (int i = 0; i < 4; i++) { int n = 0; for (int j = 0; j < 4; j++) if (Math.abs(d[k[i]] - d[k[j]]) < 14 && Math.abs(d[k[i] + 1] - d[k[j] + 1]) < 14 && Math.abs(d[k[i] + 2] - d[k[j] + 2]) < 14) n++; if (n > best) { best = n; e[0] = d[k[i]]; e[1] = d[k[i] + 1]; e[2] = d[k[i] + 2]; } }
+            return best > 1;
+        }
         /** 한 가지 색 바탕 위의 그림과 본보기 비교 (0 같음 ~ 1 다름). lim을 넘으면 그만 */
         private float same(float[] g, float[] e, float[] q, boolean[] qm, int G, float lim) {
             float o = 0; int u = 0, n = 0; for (int i = 0; i < G * G; i++) { int X = i % G * 2 - G + 1, Y = i / G * 2 - G + 1; if (X * X + Y * Y > 200) continue; boolean m = dist(g, i * 3, e, 0, Z) > T; if (m) n++; if (m && qm[i]) { u++; o += Math.min(110, dist(g, i * 3, q, i * 3, Z)) / 110 * .9f; } else if (qm[i]) { if (dist(q, i * 3, e, 0, Z) > T * 1.4f) { u++; o++; } }      // 테두리 색이 바탕색과 같아서 안 보이는 건 봐줌
