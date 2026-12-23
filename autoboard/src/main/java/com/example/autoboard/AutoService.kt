@@ -357,7 +357,7 @@ class AutoService : AccessibilityService() {
         pending = true; val g = gen; Log.i(TAG, "끝난 뒤 할 일 ${m.size}개 (${played}판 끝)"); refresh()
         fun step(i: Int) { if (g != gen) { touchable(true); return }
             if (i == m.size) { touchable(true); h.postDelayed({ if (g == gen) { Log.i(TAG, "자동으로 다시 시작"); start(true) } }, 1200); return }
-            h.postDelayed({ if (g == gen) { touchable(false); play(m[i]) { step(i + 1) } } else touchable(true) }, m[i].gap.coerceIn(400, 15000)) }
+            h.postDelayed({ if (g == gen) { touchable(false); h.postDelayed({ if (g == gen) play(m[i]) { touchable(true); step(i + 1) } else touchable(true) }, 150) } }, m[i].gap.coerceIn(400, 15000)) }
         h.postDelayed({ step(0) }, 2500)
     }
     /** 녹화한 손동작 하나를 그대로 */
@@ -449,6 +449,7 @@ class AutoService : AccessibilityService() {
     private fun touch(pts: List<FloatArray>, g: Int, done: () -> Unit) {
         val w = panel; val lp = plp; if (w != null && lp != null && pts.any { it[0] >= lp.x && it[0] <= lp.x + w.width && it[1] >= lp.y && it[1] <= lp.y + w.height }) touchable(false)
         fun go(k: Int) { if (g != gen) { touchable(true); return }; if (k == pts.size) { touchable(true); done(); return }; play(Touch(0, 60, pts[k])) { h.postDelayed({ go(k + 1) }, 200) } }
-        go(0)
+        // 통과 설정이 먹는 데 시간이 조금 걸림
+        if (lp != null && lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) h.postDelayed({ go(0) }, 150) else go(0)
     }
 }

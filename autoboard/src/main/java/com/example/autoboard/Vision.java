@@ -304,7 +304,8 @@ public class Vision {
         private static boolean flatBg(float[] d, int w, int x, int y, int G, float[] e) { int a = (y * w + x) * 3, b = a + (G - 1) * 3, c = a + (G - 1) * w * 3, f = c + (G - 1) * 3; for (int z = 0; z < 3; z++) { float p = d[a + z], q = d[b + z], r = d[c + z], s = d[f + z], lo = Math.min(Math.min(p, q), Math.min(r, s)), hi = Math.max(Math.max(p, q), Math.max(r, s)); float m = (p + q + r + s - lo - hi) / 2; int far = 0; if (Math.abs(p - m) > 24) far++; if (Math.abs(q - m) > 24) far++; if (Math.abs(r - m) > 24) far++; if (Math.abs(s - m) > 24) far++; if (far > 1) return false; e[z] = m; } return true; }
         /** 한 가지 색 바탕 위의 그림과 본보기 비교 (0 같음 ~ 1 다름). lim을 넘으면 그만 */
         private float same(float[] g, float[] e, float[] q, boolean[] qm, int G, float lim) {
-            float o = 0; int u = 0, n = 0; for (int i = 0; i < G * G; i++) { int X = i % G * 2 - G + 1, Y = i / G * 2 - G + 1; if (X * X + Y * Y > 200) continue; boolean m = dist(g, i * 3, e, 0, Z) > T; if (m) n++; if (m && qm[i]) { u++; o += Math.min(110, dist(g, i * 3, q, i * 3, Z)) / 110 * .9f; } else if (m || qm[i]) { u++; o++; } if (o > lim * G * G) return 1; }
+            float o = 0; int u = 0, n = 0; for (int i = 0; i < G * G; i++) { int X = i % G * 2 - G + 1, Y = i / G * 2 - G + 1; if (X * X + Y * Y > 200) continue; boolean m = dist(g, i * 3, e, 0, Z) > T; if (m) n++; if (m && qm[i]) { u++; o += Math.min(110, dist(g, i * 3, q, i * 3, Z)) / 110 * .9f; } else if (qm[i]) { if (dist(q, i * 3, e, 0, Z) > T * 1.4f) { u++; o++; } }      // 테두리 색이 바탕색과 같아서 안 보이는 건 봐줌
+                else if (m) { u++; o++; } if (o > lim * G * G) return 1; }
             return n < G * G / 10 ? 1 : o / u;
         }
         /** 화면 순서 ↔ a8부터 순서 */
