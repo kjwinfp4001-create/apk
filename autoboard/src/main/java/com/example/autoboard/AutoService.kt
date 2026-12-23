@@ -100,14 +100,28 @@ class AutoService : AccessibilityService() {
             root.addView(askRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
         lp.x = lp.x.coerceIn(0, maxOf(0, s.width() - lp.width)); panel = root; wm.addView(root, lp); veil(); refresh()
-        root.post { if (panel === root && running && covers()) { place(); runCatching { wm.updateViewLayout(root, lp) } }
-            if (panel === root && lp.y + root.height > s.height() - dp(24)) { lp.y = maxOf(dp(30), s.height() - dp(24) - root.height); runCatching { wm.updateViewLayout(root, lp) } } }
+        root.post { if (panel === root && running && ready && covers()) { place(); runCatching { wm.updateViewLayout(root, lp) } }
+            if (panel === root && lp.y + root.height > s.height() - dp(24)) { lp.y = maxOf(dp(30), s.height() - dp(24) - root.height); runCatching { wm.updateViewLayout(root, lp) } }
+            if (panel === root) landed = lp.x to lp.y }
     }
-    /** 최소화 ↔ 크게. 누른 자리(오른쪽 위)를 기준으로 줄고 커짐 */
-    private fun resize(small: Boolean) { val lp = plp!!; val d = PW - dp(56); st.mini = small; hidePanel(); lp.x += if (small) d else -d; Log.i(TAG, if (small) "최소화" else "크게"); showPanel() }
-    /** 판을 안 가리는 곳에 놓기 */
-    private fun place() { val lp = plp ?: return; val s = screen(); lp.x = (s.width() - lp.width) / 2; val r = st.rect; val ph = dp(210)
-        lp.y = if (r == null) dp(60) else if (s.height() - r[3] - edge() > ph + dp(60)) (r[3] + edge() + dp(14)).toInt() else maxOf(dp(30), (r[1] - edge() - ph - dp(8)).toInt()) }
+    /** 최소화 ↔ 크게. 그 뒤로 안 옮겼으면 바꾸기 전 자리로 정확히 돌아감 */
+    private var from: Pair<Int, Int>? = null; private var landed: Pair<Int, Int>? = null; private var ready = false
+    private fun resize(small: Boolean) {
+        val lp = plp!!; val cur = lp.x to lp.y; val d = PW - dp(56); val old = from; st.mini = small; hidePanel()
+        if (old != null && cur == landed) { lp.x = old.first; lp.y = old.second } else lp.x += if (small) d else -d
+        from = cur; landed = null; Log.i(TAG, if (small) "최소화" else "크게"); showPanel()
+    }
+    /** 판을 가리면 판 바깥의 가장 가까운 자리로. 처음 띄울 때는 가운데 */
+    private fun place() {
+        val lp = plp ?: return; val s = screen(); val r = st.rect; val p = panel
+        val w = if (st.mini) dp(56) else PW; val ph = if (st.mini) dp(56) else maxOf(dp(210), p?.height ?: 0); val top = dp(30); val end = s.height() - dp(24) - ph
+        if (p != null && r != null) { val e = edge(); val g = dp(8); val x = lp.x; val y = lp.y
+            val near = listOf(x to (r[1] - e - ph - g).toInt(), x to (r[3] + e + g).toInt(), (r[0] - e - w - g).toInt() to y, (r[2] + e + g).toInt() to y)
+                .filter { it.first >= 0 && it.first + w <= s.width() && it.second in top..end }.minByOrNull { abs(it.first - x) + abs(it.second - y) }
+            if (near != null) { lp.x = near.first; lp.y = near.second; return } }
+        lp.x = (s.width() - w) / 2
+        lp.y = if (r == null) dp(60) else if (s.height() - r[3] - edge() > ph + dp(60)) (r[3] + edge() + dp(14)).toInt() else maxOf(top, (r[1] - edge() - ph - dp(8)).toInt())
+    }
     private fun edge(): Float { val r = st.rect ?: return 0f; return if (st.game == 0) 0f else (r[2] - r[0]) / (st.size - 1) * .6f }
     /** 우리 앱 화면이 떠 있을 때는 창을 숨김 */
     fun veil() { panel?.visibility = if (shown > 0) View.GONE else View.VISIBLE }
@@ -209,10 +223,10 @@ class AutoService : AccessibilityService() {
     private fun start(color: Int) {
         pick = color; choosing = false; Log.i(TAG, "내 색 ${arrayOf("자동", "흑", "백")[color]}")
         if (st.rect == null && !st.fit) { editRect(); return }
-        if (!st.fit && covers()) place().also { panel?.let { p -> wm.updateViewLayout(p, plp) } }
-        running = true; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
+        running = true; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
+        if (!st.mini) resize(true)      // 시작하면 그 자리에서 작은 네모로
         val g = gen
-        if (st.fit) { say("판 찾는 중…"); h.postDelayed({ locate(g) }, 300) } else { say("판 읽는 중…"); h.postDelayed({ scan(g) }, 400) }
+        if (st.fit) { say("판 찾는 중…"); h.postDelayed({ locate(g) }, 200) } else { say("판 읽는 중…"); h.postDelayed({ scan(g) }, 400) }
     }
     fun stop(s: String) { if (running && (rec?.plies?.size ?: 0) >= 6) asking = true; running = false; thinking = false; todo = null; choosing = false; wasMini = false; gen++; touchable(true); msg = s; if (s.isNotEmpty()) Log.i(TAG, s); refresh() }
     private var first = true; private var startAt = 0L; private var lostAsked = false
@@ -240,7 +254,12 @@ class AutoService : AccessibilityService() {
     /** 판 자동 맞추기: 화면에서 판을 스스로 찾음 */
     private fun locate(g: Int) {
         if (g != gen) return
-        shot { v -> if (g != gen) return@shot
+        panel?.visibility = View.INVISIBLE      // 찾는 동안만 창을 숨겨서 판을 안 가리게
+        h.postDelayed({ find(g) }, 200)
+    }
+    private fun find(g: Int) {
+        if (g != gen) { veil(); return }
+        shot { v -> veil(); if (g != gen) return@shot
             if (v == null) { stop("화면을 못 찍음 (캡처 막힌 앱?)"); return@shot }
             pool.execute { val r = try { v.detect(if (st.game == 0) 9 else st.size, st.game == 0)?.takeIf { st.game == 0 || v.stones(it, st.size) != null } } catch (e: Exception) { Log.e(TAG, "detect", e); null }
                 h.post { if (g != gen) return@post
@@ -254,6 +273,7 @@ class AutoService : AccessibilityService() {
 
     private fun scan(g: Int) {
         if (g != gen) return
+        ready = true
         // 창이 판을 가리면 비켜 줌
         if (covers()) { place(); panel?.let { runCatching { wm.updateViewLayout(it, plp) } }; if (!covers()) { Log.i(TAG, "창 비킴"); h.postDelayed({ scan(g) }, 300); return } }
         val can = can(); val hidden = covers(); val pm = want != null && st.game == 0 && move.length == 5 && todo == null; val bd = before; val mv = move; val old = base ?: before
