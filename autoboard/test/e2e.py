@@ -46,10 +46,10 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     else:
         b=box(im,[(0xc9,0x9f,0x6b)] if game=='go' else [(0x5a,0xb3,0xad)]); u=(b[2]-b[0])/384; n,U=(9,40) if game=='go' else (15,25); o=192-(n-1)*U/2; c=U*u; r=[b[0]+o*u,b[1]+o*u,b[2]-o*u,b[1]+(384-o)*u]
     print(name,'판',r,flush=True); q=[r[0]+c*.2,r[1]-c*.25,r[2]-c*.2,r[3]+c*.2]
-    xml=f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><int name="game" value="{gi}" /><int name="level" value="{2 if gi==0 else 1}" /><int name="goSize" value="9" /><string name="rect{gi}{'' if gi==0 else '_9' if gi==1 else '_15'}">{','.join(f'{v:.1f}' for v in q)}</string></map>'''
+    xml=f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><int name="game" value="{gi}" /><int name="level" value="2" /><int name="goSize" value="9" /><string name="rect{gi}{'' if gi==0 else '_9' if gi==1 else '_15'}">{','.join(f'{v:.1f}' for v in q)}</string></map>'''
     sh('shell','run-as com.example.autoboard sh -c "mkdir -p shared_prefs; cat > shared_prefs/auto.xml"',inp=xml.encode())
     sh('shell','settings','put','secure','enabled_accessibility_services',SVC); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
-    sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(3); p=seal(shot(game+'_auto')); tap(*p); time.sleep(2)
+    sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(3); p=seal(shot(game+'_auto')); tap(*p); time.sleep(1); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(2)
     im=shot(game+'_panel'); p=seal(im); d=im.width/411*1.0; tap(p[0]+95*d,p[1]); time.sleep(1); im=shot(game+'_edit'); 
     px=im.load(); band=im.crop((0,0,im.width,im.height)); p=seal(im)
     # 맞춤 단추: 종이색 막대 안의 빨간 단추
@@ -58,7 +58,10 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
         k=[x for x in range(0,im.width,4) if all(abs(px[x,y][c]-(163,35,27)[c])<=8 for c in range(3))]
         if len(k)>30 and sum(1 for x in range(0,im.width,4) if all(abs(px[x,y][c]-(238,241,239)[c])<=6 for c in range(3)))>60: best=(sum(k)/len(k),y+20) if best is None else best
     print('맞춤',best,flush=True); tap(*best); time.sleep(4); im=shot(game+'_snap'); p=seal(im); tap(*p)
-    for i in range(7): time.sleep(14); shot(f'{game}_{i}')
+    if game=='black':   # 최소화 → 다시 크게 → 실력 바꾸기(최강→쉬움→보통)
+        time.sleep(3); tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
+    if game=='omok': time.sleep(2); tap(p[0]+182*d,p[1]-52*d)
+    for i in range(9): time.sleep(14); shot(f'{game}_{i}')
     log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-6000:],flush=True)
     k=[int(v) for v in re.findall(r'played (\d+)',log)]; res[game]=(max(k) if k else 0,'대국 끝' in log or '이겼다' in log)
 import base64,glob

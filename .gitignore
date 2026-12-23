@@ -3,3 +3,5 @@ __pycache__/
 peel_log.txt
 boardengine/src/main/jniLibs/
 boardengine/src/main/assets/engine/
+autoboard/src/main/jniLibs/
+autoboard/src/main/assets/engine/

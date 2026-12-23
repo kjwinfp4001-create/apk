@@ -8,11 +8,12 @@ class Store(c: Context) {
     private val p = c.getSharedPreferences("auto", Context.MODE_PRIVATE)
     var game: Int get() = p.getInt("game", 0); set(v) { p.edit().putInt("game", v).apply() }           // 0 체스 1 바둑 2 오목
     var side: Int get() = p.getInt("side", 0); set(v) { p.edit().putInt("side", v).apply() }           // 0 자동 1 흑 2 백
-    var level: Int get() = p.getInt("level", 1); set(v) { p.edit().putInt("level", v).apply() }
+    var level: Int get() = p.getInt("level", 2); set(v) { p.edit().putInt("level", v).apply() }
     var goSize: Int get() = p.getInt("goSize", 19); set(v) { p.edit().putInt("goSize", v).apply() }
     var omokSize: Int get() = p.getInt("omokSize", 15); set(v) { p.edit().putInt("omokSize", v).apply() }
     var ban: Boolean get() = p.getBoolean("ban", true); set(v) { p.edit().putBoolean("ban", v).apply() }
     val size get() = if (game == 1) goSize else omokSize
+    var mini: Boolean get() = p.getBoolean("mini", false); set(v) { p.edit().putBoolean("mini", v).apply() }
     /** 판 네모 (게임·크기마다 따로): 왼 위 오 아래 */
     private val key get() = "rect$game" + if (game == 0) "" else "_$size"
     var rect: FloatArray?
