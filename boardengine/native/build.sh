@@ -15,7 +15,7 @@ for ABI in arm64-v8a x86_64; do
   # 바둑
   cmake -S "$W/kata/cpp" -B "$W/kb-$ABI" -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
       -DANDROID_ABI=$ABI -DANDROID_PLATFORM=android-$API -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release \
-      -DUSE_BACKEND=EIGEN -DNO_GIT_REVISION=1 -DEIGEN3_INCLUDE_DIRS="${EIGEN:-/usr/include/eigen3}" \
+      -DUSE_BACKEND=EIGEN -DNO_GIT_REVISION=1 -DEigen3_DIR="$ROOT/native/eigen" \
       -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384" -DCMAKE_CXX_FLAGS="-w"
   cmake --build "$W/kb-$ABI" -j"$(nproc)"
   cp "$W/kb-$ABI/katago" "$OUT/libkatago.so"

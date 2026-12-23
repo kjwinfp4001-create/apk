@@ -1,0 +1,6 @@
+set(Eigen3_FOUND 1)
+if(DEFINED ENV{EIGEN})
+  set(EIGEN3_INCLUDE_DIRS $ENV{EIGEN})
+else()
+  set(EIGEN3_INCLUDE_DIRS /usr/include/eigen3)
+endif()
