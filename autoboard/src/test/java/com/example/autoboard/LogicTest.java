@@ -16,6 +16,11 @@ public class LogicTest {
         byte[] b = new byte[225]; for (int x = 7; x < 11; x++) b[7 * 15 + x] = 1; b[7 * 15 + 6] = 2; b[0] = b[14] = b[210] = 2;
         assertEquals(7 * 15 + 11, new Omok(15).think(b, 1, 2, true)); assertEquals(7 * 15 + 11, new Omok(15).think(b, 2, 1, true));
     }
+    @Test public void 바둑_따내기와_오목_끝() {
+        StringBuilder b = new StringBuilder("0".repeat(81)); b.setCharAt(0, '2'); b.setCharAt(1, '1'); String r = Track.goPlay(b.toString(), 9, 9, '1');
+        assertEquals('0', r.charAt(0)); assertEquals('1', r.charAt(9));
+        StringBuilder o = new StringBuilder("0".repeat(225)); for (int k = 0; k < 4; k++) o.setCharAt(4 + k * 14, '2'); assertEquals('0', Track.five(o.toString(), 15)); o.setCharAt(4 + 4 * 14, '2'); assertEquals('2', Track.five(o.toString(), 15));
+    }
     @Test public void 바둑판_읽기() {
         int w = 800, n = 9, s = 80; int[] px = new int[w * w]; java.util.Arrays.fill(px, 0xFFDCB35C);
         for (int i = 0; i < n; i++) for (int k = 80; k <= 720; k++) for (int d = -1; d <= 1; d++) { px[(80 + i * s + d) * w + k] = 0xFF000000; px[k * w + 80 + i * s + d] = 0xFF000000; }

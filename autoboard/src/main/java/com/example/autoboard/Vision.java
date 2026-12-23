@@ -104,21 +104,32 @@ public class Vision {
             for (int c = 0; c < 3; c++) { int k = 0; for (int a : new int[]{0, 1, 2, S - 3, S - 2, S - 1}) for (int b : new int[]{0, 1, 2, S - 3, S - 2, S - 1}) t[k++] = p[(b * S + a) * 3 + c]; Arrays.sort(t); o[c] = t[18]; }
             return o; }
 
+        private int N = 0;
+        /** 바탕과 다른 픽셀 표시. 마지막 수 강조색이 깔린 칸은 색을 빼고 봄 */
+        private int mask(float[] p, float[] b, boolean[] m) {
+            float[] x = corner(p), y = corner(b), d = {x[0] - y[0], x[1] - y[1], x[2] - y[2]}; int n1 = 0, n2 = 0;
+            for (int k = 0; k < S * S; k++) { if (dist(p, k * 3, b, k * 3, Z) > T) n1++; if (dist(p, k * 3, b, k * 3, d) > T) n2++; }
+            float[] u = n2 < n1 ? d : Z; for (int k = 0; k < S * S; k++) m[k] = dist(p, k * 3, b, k * 3, u) > T; return Math.min(n1, n2);
+        }
+
         public boolean learn(Vision v, float[] r) {
             ready = false; float[][] p = new float[64][]; for (int i = 0; i < 64; i++) p[i] = v.cell(r, i);
             for (int q = 0; q < 2; q++) { bg[q] = new float[S * S * 3]; float[] t = new float[16];
                 for (int k = 0; k < S * S * 3; k++) { int m = 0; for (int i = 16; i < 48; i++) if ((((i >> 3) + i) & 1) == q) t[m++] = p[i][k]; Arrays.sort(t); bg[q][k] = (t[7] + t[8]) / 2; } }
-            int bad = 0; for (int i = 16; i < 48; i++) { float s = 0; for (int k = 0; k < S * S; k++) s += dist(p[i], k * 3, bg[((i >> 3) + i) & 1], k * 3, Z); if (s / (S * S) > 16) bad++; }
-            if (bad > 3) { error = "가운데 네 줄이 비어 있어야 해 (새 판에서 시작)"; return false; }
-            float[] ll = new float[2]; int n = 0;
-            for (int i = 0; i < 64; i++) { if (i >= 16 && i < 48) continue; boolean[] m = new boolean[S * S]; int c = 0; float l = 0; float[] b = bg[((i >> 3) + i) & 1];
-                for (int k = 0; k < S * S; k++) if (dist(p[i], k * 3, b, k * 3, Z) > T) { m[k] = true; c++; l += p[i][k * 3] * .3f + p[i][k * 3 + 1] * .59f + p[i][k * 3 + 2] * .11f; }
-                if (c < S * S * .06f) { error = "시작 배치가 아니거나 판 위치가 안 맞아"; return false; }
-                if (i >= 8 && i < 16) ll[0] += l / c / 8; if (i >= 48 && i < 56) ll[1] += l / c / 8;
+            // 상대가 첫 수를 이미 뒀어도 됨: 가운데 기물 1개 + 위쪽 빈칸 1개까지
+            int bad = 0; for (int i = 16; i < 48; i++) { boolean[] m = new boolean[S * S]; if (mask(p[i], bg[((i >> 3) + i) & 1], m) > S * S * .06f) bad++; }
+            if (bad > 1) { error = "가운데 네 줄이 비어 있어야 해 (새 판에서 시작)"; return false; }
+            float[] ll = new float[2]; int[] cnt = new int[2]; int n = 0, miss = 0;
+            for (int i = 0; i < 64; i++) { if (i >= 16 && i < 48) continue; boolean[] m = new boolean[S * S]; int c = mask(p[i], bg[((i >> 3) + i) & 1], m);
+                if (c < S * S * .06f) { if (i < 16 && bad == 1 && miss++ == 0) continue; error = "시작 배치가 아니거나 판 위치가 안 맞아"; return false; }
+                float l = 0; for (int k = 0; k < S * S; k++) if (m[k]) l += p[i][k * 3] * .3f + p[i][k * 3 + 1] * .59f + p[i][k * 3 + 2] * .11f;
+                if (i >= 8 && i < 16) { ll[0] += l / c; cnt[0]++; } if (i >= 48 && i < 56) { ll[1] += l / c; cnt[1]++; }
                 tp[n] = p[i]; tm[n] = m; tc[n++] = (char) i; }
+            if (miss != bad) { error = "시작 배치가 아니야 (새 판에서 시작)"; return false; }
+            N = n; ll[0] /= cnt[0]; ll[1] /= cnt[1];
             if (Math.abs(ll[0] - ll[1]) < 15) { error = "흑백 구분이 안 돼 (판 위치 확인)"; return false; }
             whiteBottom = ll[1] > ll[0];
-            for (int k = 0; k < 32; k++) { int i = tc[k], row = i >> 3, col = i & 7; char c = row == 1 || row == 6 ? 'p' : (whiteBottom ? "rnbqkbnr" : "rnbkqbnr").charAt(col); tc[k] = row > 3 == whiteBottom ? Character.toUpperCase(c) : c; }
+            for (int k = 0; k < N; k++) { int i = tc[k], row = i >> 3, col = i & 7; char c = row == 1 || row == 6 ? 'p' : (whiteBottom ? "rnbqkbnr" : "rnbkqbnr").charAt(col); tc[k] = row > 3 == whiteBottom ? Character.toUpperCase(c) : c; }
             ready = true; return true;
         }
 
@@ -127,7 +138,7 @@ public class Vision {
             boolean[] m = new boolean[S * S]; int n = 0; for (int k = 0; k < S * S; k++) if (dist(p, k * 3, bg[q], k * 3, d) > T) { m[k] = true; n++; }
             cost[0] = 0; if (n < S * S * .035f) return '.';
             float best = 9; char bc = '?';
-            for (int t = 0; t < 32; t++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { float c = 0; int u = 0;
+            for (int t = 0; t < N; t++) for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) { float c = 0; int u = 0;
                 for (int y = 1; y < S - 1; y++) for (int x = 1; x < S - 1; x++) { int a = y * S + x, b = (y + dy) * S + x + dx; if (m[a] && tm[t][b]) { u++; c += Math.min(110, dist(p, a * 3, tp[t], b * 3, Z)) / 110 * .9f; } else if (m[a] || tm[t][b]) { u++; c++; } }
                 c /= Math.max(1, u); if (c < best) { best = c; bc = tc[t]; } }
             cost[0] = best; if (best < .45f) return bc;

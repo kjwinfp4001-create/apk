@@ -185,7 +185,7 @@ class AutoService : AccessibilityService() {
     private fun again(g: Int, ms: Long = 350) { h.postDelayed({ scan(g) }, ms) }
 
     private fun judge(g: Int, b: String?, err: String) {
-        if (b == null) { seen = null; if (++bad == 8) say(err.ifEmpty { "판이 안 읽힘 · 기다리는 중" }); if (bad > 60) { stop("인식 실패 → 자동 정지. 판 위치를 다시 맞춰 줘"); return }; again(g, 600); return }
+        if (b == null) { seen = null; if (++bad == 8) say(err.ifEmpty { "판이 안 읽힘 · 기다리는 중" }); if (bad > 60) { stop("판이 안 보임 → 자동 정지 (대국이 끝났거나 판 위치가 틀어짐)"); return }; again(g, 600); return }
         bad = 0
         if (b != seen) { seen = b; same = 1; again(g); return }
         if (++same < 2) { again(g); return }
@@ -202,6 +202,7 @@ class AutoService : AccessibilityService() {
             base = want; want = null; fail = 0
             Log.i(TAG, "played $count")
         }
+        if (st.game == 2) Track.five(b, st.size).let { if (it != '0') { stop(if (it == '0' + me) "이겼다! ${count}수 둠" else "졌다 · ${count}수 둠"); return } }
         if (first) { first = false; if (!begin(b)) { base = b } }
         if (b == base) { say("상대 기다리는 중 · ${count}수 둠"); again(g, 450); return }
         // 새 판이 시작됐으면 처음부터
@@ -239,7 +240,7 @@ class AutoService : AccessibilityService() {
                 if (pass) { stop("통과할 차례 → 앱에서 통과를 눌러 줘"); return@post }
                 if (mv == null) { stop("대국 끝 · ${count}수 둠"); return@post }
                 before = b; move = mv; idx = at; tries = 0
-                want = if (st.game == 0) String(Track.apply(b.toCharArray(), mv)) else StringBuilder(b).also { it.setCharAt(at, '0' + me) }.toString()
+                want = if (st.game == 0) String(Track.apply(b.toCharArray(), mv)) else if (st.game == 1) Track.goPlay(b, n, at, '0' + me) else StringBuilder(b).also { it.setCharAt(at, '0' + me) }.toString()
                 say("${if (st.game == 0) "${mv.substring(0, 2)} → ${mv.substring(2, 4)}" else if (st.game == 1) mv else "${at % n + 1}열 ${at / n + 1}줄"} · 내 승률 ${(rate * 100).toInt()}%")
                 tap(g)
             }
