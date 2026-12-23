@@ -42,6 +42,9 @@ def seal(im,part=None):
     b=max(g,key=len); m=b[len(b)//2]; return (rows[b[1]][0]+rows[b[1]][1])/2,(b[0]+b[-1])/2
 sh('install','-r','SeaBoard.apk'); sh('install','-r','AutoBoard.apk'); sh('shell','settings','put','global','hide_error_dialogs','1'); sh('shell','settings','put','global','window_animation_scale','0'); sh('shell','settings','put','global','transition_animation_scale','0')
 time.sleep(30)
+def boom(t,v,tb):
+    import traceback; traceback.print_exception(t,v,tb); shot('오류'); sheet(); print(sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardengine:*').decode(errors='replace')[-3000:],flush=True)
+sys.excepthook=boom
 SVC='com.example.autoboard/com.example.autoboard.AutoService'; res={}
 for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),('pass','바둑',1),('omok','오목',2)):
     sh('shell','settings','put','secure','enabled_accessibility_services','""'); sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame')
@@ -49,7 +52,11 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     tap(*find(name+'*')); tap(*find('쉬움')); 
     if game=='black': tap(*find('흑'))
     if gi==1: tap(*find('9줄'))
-    tap(*find('대국 시작')); time.sleep(3); im=shot(game+'_new')
+    tap(*find('대국 시작'))
+    COL=[(0xa4,0xdc,0xd8),(0x3d,0x7f,0xa8)] if gi==0 else [(0xc9,0x9f,0x6b)] if gi==1 else [(0x5a,0xb3,0xad)]
+    for _ in range(12):
+        time.sleep(3); im=shot(game+'_new')
+        if box(im,COL): break
     if gi==0:
         b=box(im,[(0xa4,0xdc,0xd8),(0x3d,0x7f,0xa8)]); c=(b[2]-b[0])/8; r=[b[0],b[1],b[2],b[1]+c*8]
     else:
