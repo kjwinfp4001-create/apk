@@ -307,8 +307,11 @@ class AutoService : AccessibilityService() {
                 if (tries < 3) { tap(g); return }
                 say("눌러도 안 둬짐 · 상대 차례면 기다리는 중"); base = b; want = null; again(g, 800); return
             }
-            val done = if (st.game == 0) b[Track.sq(move)] != before!![Track.sq(move)] && (move.length < 5 || b[Track.sq(move.substring(2))] != (if (me == 1) 'P' else 'p')) else b[idx] == '0' + me || b.indices.any { b[it] == '0' + (3 - me) && before!![it] != b[it] }   // 두자마자 따였어도 상대가 뒀으면 된 것
-            if (!done) { again(g); return }
+            val done = if (st.game == 0) b[Track.sq(move)] != before!![Track.sq(move)] && (move.length < 5 || b[Track.sq(move.substring(2))] != (if (me == 1) 'P' else 'p')) else true      // 바둑·오목: 두 번 똑같이 읽힌 판이 전과 다르면 둔 것 (두자마자 되따여도)
+            if (!done) {
+                // 오래 어긋나 있으면 지금 판을 기준으로 다시 생각
+                if (System.currentTimeMillis() - tapAt > 10000 && move.length < 5) { Log.i(TAG, "판을 다시 봄"); want = null; base = null; track = null } 
+                again(g); return }
             count++;             // 승진: 다른 기물을 골랐어도 고른 대로 따라감
             if (move.length == 5) { val t = Track.sq(move.substring(2)); if (b[t] != '.' && b[t].isUpperCase() == (me == 1)) { want = StringBuilder(want!!).also { it.setCharAt(t, b[t]) }.toString(); move = move.take(4) + b[t].lowercaseChar() } }
             if (st.game == 0) track?.see(want!!.toCharArray()); finishTodo(); base = want; want = null; fail = 0
