@@ -21,6 +21,7 @@ R="$W/rapfi"
 if [ ! -d "$R" ]; then
   git init -q "$R"; git -C "$R" fetch -q --depth 1 https://github.com/dhbloo/rapfi 1387d11312190ec66665d361ff07a7c70221b78a; git -C "$R" checkout -q FETCH_HEAD
   git -C "$R" submodule update --init --depth 1 Networks
+  git -C "$R" apply "$ROOT/native/rapfi-no33.patch"      # 3·3 금지를 엔진이 알게
 fi
 # 안드로이드는 pthread가 libc 안에 있어서 빈 파일로 대신함
 mkdir -p "$W/stub"; [ -f "$W/stub/libpthread.a" ] || llvm-ar rc "$W/stub/libpthread.a"
@@ -31,11 +32,12 @@ for V in arm64-v8a:librapfi:USE_NEON arm64-v8a:librapfi_dot:USE_NEON_DOTPROD x86
   cmake --build "$W/rb-$ABI-$NAME" -j"$(nproc)"
   cp "$W/rb-$ABI-$NAME/pbrain-rapfi" "$ROOT/src/main/jniLibs/$ABI/$NAME.so"; llvm-strip "$ROOT/src/main/jniLibs/$ABI/$NAME.so"
 done
-cp "$R/Networks/mix9svq/mix9svqfreestyle_bsmix.bin.lz4" "$R"/Networks/mix9svq/mix9svqrenju_*.lz4 "$R/Networks/classical/model210901.bin" "$ROOT/src/main/assets/engine/"
-# 안 쓰는 '정확히 다섯' 규칙은 뺌
+cp "$R/Networks/mix9svq/mix9svqfreestyle_bsmix.bin.lz4" "$R/Networks/classical/model210901.bin" "$ROOT/src/main/assets/engine/"
+# 안 쓰는 규칙(정확히 다섯·렌주) 모델은 뺌
 python3 - "$R/Networks/config-example/config.toml" "$ROOT/src/main/assets/engine/rapfi.toml" <<'P'
 import sys
 s=open(sys.argv[1],encoding='utf-8').read(); a='[[model.evaluator.weights]]\nweight_file = "mix9svqstandard_bs15.bin.lz4"\n'; assert a in s
-open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,''))
+b='[[model.evaluator.weights]]\nweight_file_black = "mix9svqrenju_bs15_black.bin.lz4"\nweight_file_white = "mix9svqrenju_bs15_white.bin.lz4"\n'; assert b in s
+open(sys.argv[2],'w',encoding='utf-8').write(s.replace(a,'').replace(b,''))
 P
 ls -la "$ROOT/src/main/assets/engine" "$ROOT"/src/main/jniLibs/*

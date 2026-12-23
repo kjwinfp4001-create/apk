@@ -11,8 +11,8 @@ class Reply(val move: String?, val win: Double, val lead: Double? = null, /** �
 
 /** 체스(Stockfish 11) · 바둑(KataGo) 엔진을 따로 실행해서 말을 주고받음. 메인 스레드에서 부르지 말 것 */
 class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfish + 큰 바둑 모델 */ private val strong: Boolean = false) {
-    private class Proc(cmd: List<String>, dir: File) {
-        private val p = ProcessBuilder(cmd).directory(dir).redirectErrorStream(true).start()
+    private class Proc(cmd: List<String>, dir: File, env: Map<String, String> = emptyMap()) {
+        private val p = ProcessBuilder(cmd).also { it.environment().putAll(env) }.directory(dir).redirectErrorStream(true).start()
         private val out: BufferedWriter = p.outputStream.bufferedWriter()
         private val q = LinkedBlockingQueue<String>()
         init {
@@ -37,7 +37,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
     private var sfNew: Proc? = null; private var newBad = false; private var sfHash = 0
     private val hard = (cores * 3 / 4).coerceIn(1, 6)
     private var kata: Proc? = null; private var kataNet = ""
-    private var rap: Proc? = null; private var rapSize = 0
+    private var rap: Proc? = null; private var rapSize = 0; private var rapBan = 0
     /** 무적이 안 돌아 내려갔는지 (바둑 큰 모델 / 오목 Rapfi) */
     @Volatile var godGoBad = false; private set
     @Volatile var godOmokBad = false; private set
@@ -167,10 +167,12 @@ nnMutexPoolSizePowerOfTwo = 12
     fun omok(n: Int, b: String, me: Int, ban: Boolean, block: List<Int>, ms: Int): Pair<Int, Double>? {
         if (godOmokBad || !has("rapfi.toml")) return null
         return try {
-            val p = rap ?: openRapfi().also { rap = it; rapSize = 0 }
+            // 3·3을 못 두는 색: 1 흑 2 백 3 둘 다. 상대가 백이면 금지가 아닐 수도 있으니 둘 수 있다고 봄
+            val no33 = if (!ban) 0 else if (me == 1) 1 else 3
+            if (rapBan != no33) { rap?.kill(); rap = null; rapBan = no33 }
+            val p = rap ?: openRapfi(no33).also { rap = it; rapSize = 0 }
             if (rapSize != n) { p.send("START $n"); while (true) { val s = p.line(60000); if (s.startsWith("OK")) break; if (s.startsWith("ERROR")) throw IllegalStateException(s) }; rapSize = n }
-            // 금수 규칙(렌주)은 내가 흑일 때만. 백이면 흑의 4·4도 막아야 하니 자유 규칙으로 봄
-            p.send("INFO rule ${if (ban && me == 1 && n == 15) 4 else 0}"); p.send("INFO timeout_turn $ms"); p.send("INFO timeout_match 0")
+            p.send("INFO rule 0"); p.send("INFO timeout_turn $ms"); p.send("INFO timeout_match 0")
             p.send("YXBLOCKRESET"); if (block.isNotEmpty()) p.send(block.joinToString("\n", "YXBLOCK\n", "\nDONE") { "${it % n},${it / n}" })
             val x = b.indices.filter { b[it] == '1' }; val y = b.indices.filter { b[it] == '2' }; val sb = StringBuilder("BOARD\n")
             // 첫 돌은 흑으로 치므로 흑부터 번갈아 적음
@@ -187,11 +189,11 @@ nnMutexPoolSizePowerOfTwo = 12
             @Suppress("UNREACHABLE_CODE") null
         } catch (e: Exception) { android.util.Log.e("boardengine", "오목 엔진", e); rap?.kill(); rap = null; godOmokBad = true; null }
     }
-    private fun openRapfi(): Proc {
+    private fun openRapfi(no33: Int): Proc {
         val dir = File(ctx.filesDir, "rapfi").apply { mkdirs() }
         for (f in ctx.assets.list("engine")!!) if (f.endsWith(".lz4") || f == "model210901.bin" || f == "rapfi.toml") ctx.assets.open("engine/$f").use { i -> val o = File(dir, f); if (o.length() != i.available().toLong()) o.outputStream().use { i.copyTo(it) } }
         val dot = runCatching { File("/proc/cpuinfo").readText().contains("asimddp") }.getOrDefault(false) && File("$lib/librapfi_dot.so").exists()
-        return Proc(listOf(if (dot) "$lib/librapfi_dot.so" else "$lib/librapfi.so", "--config", File(dir, "rapfi.toml").path), dir).also { it.send("INFO thread_num $hard"); it.send("INFO max_memory 300000000") }
+        return Proc(listOf(if (dot) "$lib/librapfi_dot.so" else "$lib/librapfi.so", "--config", File(dir, "rapfi.toml").path), dir, if (no33 == 0) emptyMap() else mapOf("RAPFI_NO33" to "$no33")).also { it.send("INFO thread_num $hard"); it.send("INFO max_memory 300000000") }
     }
 
     fun close() { sf?.kill(); sfNew?.kill(); kata?.kill(); rap?.kill(); sf = null; sfNew = null; kata = null; rap = null }

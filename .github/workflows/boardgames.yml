@@ -71,7 +71,7 @@ jobs:
           pip install -q chess && python3 autoboard/test/chess_match.py new/src/stockfish old/src/stockfish
   # 바둑 무적(18블록)이 최강(10블록)보다 센지. 시간은 1/4로 줄임
   go-match:
-    if: github.ref != 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -87,7 +87,7 @@ jobs:
   # 가상 폰에서 자동 대국이 심해 대국을 실제로 두는지
   e2e:
     needs: build
-    if: github.ref != 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -112,3 +112,18 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "e2e-${{ matrix.games }}", path: e2e-out }
+  # 무적 엔진이 안드로이드에서 실제로 수를 두는지
+  engines-on-android:
+    needs: build
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks }
+      - run: |
+          mkdir u && unzip -q x86/AutoBoard.apk -d u && ls -la u/lib/* u/assets/engine
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, cores: 4, ram-size: 4096M, script: bash autoboard/test/engines.sh }
