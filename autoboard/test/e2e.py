@@ -71,26 +71,20 @@ for game,name,gi in(x for x in(('chess','체스',0),('black','체스',0),('go','
     sh('shell','settings','put','secure','enabled_accessibility_services',SVC); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
     sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(3); p=seal(shot(game+'_auto')); tap(*p); time.sleep(1); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(2)
     im=shot(game+'_panel'); p=seal(im); d=im.width/411*1.0; tap(*p)
+    time.sleep(1); im=shot(game+'_color')
+    if game=='lose':     # 색 고르기를 끄고 다시 시작 → 알아서
+        q=seal(im); tap(q[0]+126*d,q[1]+100*d); tap(*seal(shot('색끔')))
+    else:                # 흑/백 단추는 시작 단추 위에 생김
+        white=game=='chess' or (game=='go' and 'black' in res); q=seal(im); tap(q[0]+(141 if white else 14)*d,q[1]-52*d)
     time.sleep(5); q=seal(shot(game+'_run')); p=q or p     # 창이 판을 피해 옮겨 갔을 수 있음
     if game=='black':   # 최소화 → 다시 크게 → 실력 바꾸기(최강→쉬움→보통)
         tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
-    for i in range({'chess':4,'go':4,'pass':13,'omok':3,'lose':6,'black':3}.get(game,6)):
+    for i in range({'chess':4,'go':4,'pass':13,'omok':5,'lose':6,'black':3}.get(game,6)):
         time.sleep(14); shot(f'{game}_{i}')
         if game=='pass':
             g=sh('logcat','-d','-s','autoboard:*').decode(errors='replace')
             if '할 일: 통과' in g: break
             if '할 일: 상대가' in g and not g.rstrip().endswith('상대 통과'): tap(p[0]+60*d,p[1]-52*d); time.sleep(4); shot('pass_tap')
-    if game=='omok':    # 이긴 뒤 '다시 두기'를 녹화 → 다음 판부터 스스로
-        GOLD=[(0xff,0xc9,0x4d)]
-        for _ in range(12):
-            if '기록 저장' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace') and box(shot('끝'),GOLD): break
-            time.sleep(4)
-        p=seal(shot('끝2')) or p
-        tap(p[0]+168*d,p[1]+100*d); time.sleep(1); im=shot('녹화'); b=box(im,GOLD); print('다시 두기',b,flush=True); tap((b[0]+b[2])/2,(b[1]+b[3])/2); time.sleep(2); im=shot('녹화2'); tap(*seal(im)); time.sleep(2); im=shot('녹화3'); tap(*seal(im))
-        for i in range(24):
-            time.sleep(6); g=sh('logcat','-d','-s','autoboard:*').decode(errors='replace')
-            if i%5==0: shot('반복')
-            if '새 판 보임' in g and g.count('기록 저장')>=3: break
     if game=='lose':
         for _ in range(25):
             if '분석 끝' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace'): break
@@ -111,7 +105,8 @@ def need(g,name,ok):
 need('chess','승진',lambda L:re.search('자동 승진 누름.*played',L,re.S))
 need('pass','통과',lambda L:'할 일: 통과' in L)
 need('lose','기록',lambda L:'기록 저장 패' in L and '분석 끝' in L)
-need('omok','반복',lambda L:'자동으로 다시 시작' in L and '새 판 보임' in L and L.count('기록 저장')>=2)
+need('omok','색',lambda L:'내 색 흑' in L)
+need('lose','색 자동',lambda L:'내 색 자동' in L and '색 고르기 false' in L)
 need('black','창',lambda L:'최소화' in L and '크게' in L and '실력 ' in L)
 for g in res: need(g,g+' 판 찾기',lambda L:'판 찾음' in L)
 sys.exit('부족: '+str(bad) if bad else 0)
