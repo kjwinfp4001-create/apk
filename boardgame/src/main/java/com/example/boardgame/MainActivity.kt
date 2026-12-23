@@ -38,6 +38,11 @@ class MainActivity : Activity() {
                     return try { WebResourceResponse(type, "utf-8", assets.open("www/$f")) }
                     catch (e: Exception) { WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null, "".byteInputStream()) }
                 }
+                /** 가상 폰 시험용: 정해진 체스 수순에서 시작 */
+                override fun onPageFinished(v: WebView, u: String) {
+                    val m = intent.getStringExtra("moves") ?: return
+                    if (Regex("[a-h1-8qrbn ]+").matches(m)) v.evaluateJavascript("start({game:'chess',level:0,me:0,moves:'$m'.split(' ')})", null)
+                }
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = r.url.host != HOST
             }
         }

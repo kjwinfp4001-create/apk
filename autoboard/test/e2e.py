@@ -40,22 +40,22 @@ def seal(im,part=None):
     ys=sorted(rows); g=[[ys[0]]]
     for y in ys[1:]: (g[-1].append(y) if y-g[-1][-1]<=60 else g.append([y]))
     b=max(g,key=len); m=b[len(b)//2]; return (rows[b[1]][0]+rows[b[1]][1])/2,(b[0]+b[-1])/2
-sh('install','-r','SeaBoard.apk'); sh('install','-r','AutoBoard.apk'); sh('shell','settings','put','global','window_animation_scale','0'); sh('shell','settings','put','global','transition_animation_scale','0')
+sh('install','-r','SeaBoard.apk'); sh('install','-r','AutoBoard.apk'); sh('shell','settings','put','global','hide_error_dialogs','1'); sh('shell','settings','put','global','window_animation_scale','0'); sh('shell','settings','put','global','transition_animation_scale','0')
 time.sleep(30)
 SVC='com.example.autoboard/com.example.autoboard.AutoService'; res={}
-for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),('omok','오목',2)):
+for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),('pass','바둑',1),('omok','오목',2)):
     sh('shell','settings','put','secure','enabled_accessibility_services','""'); sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame')
     sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(6); shot(game+'_home')
     tap(*find(name+'*')); tap(*find('쉬움')); 
     if game=='black': tap(*find('흑'))
-    if game=='go': tap(*find('9줄'))
+    if gi==1: tap(*find('9줄'))
     tap(*find('대국 시작')); time.sleep(3); im=shot(game+'_new')
     if gi==0:
         b=box(im,[(0xa4,0xdc,0xd8),(0x3d,0x7f,0xa8)]); c=(b[2]-b[0])/8; r=[b[0],b[1],b[2],b[1]+c*8]
     else:
-        b=box(im,[(0xc9,0x9f,0x6b)] if game=='go' else [(0x5a,0xb3,0xad)]); u=(b[2]-b[0])/384; n,U=(9,40) if game=='go' else (15,25); o=192-(n-1)*U/2; c=U*u; r=[b[0]+o*u,b[1]+o*u,b[2]-o*u,b[1]+(384-o)*u]
+        b=box(im,[(0xc9,0x9f,0x6b)] if gi==1 else [(0x5a,0xb3,0xad)]); u=(b[2]-b[0])/384; n,U=(9,40) if gi==1 else (15,25); o=192-(n-1)*U/2; c=U*u; r=[b[0]+o*u,b[1]+o*u,b[2]-o*u,b[1]+(384-o)*u]
     print(name,'판',r,flush=True); q=[r[0]+c*.2,r[1]-c*.25,r[2]-c*.2,r[3]+c*.2]
-    xml=f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><int name="game" value="{gi}" /><int name="level" value="2" /><int name="goSize" value="9" /><string name="rect{gi}{'' if gi==0 else '_9' if gi==1 else '_15'}">{','.join(f'{v:.1f}' for v in q)}</string></map>'''
+    xml=f'''<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map><int name="game" value="{gi}" /><int name="level" value="{1 if game=='pass' else 2}" /><int name="goSize" value="9" /><string name="rect{gi}{'' if gi==0 else '_9' if gi==1 else '_15'}">{','.join(f'{v:.1f}' for v in q)}</string></map>'''
     sh('shell','run-as com.example.autoboard sh -c "mkdir -p shared_prefs; cat > shared_prefs/auto.xml"',inp=xml.encode())
     sh('shell','settings','put','secure','enabled_accessibility_services',SVC); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
     sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(3); p=seal(shot(game+'_auto')); tap(*p); time.sleep(1); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(2)
@@ -70,10 +70,17 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     if game=='black':   # 최소화 → 다시 크게 → 실력 바꾸기(최강→쉬움→보통)
         time.sleep(3); tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
     if game=='omok': time.sleep(2); tap(p[0]+182*d,p[1]-52*d)
-    for i in range(9): time.sleep(14); shot(f'{game}_{i}')
+    for i in range({'chess':3,'go':4,'pass':10,'omok':4}.get(game,6)):
+        time.sleep(14); shot(f'{game}_{i}')
+        if game=='pass' and '할 일: 통과' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace'): break
+    if game=='chess':   # 승진: 폰이 a7에 있는 판을 띄움
+        tap(*p); time.sleep(1); sh('shell','am','force-stop','com.example.boardgame'); sh('shell',"am start -n com.example.boardgame/.MainActivity --es moves 'a2a4 b7b5 a4b5 a7a6 b5a6 h7h6 a6a7 h6h5'"); time.sleep(6); im=shot('promo0')
+        tap(p[0]+182*d,p[1]-52*d); tap(p[0]+182*d,p[1]-52*d); tap(*p); time.sleep(2); tap(p[0]+182*d,p[1]-52*d); time.sleep(9); im=shot('promo1')
+        u=im.width/390; tap(86*u,((r[1]-129*u)+(im.height-63))/2+20*u); time.sleep(1); shot('promo2'); time.sleep(12); shot('promo3')
     log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-6000:],flush=True)
     k=[int(v) for v in re.findall(r'played (\d+)',log)]; res[game]=(max(k) if k else 0,'대국 끝' in log or '이겼다' in log)
 sheet()
 print('결과',res); bad=[n for n,(k,e) in res.items() if k<5]
+C=open(OUT+'/chess.log').read(); bad+=[] if re.search('할 일: 퀸.*할 일 끝.*played',C,re.S) else ['승진']; bad+=[] if '할 일: 통과' in open(OUT+'/pass.log').read() else ['통과']
 L=open(OUT+'/black.log').read(); bad+=[] if '최소화' in L and '실력 보통' in L else ['창']
 sys.exit('부족: '+str(bad) if bad else 0)
