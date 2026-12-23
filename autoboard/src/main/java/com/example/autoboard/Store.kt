@@ -16,8 +16,6 @@ class Store(c: Context) {
     var ban: Boolean get() = p.getBoolean("ban", true); set(v) { p.edit().putBoolean("ban", v).apply() }
     val size get() = if (game == 1) goSize else omokSize
     var mini: Boolean get() = p.getBoolean("mini", false); set(v) { p.edit().putBoolean("mini", v).apply() }
-    /** 판 자동 맞추기 */
-    var fit: Boolean get() = p.getBoolean("fit", true); set(v) { p.edit().putBoolean("fit", v).apply() }
     /** 시작할 때 내 색 물어보기. 끄면 알아서 알아봄 */
     var askColor: Boolean get() = p.getBoolean("askColor", true); set(v) { p.edit().putBoolean("askColor", v).apply() }
     /** 판 네모 (게임·크기마다 따로): 왼 위 오 아래 */

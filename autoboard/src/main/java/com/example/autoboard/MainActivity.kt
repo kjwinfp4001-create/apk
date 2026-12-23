@@ -64,7 +64,6 @@ class MainActivity : Activity() {
         if (st.game == 1) row("판 크기", "${st.goSize}줄") { st.goSize = when (st.goSize) { 19 -> 9; 9 -> 13; else -> 19 } }
         if (st.game == 2) { row("판 크기", "${st.omokSize}줄") { st.omokSize = if (st.omokSize == 15) 19 else if (st.omokSize == 19) 13 else 15 }
             row("3·3 금지", if (st.ban) "켬" else "끔") { st.ban = !st.ban } }
-        row("판 자동 맞추기", if (st.fit) "켬" else "끔") { st.fit = !st.fit }
         row("시작할 때 색 고르기", if (st.askColor) "켬" else "끔 (자동)") { st.askColor = !st.askColor }
         val on = enabled()
         col.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
