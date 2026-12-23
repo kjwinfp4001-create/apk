@@ -10,6 +10,10 @@ public class Learn {
         List<Integer> f = new ArrayList<>(), t = new ArrayList<>();
         for (int i = 0; i < 64; i++) { char x = a.charAt(i), y = b.charAt(i); if (x == y) continue;
             if (x != '.' && Character.isUpperCase(x) == white) f.add(i); if (y != '.' && Character.isUpperCase(y) == white) t.add(i); }
+        // 다른 쪽 기물은 잡힌 것(도착 칸·앙파상 칸) 말고는 그대로여야 함
+        for (int i = 0; i < 64; i++) { char x = a.charAt(i), y = b.charAt(i); if (x == y) continue;
+            if (y != '.' && Character.isUpperCase(y) != white) return null;
+            if (x != '.' && Character.isUpperCase(x) != white && !t.contains(i) && !(t.size() == 1 && f.size() == 1 && Character.toLowerCase(x) == 'p' && Character.toLowerCase(a.charAt(f.get(0))) == 'p' && i == ((f.get(0) & 56) | (t.get(0) & 7)))) return null; }
         int k = white ? 60 : 4; char K = white ? 'K' : 'k';
         if (a.charAt(k) == K && b.charAt(k) != K && f.size() == 2) { if (b.charAt(k + 2) == K && f.contains(k + 3)) return Track.nm(k) + Track.nm(k + 2); if (b.charAt(k - 2) == K && f.contains(k - 4)) return Track.nm(k) + Track.nm(k - 2); }
         if (f.size() != 1 || t.size() != 1) return null;
