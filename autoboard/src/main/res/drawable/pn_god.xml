@@ -1,0 +1,5 @@
+<!-- 무적 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M3 18 V7 L8 11.5 L12 4 L16 11.5 L21 7 V18 Z" android:fillColor="#FFA3231B" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+    <path android:pathData="M3 19.5 H21 V22 H3 Z" android:fillColor="#FFA3231B" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+</vector>

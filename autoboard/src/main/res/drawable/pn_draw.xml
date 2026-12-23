@@ -1,0 +1,4 @@
+<!-- 비겼어 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4 7 H20 V10.5 H4 Z M4 13.5 H20 V17 H4 Z" android:fillColor="#FF18211E" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+</vector>

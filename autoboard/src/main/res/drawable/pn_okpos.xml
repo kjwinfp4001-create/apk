@@ -1,0 +1,5 @@
+<!-- 버튼 위치 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M3 8 H21 V16 H3 Z" android:strokeColor="#FF18211E" android:strokeWidth="2" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+    <path android:pathData="M12 2 V22 M8 12 H16" android:strokeColor="#FFA3231B" android:strokeWidth="2" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+</vector>
