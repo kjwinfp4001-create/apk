@@ -114,7 +114,8 @@ class GameActivity : Page() {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             val w = width.toFloat(); val b = fr[at]; val m = r.mistakes.find { it.ply == at }; val prev = if (m == null && at > 0) r.plies[at - 1].m else null
-            if (r.game == 0) { val s = w / 8; val f = r.me == 2; fun xy(q: Int): Pair<Float, Float> { val k = if (f) 63 - q else q; return k % 8 * s to k / 8 * s }
+            if (r.game == 0) { val s = w / 8; val f = r.me == 2
+                fun xy(q: Int): Pair<Float, Float> { val k = if (f) 63 - q else q; return k % 8 * s to k / 8 * s }
                 fun sqs(v: String?) = if (v == null || v.length < 4) emptyList() else listOf(Track.sq(v), Track.sq(v.substring(2)))
                 for (i in 0 until 64) { val (x, y) = xy(i); p.style = Paint.Style.FILL; p.color = if (i in sqs(prev)) Color.rgb(222, 205, 140) else if ((i % 8 + i / 8) % 2 == 1) Color.rgb(127, 143, 136) else Color.rgb(223, 229, 226); c.drawRect(x, y, x + s, y + s, p)
                     val k = b[i]; if (k != '.') { val t = "♚♛♜♝♞♟"["kqrbnp".indexOf(k.lowercaseChar())] + "\uFE0E"; p.textSize = s * .82f; p.textAlign = Paint.Align.CENTER; val yy = y + s * .79f; p.style = Paint.Style.STROKE; p.strokeWidth = s * .07f; p.color = INK; c.drawText(t, x + s / 2, yy, p); p.style = Paint.Style.FILL; p.color = if (k.isUpperCase()) Color.WHITE else INK; c.drawText(t, x + s / 2, yy, p) } }
@@ -131,7 +132,9 @@ class GameActivity : Page() {
     }
     inner class Graph : View(this@GameActivity) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        override fun onDraw(c: Canvas) { val w = r.wins ?: return; val W = width.toFloat(); val H = height.toFloat(); val n = maxOf(1, w.size - 1); fun x(i: Int) = i * W / n; fun y(v: Double) = (H - 6) * (1 - v.toFloat()) + 3
+        override fun onDraw(c: Canvas) { val w = r.wins ?: return; val W = width.toFloat(); val H = height.toFloat(); val n = maxOf(1, w.size - 1); 
+            fun x(i: Int): Float { return i * W / n }
+            fun y(v: Double): Float { return (H - 6) * (1 - v.toFloat()) + 3 }
             c.drawColor(PAPER); p.style = Paint.Style.STROKE; p.strokeWidth = dp(1).toFloat(); p.color = LINE; c.drawLine(0f, H / 2, W, H / 2, p)
             val q = Path(); for (i in w.indices) if (i == 0) q.moveTo(x(i), y(w[i])) else q.lineTo(x(i), y(w[i])); p.color = INK; p.strokeWidth = dp(2).toFloat(); c.drawPath(q, p)
             p.style = Paint.Style.FILL; p.color = SEAL; for (m in r.mistakes) c.drawRect(x(m.ply) - dp(4), y(w[m.ply]) - dp(4), x(m.ply) + dp(4), y(w[m.ply]) + dp(4), p); p.color = good; c.drawRect(x(at) - dp(1), 0f, x(at) + dp(1), H, p)
