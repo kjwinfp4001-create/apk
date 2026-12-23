@@ -343,7 +343,7 @@ class AutoService : AccessibilityService() {
             if (v == null) { stop("화면을 못 찍음 (캡처 막힌 앱?)"); return@shot }
             pool.execute {
                 if (g != gen) return@execute
-                var r = r0; var err = ""; var why = ""
+                var r: FloatArray = r0; var err = ""; var why = ""
                 val b: String? = try {
                     if (st.game == 0) {
                         var c = chess
