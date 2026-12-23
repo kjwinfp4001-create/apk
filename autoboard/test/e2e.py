@@ -21,6 +21,7 @@ def find(text):
                 a=list(map(int,re.findall(r'\d+',re.search(r'bounds="([^"]*)"',m[0])[1]))); return (a[0]+a[2])/2,(a[1]+a[3])/2
         w=re.search(r'text="Wait"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]',x)   # "응답 없음" 창 닫기
         if w: a=list(map(int,w.groups())); tap((a[0]+a[2])/2,(a[1]+a[3])/2)
+        if 'com.example.boardgame' not in x: sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(3)   # 가상 폰이 홈으로 튕기면 다시
         time.sleep(1.5)
     shot('못찾음'); sheet(); print(x[:1500]); raise SystemExit('못 찾음: '+text)
 def box(im,cols,tol=6):
@@ -57,6 +58,7 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     for _ in range(12):
         time.sleep(3); im=shot(game+'_new')
         if box(im,COL): break
+        if _%3==2: sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(4); tap(*find('이어하기'))   # 홈으로 튕겼으면 이어서
     if gi==0:
         b=box(im,[(0xa4,0xdc,0xd8),(0x3d,0x7f,0xa8)]); c=(b[2]-b[0])/8; r=[b[0],b[1],b[2],b[1]+c*8]
     else:
@@ -76,13 +78,22 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     print('맞춤',best,flush=True); tap(*best); time.sleep(4); im=shot(game+'_snap'); p=seal(im); tap(*p)
     if game=='black':   # 최소화 → 다시 크게 → 실력 바꾸기(최강→쉬움→보통)
         time.sleep(3); tap(p[0]+182*d,p[1]-52*d); shot('mini'); time.sleep(6); shot('mini2'); tap(p[0]+182*d,p[1]-52*d); shot('big'); tap(p[0]+141*d,p[1]+50*d); tap(p[0]+141*d,p[1]+50*d); shot('level')
-    if game=='omok': time.sleep(2); tap(p[0]+182*d,p[1]-52*d)
     for i in range({'chess':2,'go':3,'pass':13,'omok':3,'lose':6,'black':3}.get(game,6)):
         time.sleep(14); shot(f'{game}_{i}')
         if game=='pass':
             g=sh('logcat','-d','-s','autoboard:*').decode(errors='replace')
             if '할 일: 통과' in g: break
             if '할 일: 상대가' in g and not g.rstrip().endswith('상대 통과'): tap(p[0]+60*d,p[1]-52*d); time.sleep(4); shot('pass_tap')
+    if game=='omok':    # 이긴 뒤 '다시 두기'를 녹화 → 다음 판부터 스스로
+        GOLD=[(0xff,0xc9,0x4d)]
+        for _ in range(12):
+            if '기록 저장' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace') and box(shot('끝'),GOLD): break
+            time.sleep(4)
+        tap(p[0]+141*d,p[1]+100*d); time.sleep(1); im=shot('녹화'); b=box(im,GOLD); print('다시 두기',b,flush=True); tap((b[0]+b[2])/2,(b[1]+b[3])/2); time.sleep(2); im=shot('녹화2'); tap(*seal(im)); time.sleep(2); im=shot('녹화3'); tap(*seal(im))
+        for i in range(24):
+            time.sleep(6); g=sh('logcat','-d','-s','autoboard:*').decode(errors='replace')
+            if i%5==0: shot('반복')
+            if '새 판 보임' in g and g.count('기록 저장')>=3: break
     if game=='lose':
         for _ in range(25):
             if '분석 끝' in sh('logcat','-d','-s','autoboard:*').decode(errors='replace'): break
@@ -92,12 +103,13 @@ for game,name,gi in(('chess','체스',0),('black','체스',0),('go','바둑',1),
     if game=='chess':   # 승진: 폰이 a7에 있는 판을 띄움
         tap(*p); time.sleep(1); sh('shell','am','force-stop','com.example.boardgame'); sh('shell',"am start -n com.example.boardgame/.MainActivity --es moves 'a2a4 b7b5 a4b5 a7a6 b5a6 h7h6 a6a7 h6h5'"); time.sleep(6); im=shot('promo0')
         tap(p[0]+182*d,p[1]-52*d); tap(p[0]+182*d,p[1]-52*d); tap(*p); time.sleep(2); tap(p[0]+182*d,p[1]-52*d); time.sleep(9); im=shot('promo1')
-        u=im.width/390; tap(86*u,((r[1]-129*u)+(im.height-63))/2+20*u); time.sleep(1); shot('promo2'); time.sleep(12); shot('promo3')
-    log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-6000:],flush=True)
+        time.sleep(8); shot('promo3')
+    log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-9000:],flush=True)
     k=[int(v) for v in re.findall(r'played (\d+)',log)]; res[game]=(max(k) if k else 0,'대국 끝' in log or '이겼다' in log)
 sheet()
 print('결과',res); bad=[n for n,(k,e) in res.items() if k<4]
-C=open(OUT+'/chess.log').read(); bad+=[] if re.search('할 일: 퀸.*할 일 끝.*played',C,re.S) else ['승진']; bad+=[] if '할 일: 통과' in open(OUT+'/pass.log').read() else ['통과']
+C=open(OUT+'/chess.log').read(); bad+=[] if re.search('자동 승진 누름.*played',C,re.S) else ['승진']; bad+=[] if '할 일: 통과' in open(OUT+'/pass.log').read() else ['통과']
 Z=open(OUT+'/lose.log').read(); bad+=[] if '기록 저장 패' in Z and '분석 끝' in Z else ['기록']
+O=open(OUT+'/omok.log').read(); bad+=[] if '자동으로 다시 시작' in O and '새 판 보임' in O and O.count('기록 저장')>=2 else ['반복']
 L=open(OUT+'/black.log').read(); bad+=[] if '최소화' in L and '실력 보통' in L else ['창']
 sys.exit('부족: '+str(bad) if bad else 0)
