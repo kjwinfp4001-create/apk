@@ -32,8 +32,8 @@ abstract class Page : Activity() {
         background = android.graphics.drawable.GradientDrawable().apply { setColor(bg); setStroke(dp(2), if (bg == SEAL) SEAL else INK) }; setOnClickListener { f() } }
     protected fun lp(top: Int = 0, bottom: Int = 0, hh: Int = -2) = LinearLayout.LayoutParams(-1, if (hh < 0) hh else dp(hh)).apply { topMargin = dp(top); bottomMargin = dp(bottom) }
     protected fun row(vararg v: View) = LinearLayout(this).apply { gravity = Gravity.CENTER; for (x in v) addView(x, LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (childCount > 0) marginStart = dp(8) }) }
-    override fun onStart() { super.onStart(); AutoService.instance?.veil(true) }
-    override fun onStop() { AutoService.instance?.veil(false); super.onStop() }
+    override fun onStart() { super.onStart(); AutoService.own(1) }
+    override fun onStop() { AutoService.own(-1); super.onStop() }
     override fun onCreate(b: Bundle?) { super.onCreate(b)
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(14), dp(20), dp(24)) }
         window.setDecorFitsSystemWindows(false)

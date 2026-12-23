@@ -30,8 +30,9 @@ class MainActivity : Activity() {
             setOnApplyWindowInsetsListener { v, i -> val s = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()); v.setPadding(s.left, s.top, s.right, s.bottom); WindowInsets.CONSUMED }
         })
     }
-    override fun onResume() { super.onResume(); AutoService.instance?.veil(true); render() }
-    override fun onStop() { AutoService.instance?.veil(false); super.onStop() }
+    override fun onResume() { super.onResume(); render() }
+    override fun onStart() { super.onStart(); AutoService.own(1) }
+    override fun onStop() { AutoService.own(-1); super.onStop() }
 
     private fun text(s: String, size: Float, c: Int = INK, bold: Boolean = false) = TextView(this).apply { text = s; textSize = size; setTextColor(c); if (bold) typeface = serif }
     private fun enabled(): Boolean = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)

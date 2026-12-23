@@ -22,7 +22,7 @@ import kotlin.math.hypot
 
 /** 화면을 찍어 판을 읽고 → 계산하고 → 눌러 줌 */
 class AutoService : AccessibilityService() {
-    companion object { var instance: AutoService? = null; const val TAG = "autoboard" }
+    companion object { var instance: AutoService? = null; var shown = 0 /* 떠 있는 우리 화면 수 */; fun own(d: Int) { shown += d; instance?.veil() }; const val TAG = "autoboard" }
 
     private val h = Handler(Looper.getMainLooper())
     private val pool = Executors.newSingleThreadExecutor()
@@ -97,7 +97,7 @@ class AutoService : AccessibilityService() {
             askRow = LinearLayout(this).apply { for ((k, t) in listOf("이겼어", "졌어", "비겼어").withIndex()) addView(btn(t, INK, Color.WHITE) { val v = intArrayOf(1, 0, 2)[k]; msg = ""; finish(v, "직접 알려 줌") }, LinearLayout.LayoutParams(0, dp(44), 1f).apply { if (k > 0) marginStart = dp(6) }) }
             root.addView(askRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
-        lp.x = lp.x.coerceIn(0, maxOf(0, s.width() - lp.width)); panel = root; wm.addView(root, lp); refresh()
+        lp.x = lp.x.coerceIn(0, maxOf(0, s.width() - lp.width)); panel = root; wm.addView(root, lp); veil(); refresh()
         root.post { if (panel === root && running && covers()) { place(); runCatching { wm.updateViewLayout(root, lp) } }
             if (panel === root && lp.y + root.height > s.height() - dp(24)) { lp.y = maxOf(dp(30), s.height() - dp(24) - root.height); runCatching { wm.updateViewLayout(root, lp) } } }
     }
@@ -108,7 +108,7 @@ class AutoService : AccessibilityService() {
         lp.y = if (r == null) dp(60) else if (s.height() - r[3] - edge() > ph + dp(60)) (r[3] + edge() + dp(14)).toInt() else maxOf(dp(30), (r[1] - edge() - ph - dp(8)).toInt()) }
     private fun edge(): Float { val r = st.rect ?: return 0f; return if (st.game == 0) 0f else (r[2] - r[0]) / (st.size - 1) * .6f }
     /** 우리 앱 화면이 떠 있을 때는 창을 숨김 */
-    fun veil(on: Boolean) { panel?.visibility = if (on) View.GONE else View.VISIBLE }
+    fun veil() { panel?.visibility = if (shown > 0) View.GONE else View.VISIBLE }
     private fun hidePanel() { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
     private fun covers(): Boolean { val p = panel ?: return false; val lp = plp!!; val r = st.rect ?: return false; val e = edge()
         return lp.x < r[2] + e && lp.x + p.width > r[0] - e && lp.y < r[3] + e && lp.y + p.height > r[1] - e }
