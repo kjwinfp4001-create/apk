@@ -295,7 +295,6 @@ class AutoService : AccessibilityService() {
     private fun again(g: Int, ms: Long = 350) { h.postDelayed({ scan(g) }, ms) }
 
     private fun judge(g: Int, b: String?, err: String) {
-        val now = System.currentTimeMillis()
         if (b == null) { seen = null; if (++bad == 6 && todo == null) say(err.ifEmpty { badWhy }); if (bad == 10 && !lostAsked && want == null && base != null) { lostAsked = true; guessLost(g) }; if (bad > (if (todo == null) 60 else 500)) { stop("판이 안 보임 → 자동 정지 (대국이 끝났거나 판 위치가 틀어짐)"); return }; again(g, 600); return }
         bad = 0
         if (b != seen) { seen = b; same = 1; again(g); return }

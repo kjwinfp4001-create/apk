@@ -93,7 +93,7 @@ for game,name,gi in(x for x in(('chess','체스',0),('black','체스',0),('go','
         sh('shell','input','swipe','540','1900','540','500'); time.sleep(1); shot('판2')
     if game=='chess':   # 승진: 폰이 a7에 있는 판을 띄움
         p=seal(shot('승진전')) or p; tap(*p); time.sleep(1); sh('shell','am','force-stop','com.example.boardgame'); sh('shell',"am start -n com.example.boardgame/.MainActivity --es moves 'a2a4 b7b5 a4b5 a7a6 b5a6 h7h6 a6a7 h6h5'"); time.sleep(6); im=shot('promo0')
-        tap(p[0]+182*d,p[1]-52*d); tap(p[0]+182*d,p[1]-52*d); tap(*p); time.sleep(2); tap(p[0]+182*d,p[1]-52*d); time.sleep(9); im=shot('promo1')
+        tap(p[0]+182*d,p[1]-52*d); tap(p[0]+182*d,p[1]-52*d); tap(*p); time.sleep(1); q=seal(shot('승진색')); tap(q[0]+141*d,q[1]-52*d); time.sleep(1); q=seal(shot('승진시작')); tap(q[0]+182*d,q[1]-52*d); time.sleep(9); im=shot('promo1')
         time.sleep(20); shot('promo3')
     log=sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E','boardgame:*').decode(errors='replace'); open(f'{OUT}/{game}.log','w').write(log); print(log[-9000:],flush=True)
     k=[int(v) for v in re.findall(r'played (\d+)',log)]; res[game]=(max(k) if k else 0,'대국 끝' in log or '이겼다' in log)
