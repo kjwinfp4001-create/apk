@@ -50,10 +50,17 @@ ok('화면 사진이 전송됨', bool(seen) and seen[0][2], str(seen[:2]))
 sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '스타플레티나 더 월드'"); time.sleep(.35); shot('6-더월드'); time.sleep(1.5); shot('7-더월드중'); time.sleep(6); shot('8-더월드끝')
 plan[:] = [{'action': 'wait', 'risky': False, 'say': '기다리기'}] * 20
 say('기다려줘 봐'); time.sleep(2); ok('일하는 중', state() == 'RUN'); ok('멈춰', say('멈춰') == 'READY'); n = len(seen); time.sleep(4); ok('멈춘 뒤 더 안 함', len(seen) - n == 0, str(len(seen) - n)); shot('9-멈춘뒤손')
-say('기다려줘 봐'); time.sleep(2); sh('input keyevent 25'); time.sleep(.6); ok('볼륨 아래로 멈춤', say('음') == 'READY')
+say('기다려줘 봐'); time.sleep(2); adb('emu', 'event', 'send', 'EV_KEY:KEY_VOLUMEDOWN:1'); adb('emu', 'event', 'send', 'EV_KEY:KEY_VOLUMEDOWN:0'); time.sleep(.6); ok('볼륨 아래로 멈춤', say('음') == 'READY')
 plan[:] = [T(500, 500, True)]; say('뭐 눌러줘'); time.sleep(5); ok('아니라고 하면 안 함', say('아니') and (time.sleep(1.5) or say('음')) == 'READY')
 sh(f'am start -n {PKG}/.MainActivity'); time.sleep(2); shot('10-켜짐'); sh(f'input swipe {w//2} {h*2//5} {w//2} {h*2//5} 900'); time.sleep(2)
 ok('꾹 누르면 설정', 'SettingsActivity' in front(), front()); shot('11-설정')
 ui = sh('uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml'); ok('설정 글자 보임', '제미나이 무료 키' in ui)
 crash = adb('logcat', '-d', '-b', 'crash'); ok('튕김 없음', PKG not in crash, crash[-1500:])
+import glob, re, io, base64
+from PIL import Image
+f = sorted(glob.glob('shots/*.png'), key=lambda p: int(re.search(r'/(\d+)-', p)[1]))
+o = Image.new('RGB', (6 * 300, 2 * 670))
+for i, p in enumerate(f): o.paste(Image.open(p).convert('RGB').resize((296, 658)), (i % 6 * 300, i // 6 * 670))
+b = io.BytesIO(); o.save(b, 'JPEG', quality=72); t = base64.b64encode(b.getvalue()).decode()
+for i in range(0, len(t), 4000): print('IMG:' + t[i:i + 4000])
 print('실패:', bad); raise SystemExit(1 if bad else 0)
