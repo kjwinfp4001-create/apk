@@ -272,7 +272,7 @@ class AutoService : AccessibilityService() {
         val ch = st.ch; val icons = ch > 0 && t == null && !choosing && running; val end = done.takeIf { !running && !asking && !choosing && !chOpen }
         info.textSize = if (end != null) 18f else if (icons) 16f else info.textSize / resources.displayMetrics.scaledDensity
         chBtn.visibility = if (st.game == 0) View.VISIBLE else View.GONE; if (ch > 0) chBtn.set("챌린지: ${Challenge.name(ch, st.chPawn)}", R.drawable.pn_ch, INK) else chBtn.set("챌린지: 끔", R.drawable.pn_ch)
-        chGrid?.visibility = if (chOpen && st.game == 0 && !running) View.VISIBLE else View.GONE
+        chGrid?.visibility = if (chOpen && st.game == 0 && !running && !choosing) View.VISIBLE else View.GONE
         for ((k, x) in chIcons.withIndex()) if (k == ch) x.set(Challenge.NAMES[k], Store.CH[k], INK, PAPER) else x.set(Challenge.NAMES[k], Store.CH[k])
         plusBtn?.let { it.visibility = if (Challenge.plus(ch)) View.VISIBLE else View.GONE; it.background = box(if (st.chPawn) INK else PAPER, INK); it.contentDescription = "폰 승급"; it.invalidate() }
         val all = info.text.toString().split("\n", limit = 2); info.text = all[0]; sub.text = all.getOrElse(1) { "" }; if (icons) { info.text = chLine(ch, st.chPawn, INK, 24).append(if (rate >= 0) "  $rate%" else "").also { if (exc > 0) it.odds(exc, SEAL, Color.WHITE) }; if (bad < 8 && routine(msg)) sub.text = "" }
