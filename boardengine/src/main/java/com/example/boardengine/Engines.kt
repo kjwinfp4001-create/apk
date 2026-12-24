@@ -59,7 +59,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
                 if (sfRule != "off") p.send("setoption name Challenge value off")
                 if (sfRule != rule) p.send("setoption name Clear Hash")
                 sfRule = rule
-                if (rule != "off") return trap(p, fen, moves, t, rule)
+                if (rule != "off" && !rule.endsWith(" 1")) return trap(p, fen, moves, t, rule)      // 킹 산책은 원래 방식이 나음
                 return ask(p, fen, moves, "go movetime $t", t + 15000L, if (rule == "off") null else "setoption name Challenge value $rule")
             } catch (e: Exception) { android.util.Log.e("boardengine", "새 체스 엔진", e); sfNew?.kill(); sfNew = null; if (moves.isNotEmpty() && fen != null) throw e; newBad = true }   // 안 되는 폰이면 예전 엔진으로
         }

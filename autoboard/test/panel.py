@@ -15,7 +15,7 @@ def out():
     T=Image.new('RGB',(len(S)*411,914))
     for i,s in enumerate(S): T.paste(s.resize((411,914)),(i*411,0))
     b=io.BytesIO(); T.save(b,'JPEG',quality=70); print('IMG'+base64.b64encode(b.getvalue()).decode()+'END',flush=True)
-    print(sh('logcat','-d','-s','autoboard:*','AndroidRuntime:E').decode(errors='replace')[-2500:],flush=True)
+    print(sh('logcat','-d','-s','autoboard:*','boardengine:*','AndroidRuntime:E').decode(errors='replace')[-2500:],flush=True)
 import atexit; atexit.register(out)
 def find(text):
     for _ in range(30):
