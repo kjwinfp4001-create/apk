@@ -24,7 +24,7 @@ jobs:
           path: |
             autoboard/src/main/jniLibs
             autoboard/src/main/assets/engine
-          key: strong-${{ hashFiles('autoboard/native/build.sh') }}
+          key: strong-${{ hashFiles('autoboard/native/**') }}
       - if: steps.big.outputs.cache-hit != 'true'
         run: autoboard/native/build.sh
       - run: node boardgame/test/rules.test.js

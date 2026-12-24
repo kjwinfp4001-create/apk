@@ -33,6 +33,11 @@ public class Challenge {
             if (stuck && near) return true; }
         return false;
     }
+    /** 고른 기물을 다 잃었는지. 그 뒤로는 아무거나 두지만 챌린지는 실패 */
+    public static boolean lost(int ch, boolean pawn, String b, boolean white, Set<Integer> f) {
+        if (ch == 0 || ch > 5) return false; for (int i = 0; i < 64; i++) { char c = b.charAt(i), t = Character.toLowerCase(c); if (c == '.' || Character.isUpperCase(c) != white || f.contains(i)) continue; if (MOVE[ch].indexOf(t) >= 0 || (t == 'p' && pawn && plus(ch))) return false; }
+        return true;
+    }
     /** 킹이 상대 끝 줄에 닿았는지 */
     public static boolean far(String b, boolean white) { int k = b.indexOf(white ? 'K' : 'k'); return k >= 0 && (k >> 3) == (white ? 0 : 7); }
 }

@@ -25,7 +25,7 @@ object Analyzer {
     }
     /** 한 줄로 된 이유 */
     fun reason(r: Rec): String {
-        if (r.ch > 0) return if (r.result == 3) "" else "예외 ${r.exc}번"
+        if (r.ch > 0) return if (r.result == 3) "" else "예외 ${r.exc}번" + (if (r.dead) " · 고른 기물을 다 잃음" else if (r.ch == 7 && !r.walked) " · 킹이 끝 줄까지 못 감" else "")
         if (r.wins == null) return ""
         val m = r.mistakes.maxByOrNull { it.from - it.to } ?: return if (r.result == 0) "큰 실수 없이 조금씩 밀림" else "큰 실수 없음"
         return "${m.ply + 1}수 실수: ${Learn.name(r.game, r.size, r.frames()[m.ply], r.plies[m.ply].m)}, 승률 ${pc(m.from)} → ${pc(m.to)}"

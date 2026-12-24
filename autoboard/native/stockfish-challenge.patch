@@ -13,10 +13,10 @@ index e5c94df..cf9d16c 100644
  	nnue/nnue_accumulator.cpp nnue/nnue_misc.cpp nnue/network.cpp \
 diff --git a/src/challenge.cpp b/src/challenge.cpp
 new file mode 100644
-index 0000000..baf0f65
+index 0000000..f751b96
 --- /dev/null
 +++ b/src/challenge.cpp
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,54 @@
 +#include "challenge.h"
 +#include <algorithm>
 +#include <sstream>
@@ -55,9 +55,17 @@ index 0000000..baf0f65
 +    for (int t = PAWN; t <= KING; ++t) if (mask & (1 << t)) b |= pos.pieces(side, PieceType(t));
 +    return b & ~frozen;
 +}
++Value mated(const Position& pos, int ply) {
++    if (!on || pos.side_to_move() == side) return mated_in(ply);
++    if (walk) return VALUE_DRAW;                                 // 산책을 마치기 전 메이트는 성공이 아님
++    return need && !movable(pos) ? Value(25000) : mated_in(ply);     // 고른 기물을 다 버리고 이기는 것도 성공이 아님
++}
 +int bonus(const Position& pos) {
-+    if (walk) { int r = relative_rank(side, pos.square<KING>(side)); return r * 90 + (r == RANK_8 ? 900 : 0); }
-+    Bitboard b = movable(pos); if (need && !b) return -4000;      // 고른 기물을 다 잃으면 챌린지는 끝
++    if (walk) {      // 상대 기물이 줄어들수록 킹을 더 적극적으로 보냄
++        int r = relative_rank(side, pos.square<KING>(side)), left = std::min(8300, int(pos.non_pawn_material(~side)));
++        int w = 40 + (8300 - left) * 1400 / 8300; return r * w + (r == RANK_8 ? 3 * w : 0);
++    }
++    Bitboard b = movable(pos); if (need && !b) return -25000;      // 고른 기물을 다 잃으면 챌린지는 끝
 +    int v = 0; b &= ~pos.pieces(PAWN); if (mask & (1 << KING)) return 0;
 +    while (b) v += PieceValue[pos.piece_on(pop_lsb(b))] * 40 / 100;
 +    return v;
@@ -65,10 +73,10 @@ index 0000000..baf0f65
 +}
 diff --git a/src/challenge.h b/src/challenge.h
 new file mode 100644
-index 0000000..9c3c721
+index 0000000..c7d04ab
 --- /dev/null
 +++ b/src/challenge.h
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,22 @@
 +// 챌린지: 한쪽이 정해진 기물만 움직이는 규칙. UCI 옵션 "Challenge"로 켬
 +#ifndef CHALLENGE_H_INCLUDED
 +#define CHALLENGE_H_INCLUDED
@@ -86,6 +94,7 @@ index 0000000..9c3c721
 +bool            allowed(const Position& pos, Move m);     // 규칙에 맞는 수인지
 +bool            ok(const Position& pos, Move m);          // 맞는 수이거나, 맞는 수가 하나도 없는지
 +Bitboard        movable(const Position& pos);             // 다시 잡을 수 있는 내 기물
++Value           mated(const Position& pos, int ply);      // 막 메이트당한 쪽에서 본 점수
 +int             bonus(const Position& pos);               // 챌린지 쪽에서 본 점수 보정
 +}
 +}
@@ -202,7 +211,7 @@ index 04336b3..5eda278 100644
      bool  capture(Move m) const;
      bool  capture_stage(Move m) const;
 diff --git a/src/search.cpp b/src/search.cpp
-index b7e6329..ff7e402 100644
+index b7e6329..89dee70 100644
 --- a/src/search.cpp
 +++ b/src/search.cpp
 @@ -17,6 +17,7 @@
@@ -227,16 +236,16 @@ index b7e6329..ff7e402 100644
      // singular extension search).
      if (!moveCount)
 -        bestValue = excludedMove ? alpha : ss->inCheck ? mated_in(ss->ply) : VALUE_DRAW;
-+        bestValue = excludedMove ? alpha : ss->inCheck && !(Challenge::on && Challenge::walk && us != Challenge::side) ? mated_in(ss->ply) : VALUE_DRAW;
++        bestValue = excludedMove ? alpha : ss->inCheck ? Challenge::mated(pos, ss->ply) : VALUE_DRAW;
  
      // If there is a move that produces search value greater than alpha,
      // we update the stats of searched moves.
-@@ -1857,6 +1858,8 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
+@@ -1857,7 +1858,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
          if (ss->inCheck)  // Checkmate!
          {
              assert(!MoveList<LEGAL>(pos).size());
-+            if (Challenge::on && Challenge::walk && pos.side_to_move() != Challenge::side)
-+                return VALUE_DRAW;      // 산책을 마치기 전 메이트는 성공이 아님
-             return mated_in(ss->ply);  // Plies to mate from the root
+-            return mated_in(ss->ply);  // Plies to mate from the root
++            return Challenge::mated(pos, ss->ply);  // Plies to mate from the root
          }
  
+         // Only check for stalemate under specific conditions

@@ -120,7 +120,7 @@ class AutoService : AccessibilityService() {
     private val PW get() = dp(216)
     // ───────── 체스 챌린지 ─────────
     private lateinit var chBtn: Icon; private var chGrid: LinearLayout? = null; private var chIcons = emptyList<Icon>(); private var plusBtn: Plus? = null; private var chOpen = false
-    private var frozen: MutableSet<Int> = HashSet(); private var walked = false; private var exc = 0; private var odd = false; private var done: Rec? = null
+    private var frozen: MutableSet<Int> = HashSet(); private var walked = false; private var dead = false; private var exc = 0; private var odd = false; private var done: Rec? = null
     /** "폰 → 기물" 켜고 끄기 */
     private inner class Plus : View(this@AutoService) {
         init { setOnClickListener { st.chPawn = !st.chPawn; Log.i(TAG, "폰 승급 ${st.chPawn}"); refresh() }; setOnLongClickListener { toast("폰 승급: ${if (st.chPawn) "켬" else "끔"}"); true } }
@@ -397,7 +397,7 @@ class AutoService : AccessibilityService() {
     private fun start(color: Int) {
         pick = color; choosing = false; Log.i(TAG, "내 색 ${arrayOf("자동", "흑", "백")[color]}")
         if (st.useOk && st.ok == null) { editOk(); return }
-        unflash(); done = null; chOpen = false; walked = false; exc = 0; odd = false; frozen = HashSet(); running = true; fitting = false; quiz = 0; whose = 0; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
+        unflash(); done = null; chOpen = false; walked = false; dead = false; exc = 0; odd = false; frozen = HashSet(); running = true; fitting = false; quiz = 0; whose = 0; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
         if (!st.mini) resize(true)      // 시작하면 그 자리에서 작은 네모로
         val g = gen
         if (st.rect != null) { say("판 읽는 중…"); h.postDelayed({ scan(g) }, 400) }
@@ -419,7 +419,7 @@ class AutoService : AccessibilityService() {
         r.add(false, m ?: "?", b) }
     /** 결과가 정해짐 → 저장하고 분석 */
     private fun finish(result: Int, why: String) {
-        asking = false; val r = rec ?: return; rec = null; if (r.ch > 0) { r.exc = exc; r.walked = walked }; if (r.plies.size < 4) { refresh(); return }
+        asking = false; val r = rec ?: return; rec = null; if (r.ch > 0) { r.exc = exc; r.walked = walked; r.dead = dead }; if (r.plies.size < 4) { refresh(); return }
         r.result = result; r.why = why; recs.save(r); Log.i(TAG, "기록 저장 ${Rec.RESULT[result]} ${r.plies.size}수 $why")
         if (r.ch > 0) { if (result != 3) { done = r; Log.i(TAG, "챌린지 ${if (r.won) "성공" else "실패"} ${r.chName} 예외 $exc") }; msg = "" }
         else if (result == 0) { msg = "졌다 · 이유 찾는 중"; Analyzer.run(this, r.id) { x -> if (!running && x != null) { msg = Analyzer.reason(x); refresh() } }; watch(r.id) } else if (msg.isEmpty()) msg = "기록에 저장함"
@@ -544,7 +544,7 @@ class AutoService : AccessibilityService() {
         if (first) { first = false; val go = begin(b); whose = 0; if (!go) base = b
             // 멈췄다가 같은 판을 이어서 두면 기록도 이어감
             val o = rec; if (o != null && !(o.game == st.game && o.me == me && o.last.length == b.length && (o.last == b || (if (o.game == 0) Learn.chessMove(o.last, b, me == 2) != null else Learn.stoneMove(o.last, b, '0' + (3 - me)) >= 0)))) finish(3, "결과 모름")
-            if (rec == null) { exc = 0; walked = false; done = null; frozen = Challenge.frozen(st.ch, b, me == 1); rec = newRec(b); if (go && rec!!.start != b) seeOpp(b, false) }; asking = false }
+            if (rec == null) { exc = 0; walked = false; dead = false; done = null; frozen = Challenge.frozen(st.ch, b, me == 1); rec = newRec(b); if (go && rec!!.start != b) seeOpp(b, false) }; asking = false }
         // 상대가 통과하면 판이 그대로라 안 보임 → 20초 넘게 조용하면 물어봄
         if (b == base && oppPass) { finishTodo(); think(g, b); return }
         if (b == base && st.game == 1 && todo == null && count > 0 && System.currentTimeMillis() - tapAt > 20000) ask(PASSED, "아니면 그냥 두면 돼", false)
@@ -591,7 +591,7 @@ class AutoService : AccessibilityService() {
     private fun think(g: Int, b: String) {
         thinking = true; val ps = oppPass; oppPass = false; passing = ps
         say("${if (st.game == 0) (if (me == 1) "백" else "흑") else if (me == 1) "흑" else "백"} · 생각 중…")
-        val prev = base; val lv = st.level; val god = lv == 3; val ms = st.limit * 1000; val ch = st.ch; val pw = st.chPawn; if (ch > 0) Challenge.sync(frozen, b, me == 1); val rule = Challenge.option(ch, pw, me == 1, frozen, walked); val ice = HashSet(frozen); val past = if (ch > 0) history(b) else null; val sec = st.sec; val n = st.size; seeOpp(b, ps); var known = false
+        val prev = base; val lv = st.level; val god = lv == 3; val ms = st.limit * 1000; val ch = st.ch; val pw = st.chPawn; if (ch > 0) { Challenge.sync(frozen, b, me == 1); if (Challenge.lost(ch, pw, b, me == 1, frozen)) { if (!dead) Log.i(TAG, "고른 기물 다 잃음"); dead = true } }; val rule = if (dead) "off" else Challenge.option(ch, pw, me == 1, frozen, walked); val ice = HashSet(frozen); val past = if (ch > 0) history(b) else null; val sec = st.sec; val n = st.size; seeOpp(b, ps); var known = false
         pool.execute {
             var m: String? = null; var i = -1; var win = .5; var pass = false; var odds = false
             try {

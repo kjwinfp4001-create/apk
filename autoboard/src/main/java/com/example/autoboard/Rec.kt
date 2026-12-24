@@ -18,8 +18,8 @@ class Rec(val id: Long, val game: Int, val size: Int, val me: Int, val level: In
     var mistakes: List<Mistake> = emptyList()
     var last = start
     // 챌린지: 종류, 폰 승급, 예외 횟수, 킹이 끝 줄에 닿았는지
-    var ch = 0; var chPawn = false; var exc = 0; var walked = false
-    val won get() = result == 1 && (ch != 7 || walked)
+    var ch = 0; var chPawn = false; var exc = 0; var walked = false; var dead = false
+    val won get() = result == 1 && !dead && (ch != 7 || walked)
     val chName: String get() = Challenge.name(ch, chPawn)
 
     fun side(mine: Boolean) = if (mine) me else 3 - me
@@ -28,7 +28,7 @@ class Rec(val id: Long, val game: Int, val size: Int, val me: Int, val level: In
     fun frames(): List<String> { val o = arrayListOf(start); for (p in plies) o += p.after ?: Learn.play(game, size, o.last(), p.m, side(p.mine)); return o }
 
     fun json() = JSONObject().apply {
-        put("id", id); put("game", game); put("size", size); put("me", me); put("level", level); put("start", start); put("ban", ban); put("result", result); put("why", why); if (ch > 0) { put("ch", ch); put("chPawn", chPawn); put("exc", exc); put("walked", walked) }
+        put("id", id); put("game", game); put("size", size); put("me", me); put("level", level); put("start", start); put("ban", ban); put("result", result); put("why", why); if (ch > 0) { put("ch", ch); put("chPawn", chPawn); put("exc", exc); put("walked", walked); put("dead", dead) }
         put("plies", JSONArray().also { a -> for (p in plies) a.put((if (p.mine) "+" else "-") + p.m + (p.after?.let { "=$it" } ?: "")) })
         wins?.let { w -> put("wins", JSONArray().also { a -> for (v in w) a.put(Math.round(v * 1000) / 1000.0) }) }
         put("mistakes", JSONArray().also { a -> for (x in mistakes) a.put(JSONObject().put("ply", x.ply).put("best", x.best).put("from", x.from).put("to", x.to)) })
@@ -37,7 +37,7 @@ class Rec(val id: Long, val game: Int, val size: Int, val me: Int, val level: In
         const val NONE = -1; val RESULT = arrayOf("패", "승", "무", "?")
         fun of(j: JSONObject) = Rec(j.getLong("id"), j.getInt("game"), j.getInt("size"), j.getInt("me"), j.getInt("level"), j.getString("start"), j.optBoolean("ban")).apply {
             j.getJSONArray("plies").let { a -> for (i in 0 until a.length()) { val s = a.getString(i); val k = s.indexOf('='); plies += Ply(s[0] == '+', if (k < 0) s.substring(1) else s.substring(1, k), if (k < 0) null else s.substring(k + 1)) } }
-            ch = j.optInt("ch"); chPawn = j.optBoolean("chPawn"); exc = j.optInt("exc"); walked = j.optBoolean("walked"); result = j.getInt("result"); why = j.optString("why"); j.optJSONArray("wins")?.let { a -> wins = DoubleArray(a.length()) { a.getDouble(it) } }
+            ch = j.optInt("ch"); chPawn = j.optBoolean("chPawn"); exc = j.optInt("exc"); walked = j.optBoolean("walked"); dead = j.optBoolean("dead"); result = j.getInt("result"); why = j.optString("why"); j.optJSONArray("wins")?.let { a -> wins = DoubleArray(a.length()) { a.getDouble(it) } }
             j.optJSONArray("mistakes")?.let { a -> mistakes = List(a.length()) { a.getJSONObject(it).let { x -> Mistake(x.getInt("ply"), x.getString("best"), x.getDouble("from"), x.getDouble("to")) } } }
             last = frames().last()
         }
