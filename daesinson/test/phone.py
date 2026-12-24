@@ -1,0 +1,59 @@
+"""가상 폰에서 가짜 제미나이로 전체 흐름 시험"""
+import json, os, subprocess, threading, time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+PKG = 'com.example.daesinson'
+plan, seen = [], []
+class H(BaseHTTPRequestHandler):
+    def do_POST(s):
+        b = json.loads(s.rfile.read(int(s.headers['Content-Length'])))
+        seen.append((s.path, len(json.dumps(b)), 'inlineData' in json.dumps(b)))
+        a = plan.pop(0) if plan else {'action': 'done', 'say': '끝', 'risky': False}
+        r = json.dumps({'candidates': [{'content': {'parts': [{'text': json.dumps(a)}]}}]}).encode()
+        s.send_response(200); s.send_header('Content-Length', str(len(r))); s.end_headers(); s.wfile.write(r)
+    def log_message(s, *a): pass
+threading.Thread(target=HTTPServer(('0.0.0.0', 8099), H).serve_forever, daemon=True).start()
+def adb(*a): return subprocess.run(['adb', *a], capture_output=True, text=True, timeout=60).stdout
+def sh(c): return adb('shell', c)
+os.makedirs('shots', exist_ok=True)
+def shot(n): open(f'shots/{n}.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+def state():
+    l = [x for x in adb('logcat', '-d', '-s', 'HANDTEST').splitlines() if 'state=' in x]; return l[-1].split('state=')[1].strip() if l else ''
+def say(t): sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '{t}'"); time.sleep(.4); return state()
+def front(): return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
+bad = []
+def ok(n, c, more=''):
+    print(('통과 ' if c else '실패 ') + n, more, flush=True)
+    if not c: bad.append(n)
+def T(x, y, r=False): return {'action': 'tap', 'x': x, 'y': y, 'risky': r, 'say': '누르기'}
+
+print(adb('install', '-g', '-r', 'hook.apk'))
+sh('settings put global window_animation_scale 1; svc power stayon true; input keyevent 82')
+sh(f'settings put secure enabled_accessibility_services {PKG}/{PKG}.HandService; settings put secure accessibility_enabled 1')
+time.sleep(3); adb('logcat', '-c')
+sh(f'am start -n {PKG}/.MainActivity --es key TESTKEY'); time.sleep(4); shot('1-화살')
+w, h = map(int, sh('wm size').split()[-1].split('x'))
+sh(f'input tap {w//2} {h*2//5}'); time.sleep(3)
+ok('서비스 켜짐', 'VoiceService' in sh(f'dumpsys activity services {PKG}'))
+ok('화살 누르면 홈으로 나감', PKG not in front(), front())
+shot('2-대기')
+ok('대기 중엔 명령 무시', say('open settings') == 'WAIT')
+ok('부르면 손 나옴', say('스타플레티나') == 'READY'); time.sleep(1); shot('3-손')
+plan[:] = [{'action': 'open', 'text': 'Settings', 'risky': False, 'say': '설정 열기'}, {'action': 'swipe', 'x': 500, 'y': 800, 'x2': 500, 'y2': 300, 'risky': False, 'say': '내리기'}, T(500, 500, True)]
+ok('일 시작', say('설정 열어줘') == 'RUN')
+for _ in range(60):
+    time.sleep(.5)
+    if say('음') == 'ASK': break
+ok('위험한 동작 전에 물음표', state() == 'ASK'); ok('설정 앱 열림', 'settings' in front().lower(), front()); shot('4-물음표')
+before = front()
+say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('실제로 눌림', front() != before, front())
+ok('화면 사진이 전송됨', bool(seen) and seen[0][2], str(seen[:2]))
+sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '스타플레티나 더 월드'"); time.sleep(.35); shot('6-더월드'); time.sleep(1.5); shot('7-더월드중'); time.sleep(6); shot('8-더월드끝')
+plan[:] = [{'action': 'wait', 'risky': False, 'say': '기다리기'}] * 20
+say('기다려줘 봐'); time.sleep(2); ok('일하는 중', state() == 'RUN'); ok('멈춰', say('멈춰') == 'READY'); n = len(seen); time.sleep(4); ok('멈춘 뒤 더 안 함', len(seen) - n == 0, str(len(seen) - n)); shot('9-멈춘뒤손')
+say('기다려줘 봐'); time.sleep(2); sh('input keyevent 25'); time.sleep(.6); ok('볼륨 아래로 멈춤', say('음') == 'READY')
+plan[:] = [T(500, 500, True)]; say('뭐 눌러줘'); time.sleep(5); ok('아니라고 하면 안 함', say('아니') and (time.sleep(1.5) or say('음')) == 'READY')
+sh(f'am start -n {PKG}/.MainActivity'); time.sleep(2); shot('10-켜짐'); sh(f'input swipe {w//2} {h*2//5} {w//2} {h*2//5} 900'); time.sleep(2)
+ok('꾹 누르면 설정', 'SettingsActivity' in front(), front()); shot('11-설정')
+ui = sh('uiautomator dump /sdcard/u.xml >/dev/null; cat /sdcard/u.xml'); ok('설정 글자 보임', '제미나이 무료 키' in ui)
+crash = adb('logcat', '-d', '-b', 'crash'); ok('튕김 없음', PKG not in crash, crash[-1500:])
+print('실패:', bad); raise SystemExit(1 if bad else 0)
