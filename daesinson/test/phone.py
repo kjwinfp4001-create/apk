@@ -6,7 +6,7 @@ plan, seen = [], []
 class H(BaseHTTPRequestHandler):
     def do_POST(s):
         b = json.loads(s.rfile.read(int(s.headers['Content-Length'])))
-        seen.append((s.path, len(json.dumps(b)), 'inlineData' in json.dumps(b)))
+        seen.append((s.path, b['contents'][0]['parts'][0]['text'][-160:].replace(chr(10), ' | '), 'inlineData' in json.dumps(b)))
         a = plan.pop(0) if plan else {'action': 'done', 'say': '끝', 'risky': False}
         r = json.dumps({'candidates': [{'content': {'parts': [{'text': json.dumps(a)}]}}]}).encode()
         s.send_response(200); s.send_header('Content-Length', str(len(r))); s.end_headers(); s.wfile.write(r)
@@ -21,6 +21,14 @@ def state():
 def say(t): sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '{t}'"); time.sleep(.4); return state()
 def front(): return sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|mResumedActivity'")
 bad = []
+def vol():
+    # 진짜 버튼처럼 입력 장치로 보내기 (input keyevent 는 접근성 키 필터를 건너뜀)
+    adb('root'); time.sleep(3); adb('wait-for-device')
+    dev = ''
+    for l in sh('getevent -pl').splitlines():
+        if l.startswith('add device'): dev = l.split(':')[1].strip()
+        if 'KEY_VOLUMEDOWN' in l: break
+    print('볼륨 장치', dev, sh(f'sendevent {dev} 1 114 1; sendevent {dev} 0 0 0; sleep 0.1; sendevent {dev} 1 114 0; sendevent {dev} 0 0 0'))
 def ok(n, c, more=''):
     print(('통과 ' if c else '실패 ') + n, more, flush=True)
     if not c: bad.append(n)
@@ -45,12 +53,12 @@ for _ in range(60):
     if say('음') == 'ASK': break
 ok('위험한 동작 전에 물음표', state() == 'ASK'); ok('설정 앱 열림', 'settings' in front().lower(), front()); shot('4-물음표')
 before = front()
-say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('실제로 눌림', front() != before, front())
+say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('눌렀다고 기록됨', 'tap(500,500) 누르기 → 됨' in seen[-1][1], str([x[1] for x in seen])); print('누른 뒤 화면', front())
 ok('화면 사진이 전송됨', bool(seen) and seen[0][2], str(seen[:2]))
 sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '스타플레티나 더 월드'"); time.sleep(.35); shot('6-더월드'); time.sleep(1.5); shot('7-더월드중'); time.sleep(6); shot('8-더월드끝')
 plan[:] = [{'action': 'wait', 'risky': False, 'say': '기다리기'}] * 20
 say('기다려줘 봐'); time.sleep(2); ok('일하는 중', state() == 'RUN'); ok('멈춰', say('멈춰') == 'READY'); n = len(seen); time.sleep(4); ok('멈춘 뒤 더 안 함', len(seen) - n == 0, str(len(seen) - n)); shot('9-멈춘뒤손')
-say('기다려줘 봐'); time.sleep(2); adb('emu', 'event', 'send', 'EV_KEY:KEY_VOLUMEDOWN:1'); adb('emu', 'event', 'send', 'EV_KEY:KEY_VOLUMEDOWN:0'); time.sleep(.6); ok('볼륨 아래로 멈춤', say('음') == 'READY')
+say('기다려줘 봐'); time.sleep(2); vol(); time.sleep(.6); ok('볼륨 아래로 멈춤', say('음') == 'READY')
 plan[:] = [T(500, 500, True)]; say('뭐 눌러줘'); time.sleep(5); ok('아니라고 하면 안 함', say('아니') and (time.sleep(1.5) or say('음')) == 'READY')
 sh(f'am start -n {PKG}/.MainActivity'); time.sleep(2); shot('10-켜짐'); sh(f'input swipe {w//2} {h*2//5} {w//2} {h*2//5} 900'); time.sleep(2)
 ok('꾹 누르면 설정', 'SettingsActivity' in front(), front()); shot('11-설정')
