@@ -13,10 +13,10 @@ index e5c94df..cf9d16c 100644
  	nnue/nnue_accumulator.cpp nnue/nnue_misc.cpp nnue/network.cpp \
 diff --git a/src/challenge.cpp b/src/challenge.cpp
 new file mode 100644
-index 0000000..f751b96
+index 0000000..cc798c2
 --- /dev/null
 +++ b/src/challenge.cpp
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,57 @@
 +#include "challenge.h"
 +#include <algorithm>
 +#include <sstream>
@@ -25,6 +25,7 @@ index 0000000..f751b96
 +namespace Stockfish::Challenge {
 +using namespace Attacks;
 +bool on = false, walk = false, unblock = false, need = false; Color side = WHITE; int mask = 0, promo = 0; Bitboard frozen = 0;
++static constexpr int D = 3000;
 +
 +// "off" 또는 "<w|b> <기물 비트> <승급 기물> <길 열기 0|1> <못 움직이는 칸 16진수> <킹 산책 0|1>"
 +void set(const std::string& s) {
@@ -57,26 +58,28 @@ index 0000000..f751b96
 +}
 +Value mated(const Position& pos, int ply) {
 +    if (!on || pos.side_to_move() == side) return mated_in(ply);
-+    if (walk) return VALUE_DRAW;                                 // 산책을 마치기 전 메이트는 성공이 아님
-+    return need && !movable(pos) ? Value(25000) : mated_in(ply);     // 고른 기물을 다 버리고 이기는 것도 성공이 아님
++    if (walk) return draw(pos);                                 // 산책을 마치기 전 메이트는 성공이 아님
++    return over(pos) ? mate_in(ply) : mated_in(ply);     // 고른 기물을 다 버리고 이기는 것도 성공이 아님
 +}
-+int bonus(const Position& pos) {
++bool over(const Position& pos) { return need && !movable(pos); }
++Value draw(const Position& pos) { return !on ? VALUE_DRAW : pos.side_to_move() == side ? Value(-D) : Value(D); }
++int score(const Position& pos, int v) {
 +    if (walk) {      // 상대 기물이 줄어들수록 킹을 더 적극적으로 보냄
 +        int r = relative_rank(side, pos.square<KING>(side)), left = std::min(8300, int(pos.non_pawn_material(~side)));
-+        int w = 40 + (8300 - left) * 1400 / 8300; return r * w + (r == RANK_8 ? 3 * w : 0);
++        int w = 40 + (8300 - left) * 1400 / 8300; return v + r * w + (r == RANK_8 ? 3 * w : 0);
 +    }
-+    Bitboard b = movable(pos); if (need && !b) return -25000;      // 고른 기물을 다 잃으면 챌린지는 끝
-+    int v = 0; b &= ~pos.pieces(PAWN); if (mask & (1 << KING)) return 0;
++    Bitboard b = movable(pos); if (need && !b) return v - 25000;      // 고른 기물을 다 잃으면 챌린지는 끝
++    b &= ~pos.pieces(PAWN); if (mask & (1 << KING)) return v;
 +    while (b) v += PieceValue[pos.piece_on(pop_lsb(b))] * 40 / 100;
 +    return v;
 +}
 +}
 diff --git a/src/challenge.h b/src/challenge.h
 new file mode 100644
-index 0000000..c7d04ab
+index 0000000..f99515b
 --- /dev/null
 +++ b/src/challenge.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,24 @@
 +// 챌린지: 한쪽이 정해진 기물만 움직이는 규칙. UCI 옵션 "Challenge"로 켬
 +#ifndef CHALLENGE_H_INCLUDED
 +#define CHALLENGE_H_INCLUDED
@@ -95,7 +98,9 @@ index 0000000..c7d04ab
 +bool            ok(const Position& pos, Move m);          // 맞는 수이거나, 맞는 수가 하나도 없는지
 +Bitboard        movable(const Position& pos);             // 다시 잡을 수 있는 내 기물
 +Value           mated(const Position& pos, int ply);      // 막 메이트당한 쪽에서 본 점수
-+int             bonus(const Position& pos);               // 챌린지 쪽에서 본 점수 보정
++int             score(const Position& pos, int v);        // 챌린지 쪽에서 본 형세 점수
++bool            over(const Position& pos);                // 고른 기물을 다 잃어 챌린지가 끝났는지
++Value           draw(const Position& pos);                // 비기면 챌린지는 실패 (둘 차례 쪽에서 본 점수)
 +}
 +}
 +#endif
@@ -124,7 +129,7 @@ index 3179efa..3833f15 100644
  
      options.add("Move Overhead", Option(10, 0, 5000));
 diff --git a/src/evaluate.cpp b/src/evaluate.cpp
-index 7ec314f..33952a7 100644
+index 7ec314f..c29878d 100644
 --- a/src/evaluate.cpp
 +++ b/src/evaluate.cpp
 @@ -17,6 +17,7 @@
@@ -140,7 +145,7 @@ index 7ec314f..33952a7 100644
      int v        = nnue + (nnue * i64(material) + optimism * i64(7675)) / 91000;
  
 +    if (Challenge::on)
-+        v += pos.side_to_move() == Challenge::side ? Challenge::bonus(pos) : -Challenge::bonus(pos);
++        v = pos.side_to_move() == Challenge::side ? Challenge::score(pos, v) : -Challenge::score(pos, -v);
 +
      // Damp down the evaluation linearly when shuffling
      v -= v * pos.rule50_count() / 199;
@@ -211,7 +216,7 @@ index 04336b3..5eda278 100644
      bool  capture(Move m) const;
      bool  capture_stage(Move m) const;
 diff --git a/src/search.cpp b/src/search.cpp
-index b7e6329..89dee70 100644
+index b7e6329..d91b94a 100644
 --- a/src/search.cpp
 +++ b/src/search.cpp
 @@ -17,6 +17,7 @@
@@ -222,7 +227,30 @@ index b7e6329..89dee70 100644
  
  #include <algorithm>
  #include <array>
-@@ -1009,7 +1010,7 @@ Value Search::Worker::search(
+@@ -734,9 +735,9 @@ Value Search::Worker::search(
+     depth = std::min(depth, MAX_PLY - 1);
+ 
+     // Check if we have an upcoming move that draws by repetition
+-    if (!rootNode && alpha < VALUE_DRAW && pos.upcoming_repetition(ss->ply))
++    if (!rootNode && alpha < Challenge::draw(pos) && pos.upcoming_repetition(ss->ply))
+     {
+-        alpha = value_draw(nodes);
++        alpha = value_draw(nodes) + Challenge::draw(pos);
+         if (alpha >= beta)
+             return alpha;
+     }
+@@ -787,7 +788,9 @@ Value Search::Worker::search(
+         // Step 2. Check for aborted search or immediate draw
+         if (threads.stop.load(std::memory_order_relaxed) || pos.is_draw(ss->ply)
+             || ss->ply >= MAX_PLY)
+-            return (ss->ply >= MAX_PLY && !ss->inCheck) ? evaluate(pos) : value_draw(nodes);
++            return (ss->ply >= MAX_PLY && !ss->inCheck) ? evaluate(pos) : value_draw(nodes) + Challenge::draw(pos);
++        if (Challenge::on && Challenge::over(pos))      // 고른 기물을 다 잃으면 진 것과 같음
++            return pos.side_to_move() == Challenge::side ? mated_in(ss->ply) : mate_in(ss->ply);
+ 
+         // Step 3. Mate distance pruning. Even if we mate at the next move our score
+         // would be at best mate_in(ss->ply + 1), but if alpha is already bigger because
+@@ -1009,7 +1012,7 @@ Value Search::Worker::search(
  
      // Step 10. Null move search with verification search
      if (cutNode && ss->staticEval >= beta - 13 * depth - 47 * improving + 365 && !excludedMove
@@ -231,16 +259,39 @@ index b7e6329..89dee70 100644
      {
          assert((ss - 1)->currentMove != Move::null());
  
-@@ -1563,7 +1564,7 @@ moves_loop:  // When in check, search starts here
+@@ -1563,7 +1566,7 @@ moves_loop:  // When in check, search starts here
      // must be a mate or a stalemate (just a fail low score if we are in a
      // singular extension search).
      if (!moveCount)
 -        bestValue = excludedMove ? alpha : ss->inCheck ? mated_in(ss->ply) : VALUE_DRAW;
-+        bestValue = excludedMove ? alpha : ss->inCheck ? Challenge::mated(pos, ss->ply) : VALUE_DRAW;
++        bestValue = excludedMove ? alpha : ss->inCheck ? Challenge::mated(pos, ss->ply) : Challenge::draw(pos);
  
      // If there is a move that produces search value greater than alpha,
      // we update the stats of searched moves.
-@@ -1857,7 +1858,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
+@@ -1659,9 +1662,9 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
+     assert(PvNode || (alpha == beta - 1));
+ 
+     // Check if we have an upcoming move that draws by repetition
+-    if (alpha < VALUE_DRAW && pos.upcoming_repetition(ss->ply))
++    if (alpha < Challenge::draw(pos) && pos.upcoming_repetition(ss->ply))
+     {
+-        alpha = value_draw(nodes);
++        alpha = value_draw(nodes) + Challenge::draw(pos);
+         if (alpha >= beta)
+             return alpha;
+     }
+@@ -1692,7 +1695,9 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
+ 
+     // Step 2. Check for an immediate draw or maximum ply reached
+     if (pos.is_draw(ss->ply) || ss->ply >= MAX_PLY)
+-        return (ss->ply >= MAX_PLY && !ss->inCheck) ? evaluate(pos) : VALUE_DRAW;
++        return (ss->ply >= MAX_PLY && !ss->inCheck) ? evaluate(pos) : Challenge::draw(pos);
++    if (Challenge::on && Challenge::over(pos))
++        return pos.side_to_move() == Challenge::side ? mated_in(ss->ply) : mate_in(ss->ply);
+ 
+     assert(0 <= ss->ply && ss->ply < MAX_PLY);
+ 
+@@ -1857,7 +1862,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
          if (ss->inCheck)  // Checkmate!
          {
              assert(!MoveList<LEGAL>(pos).size());
@@ -249,3 +300,12 @@ index b7e6329..89dee70 100644
          }
  
          // Only check for stalemate under specific conditions
+@@ -1865,7 +1870,7 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
+         if (!(pawn_single_push_bb(us, pos.pieces(us, PAWN)) & ~pos.pieces())
+             && !pos.non_pawn_material(us) && type_of(pos.captured_piece()) >= KNIGHT
+             && !MoveList<LEGAL>(pos).size())
+-            bestValue = VALUE_DRAW;
++            bestValue = Challenge::draw(pos);
+     }
+ 
+     if (!is_decisive(bestValue) && bestValue > beta)

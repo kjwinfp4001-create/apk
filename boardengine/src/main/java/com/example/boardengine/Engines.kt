@@ -59,6 +59,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
                 if (sfRule != "off") p.send("setoption name Challenge value off")
                 if (sfRule != rule) p.send("setoption name Clear Hash")
                 sfRule = rule
+                if (rule != "off") return trap(p, fen, moves, t, rule)
                 return ask(p, fen, moves, "go movetime $t", t + 15000L, if (rule == "off") null else "setoption name Challenge value $rule")
             } catch (e: Exception) { android.util.Log.e("boardengine", "새 체스 엔진", e); sfNew?.kill(); sfNew = null; if (moves.isNotEmpty() && fen != null) throw e; newBad = true }   // 안 되는 폰이면 예전 엔진으로
         }
@@ -73,6 +74,46 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
             return ask(p, fen, moves, if (ms != null) "go movetime $ms" else arrayOf("go depth 2", "go movetime 350", "go movetime 1500")[minOf(level, 2)], (ms ?: 0) + 15000L)
         } catch (e: Exception) { sf?.kill(); sf = null; throw e }
     }
+    /**
+     * 챌린지: 상대가 완벽하다고 보면 금방 포기한 듯이 두므로, 후보 수마다 상대가 실수할 가능성까지 따져서 고름.
+     * 1) 좋은 후보 6개를 찾고 2) 후보마다 상대의 모든 대답을 얕게(상대 눈에 보이는 값) · 깊게(진짜 값) 재서
+     * 3) 얼핏 좋아 보이는 대답을 상대가 고를 확률로 평균
+     */
+    private fun trap(p: Proc, fen: String?, moves: List<String>, ms: Int, rule: String): Reply {
+        try {
+            val (best, d) = many(p, fen, moves, rule, 6, (ms * .4).toInt()); if (best == null) return Reply(null, .5)
+            val wide = d.values.maxOfOrNull { it.size } ?: 0; val c = LinkedHashMap(d.filterValues { it.size == wide }.maxByOrNull { it.key }?.value ?: emptyMap<String, Int>())
+            if (best !in c) c[best] = c.values.maxOrNull() ?: 0
+            val top = c.getValue(best); val win = if (top >= 29000) 1.0 else if (top <= -29000) 0.0 else 1 / (1 + Math.exp(-top / 280.0)); val mate = if (top >= 29000) 30000 - top else null
+            if (c.size == 1 || top >= 29000) return Reply(best, win, null, mate)
+            val each = (ms * .6 / c.size).toInt(); var pick = best; var high = -9.0
+            for ((m, v) in c) {
+                val (_, r) = many(p, fen, moves + m, rule, 250, each); val n = r.values.maxOfOrNull { it.size } ?: 0; val ds = r.filter { it.key > 0 && it.value.size == n }.keys.sorted()
+                val e = if (ds.isEmpty()) worth(v) else {
+                    val near = r.getValue(ds[minOf(1, ds.size - 1)]); val far = r.getValue(ds.last()); val t = near.values.max()
+                    val q = near.mapValues { Math.exp(maxOf(-50.0, (it.value - t) / 100.0)) }; val z = q.values.sum()
+                    .4 * worth(v) + .6 * near.keys.sumOf { (.85 * q.getValue(it) / z + .15 / n) * worth(-(far[it] ?: near.getValue(it))) }
+                }
+                if (e > high) { high = e; pick = m }
+            }
+            android.util.Log.i("boardengine", "챌린지 후보 ${c.size}개, 으뜸 $best → 고름 $pick")
+            return Reply(pick, win, null, null)
+        } finally { runCatching { p.send("setoption name MultiPV value 1") } }      // 평소 두기에 영향이 없게 되돌림
+    }
+    private fun worth(v: Int) = 1 / (1 + Math.exp(-v / 300.0)) + .01 * (v / 6000.0).coerceIn(-1.0, 1.0)
+    /** 여러 수의 점수를 깊이별로 (깊이 → 수 → 점수). 메이트는 ±(30000 - 수) */
+    private fun many(p: Proc, fen: String?, moves: List<String>, rule: String, n: Int, ms: Int): Pair<String?, Map<Int, Map<String, Int>>> {
+        p.send("setoption name Challenge value off")
+        p.send("position ${if (fen == null) "startpos" else "fen $fen"}${if (moves.isEmpty()) "" else moves.joinToString(" ", " moves ")}")
+        p.send("setoption name Challenge value $rule"); p.send("setoption name MultiPV value $n"); p.send("go movetime $ms")
+        val d = HashMap<Int, LinkedHashMap<String, Int>>()
+        while (true) {
+            val s = p.line(ms + 15000L); if (s.startsWith("bestmove")) return s.split(" ")[1].takeIf { it != "(none)" } to d
+            if ("bound" in s) continue; val g = LINE.find(s) ?: continue; val v = g.groupValues[3].toInt()
+            d.getOrPut(g.groupValues[1].toInt()) { LinkedHashMap() }[g.groupValues[4]] = if (g.groupValues[2] == "mate") (if (v > 0) 30000 - v else -30000 - v) else v
+        }
+    }
+    private val LINE = Regex("info depth (\\d+) .*score (cp|mate) (-?\\d+).* pv (\\S+)")
     private fun ask(p: Proc, fen: String?, moves: List<String>, go: String, wait: Long, then: String? = null): Reply {
         p.send("position ${if (fen == null) "startpos" else "fen $fen"}${if (moves.isEmpty()) "" else moves.joinToString(" ", " moves ")}")
         then?.let { p.send(it) }; p.send(go)
