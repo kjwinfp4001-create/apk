@@ -11,6 +11,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 /** 화살 하나 */
 class MainActivity : Activity() {
@@ -35,11 +36,15 @@ class MainActivity : Activity() {
         setContentView(FrameLayout(this).apply { clipChildren = false; addView(col, FrameLayout.LayoutParams(-1, -1)) })
     }
 
-    override fun onResume() { super.onResume(); arrow.animate().cancel(); arrow.translationY = 0f; look() }
+    private val live = object : Runnable { override fun run() { look(); msg.postDelayed(this, 400) } }
+    override fun onResume() { super.onResume(); arrow.animate().cancel(); arrow.translationY = 0f; msg.removeCallbacks(live); live.run() }
+    override fun onPause() { super.onPause(); msg.removeCallbacks(live) }
 
     private fun look() {
         val last = Prefs(this).last
-        msg.text = (if (VoiceService.on) "켜짐 · 누르면 꺼짐" else "누르면 시작") + if (last.isNotEmpty()) "\n마지막: $last" else ""
+        val t = if (VoiceService.on) "켜짐 · 누르면 꺼짐\n${Core.status}\n방금 들은 말: ${VoiceService.heard.ifEmpty { "아직 없음" }}" + (if (VoiceService.trouble.isNotEmpty()) "\n${VoiceService.trouble}" else "")
+            else "누르면 시작" + if (last.isNotEmpty()) "\n마지막: $last" else ""
+        if (msg.text.toString() != t) msg.text = t
         arrow.contentDescription = if (VoiceService.on) "끄기" else "시작"
         arrow.alpha = if (VoiceService.on) 1f else .85f
     }
@@ -48,6 +53,7 @@ class MainActivity : Activity() {
         if (VoiceService.on) { stopService(Intent(this, VoiceService::class.java)); arrow.postDelayed({ look() }, 200); return }
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (Prefs(this).key.isEmpty() || !HandService.enabled(this) || !mic) { startActivity(Intent(this, SettingsActivity::class.java)); return }
+        if (HandService.inst == null) { Toast.makeText(this, "접근성에서 이 앱을 껐다가 다시 켜 주세요", Toast.LENGTH_LONG).show(); startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)); return }
         startForegroundService(Intent(this, VoiceService::class.java))
         arrow.animate().translationY(-resources.displayMetrics.heightPixels * 1.2f).setDuration(480).setInterpolator(AnticipateInterpolator())
             .withEndAction { moveTaskToBack(true) }.start()

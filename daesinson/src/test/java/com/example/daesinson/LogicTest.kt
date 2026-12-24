@@ -14,6 +14,14 @@ class LogicTest {
         assertEquals(Cmd.None, p("내일 알람 맞춰줘", S.WAIT))
         assertEquals(Cmd.None, p("스타벅스 가자", S.WAIT))
     }
+    @Test fun fuzzy() {
+        for (t in listOf("스타 플레이티나", "스탑 플래티나", "스타 플랫티나", "스타프 레티나", "스타 플에티나", "스타 블레티나", "스타 플레지나", "슈타플레티나")) assertTrue(t, p(t, S.WAIT) is Cmd.Wake)
+        for (t in listOf("스타벅스 가자", "스타일이 나쁘지 않아", "스타트니까 가자", "인스타 틀어 봐", "플레이리스트 틀어줘", "오늘 날씨 어때 진짜", "스타워즈 보러 가자", "스타크래프트 하자"))
+            assertEquals(t, Cmd.None, p(t, S.WAIT))
+        assertEquals(Cmd.Wake("월드컵 결과 알려줘"), p("스타플레티나 월드컵 결과 알려줘", S.WAIT))
+        assertEquals(Cmd.Wake(""), Words.pick(listOf("스타 불 났나", "스타플래티나"), S.WAIT, true))
+        assertEquals(Cmd.Do("유튜브 열어"), Words.pick(listOf("유튜브 열어", "유튜브 여러"), S.READY, true))
+    }
     @Test fun world() {
         for (s in listOf(S.WAIT, S.READY, S.RUN, S.ASK)) for (t in listOf("스타플레티나 더월드", "스타 플래티나 더 월드", "스타플레티나 더 와르도", "스타플레티나 자 와루도"))
             for (f in listOf(true, false)) assertEquals("$t $s", Cmd.World, p(t, s, f))

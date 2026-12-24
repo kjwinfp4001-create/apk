@@ -83,7 +83,7 @@ class SettingsActivity : Activity() {
             val l = arrayListOf(Manifest.permission.RECORD_AUDIO); if (Build.VERSION.SDK_INT >= 33) l.add(Manifest.permission.POST_NOTIFICATIONS)
             if (mic || denied) appInfo() else requestPermissions(l.toTypedArray(), 1)
         }
-        if (!acc) { info("접근성에서 “설치된 앱 → 내폰 안에 스탠드”을 켜요. “제한된 설정”이라고 막히면 아래 앱 정보에서 오른쪽 위 ⋮ → “제한된 설정 허용”을 누르고 다시 켜요."); row("앱 정보 열기", "열기", null) { appInfo() } }
+        if (!acc) { info("접근성에서 “설치된 앱 → 내폰 안에 스탠드”를 켜요. “제한된 설정”이라고 막히면 아래 앱 정보에서 오른쪽 위 ⋮ → “제한된 설정 허용”을 누르고 다시 켜요."); row("앱 정보 열기", "열기", null) { appInfo() } }
 
         head("3. 안전")
         row("보내기·삭제 전에 물음표로 묻기", if (p.confirm) "켜짐" else "꺼짐", p.confirm) { p.confirm = !p.confirm; draw() }

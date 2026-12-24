@@ -15,18 +15,20 @@ object Core {
     @Volatile private var answer: Boolean? = null
     private val h = Handler(Looper.getMainLooper())
     private lateinit var prefs: Prefs
-    var onStatus: (String) -> Unit = {}
+    var note: (String) -> Unit = {}
     var speak: (String) -> Unit = {}
+    @Volatile var status = ""; private set
 
+    private fun onStatus(s: String) { status = s; note(s) }
     fun start(c: Context) { prefs = Prefs(c); if (state == S.OFF) state = S.WAIT; onStatus("“스타플레티나”라고 부르면 나와요") }
     fun off() { cancel(); state = S.OFF; HandService.inst?.hide() }
     fun lost() { if (state != S.OFF) { cancel(); state = S.WAIT; onStatus("접근성이 꺼졌어요") } }
     fun busy() = state == S.RUN || state == S.ASK
 
     /** 처리했으면 true (이번에 들은 말은 버리고 새로 듣기) */
-    fun heard(text: String, final: Boolean): Boolean {
+    fun heard(all: List<String>, final: Boolean): Boolean {
         if (paused) return false
-        when (val c = Words.parse(text, state, final)) {
+        when (val c = Words.pick(all, state, final)) {
             Cmd.None -> return false
             Cmd.World -> world()
             Cmd.Stop -> stop()
@@ -48,7 +50,7 @@ object Core {
         h.removeCallbacks(sleep); h.postDelayed(sleep, IDLE_MS)
     }
     private fun wake() {
-        val s = HandService.inst ?: return onStatus("접근성을 켜 주세요")
+        val s = HandService.inst ?: return onStatus("접근성을 껐다가 다시 켜 주세요")
         s.show(); if (!busy()) ready("할 일을 말해 주세요")
     }
     private fun cancel() { gen++; Gemini.abort(); h.removeCallbacks(sleep) }
