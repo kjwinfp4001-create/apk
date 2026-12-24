@@ -38,4 +38,4 @@ im=shot(); p=red(im); S.append(im); tap(p[0]+41.8*d,p[1]+45*d); im=shot(); S.app
 L=p[0]-18.4*d; T0=p[1]-20*d; tap(L+76*d,T0+22*d); S.append(shot())      # 나이트
 tap(L+102*d,T0+44*d+5*d+44*d+5*d+22*d); im=shot(); S.append(im)        # 폰 승급
 q=red(im,int(p[1]+90*d)); tap(*q); im=shot(); S.append(im); q=red(im); tap(q[0]+133*d,q[1]-48*d)      # 시작 → 백
-for k in range(8): time.sleep(22); S.append(shot())
+for k in range(4): time.sleep(35); S.append(shot())
