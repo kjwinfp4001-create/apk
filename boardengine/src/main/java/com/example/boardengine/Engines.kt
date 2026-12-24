@@ -34,7 +34,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
     private val lib = ctx.applicationInfo.nativeLibraryDir
     private val cores = Runtime.getRuntime().availableProcessors()
     private var sf: Proc? = null
-    private var sfNew: Proc? = null; private var newBad = false; private var sfHash = 0
+    private var sfNew: Proc? = null; private var newBad = false; private var sfHash = 0; private var sfRule = "off"
     private val hard = (cores * 3 / 4).coerceIn(1, 6)
     private var kata: Proc? = null; private var kataNet = ""
     private var rap: Proc? = null; private var rapSize = 0; private var rapBan = 0
@@ -44,20 +44,25 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
 
     // ───── 체스 ─────
     @Synchronized
-    fun chess(fen: String?, moves: List<String>, level: Int, ms: Int? = null): Reply {
-        if (strong && level >= 2 && !newBad && File("$lib/libstockfish19.so").exists()) {
+    fun chess(fen: String?, moves: List<String>, level: Int, ms: Int? = null, /** 챌린지 규칙 (없으면 off) */ rule: String = "off"): Reply {
+        if (strong && (level >= 2 || rule != "off") && !newBad && File("$lib/libstockfish19.so").exists()) {
             try {
                 val p = sfNew ?: Proc(listOf("$lib/libstockfish19.so"), ctx.filesDir).also {
                     sfNew = it; it.send("uci"); while (it.line(30000) != "uciok") {}
-                    it.send("setoption name Threads value $hard"); sfHash = 0
+                    it.send("setoption name Threads value $hard"); sfHash = 0; sfRule = "off"
                     it.send("isready"); while (it.line(30000) != "readyok") {}
                 }
                 val hash = if (level == 3) 256 else 64
                 if (sfHash < hash) { p.send("setoption name Hash value $hash"); p.send("isready"); while (p.line(30000) != "readyok") {}; sfHash = hash }
                 val t = ms ?: if (level == 3) 10000 else 3000
-                return ask(p, fen, moves, "go movetime $t", t + 15000L)
-            } catch (e: Exception) { android.util.Log.e("boardengine", "새 체스 엔진", e); sfNew?.kill(); sfNew = null; newBad = true }   // 안 되는 폰이면 예전 엔진으로
+                // 지난 수들은 규칙을 끈 채로 넣어야 예외로 둔 수도 받아들임
+                if (sfRule != "off") p.send("setoption name Challenge value off")
+                if (sfRule != rule) p.send("setoption name Clear Hash")
+                sfRule = rule
+                return ask(p, fen, moves, "go movetime $t", t + 15000L, if (rule == "off") null else "setoption name Challenge value $rule")
+            } catch (e: Exception) { android.util.Log.e("boardengine", "새 체스 엔진", e); sfNew?.kill(); sfNew = null; if (moves.isNotEmpty() && fen != null) throw e; newBad = true }   // 안 되는 폰이면 예전 엔진으로
         }
+        if (rule != "off") throw IllegalStateException("챌린지 못 함")
         try {
             val p = sf ?: Proc(listOf("$lib/libstockfish.so"), ctx.filesDir).also {
                 sf = it; it.send("uci"); while (it.line(8000) != "uciok") {}
@@ -68,9 +73,9 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
             return ask(p, fen, moves, if (ms != null) "go movetime $ms" else arrayOf("go depth 2", "go movetime 350", "go movetime 1500")[minOf(level, 2)], (ms ?: 0) + 15000L)
         } catch (e: Exception) { sf?.kill(); sf = null; throw e }
     }
-    private fun ask(p: Proc, fen: String?, moves: List<String>, go: String, wait: Long): Reply {
+    private fun ask(p: Proc, fen: String?, moves: List<String>, go: String, wait: Long, then: String? = null): Reply {
         p.send("position ${if (fen == null) "startpos" else "fen $fen"}${if (moves.isEmpty()) "" else moves.joinToString(" ", " moves ")}")
-        p.send(go)
+        then?.let { p.send(it) }; p.send(go)
         var win = 0.5; var mate: Int? = null
         while (true) {
             val s = p.line(wait)

@@ -10,6 +10,11 @@ class Store(c: Context) {
     var level: Int get() = p.getInt("level", 2).coerceIn(2, 3); set(v) { p.edit().putInt("level", v).apply() }
     /** 무적일 때 한 수 최대 시간(초) */
     var sec: Int get() = p.getInt("sec", 30); set(v) { p.edit().putInt("sec", v).apply() }
+    /** 체스 챌린지 (0 끔) 와 폰 승급 */
+    var ch: Int get() = if (game == 0) p.getInt("ch", 0) else 0; set(v) { p.edit().putInt("ch", v).apply() }
+    var chPawn: Boolean get() = p.getBoolean("chPawn", false); set(v) { p.edit().putBoolean("chPawn", v).apply() }
+    /** 지금 게임에서 실제로 쓰는 한 수 시간 */
+    val limit: Int get() = if (game == 1 || ch > 0) sec else minOf(sec, 10)
     fun nextSec() { sec = when (sec) { 5 -> 10; 10 -> 30; else -> 5 } }
     var goSize: Int get() = p.getInt("goSize", 19); set(v) { p.edit().putInt("goSize", v).apply() }
     var omokSize: Int get() = p.getInt("omokSize", 15); set(v) { p.edit().putInt("omokSize", v).apply() }
@@ -33,6 +38,7 @@ class Store(c: Context) {
         get() = p.getString("ok$game$side", null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
         set(v) { p.edit().putString("ok$game$side", v?.joinToString(",")).apply() }
     companion object {
+        val CH = intArrayOf(R.drawable.pn_c0, R.drawable.pn_c1, R.drawable.pn_c2, R.drawable.pn_c3, R.drawable.pn_c4, R.drawable.pn_c5, R.drawable.pn_c6, R.drawable.pn_c7)
         val NAMES = arrayOf("체스", "바둑", "오목"); val LEVELS = arrayOf("쉬움", "보통", "최강", "무적")
         val INK = Color.rgb(24, 33, 30); val PAPER = Color.rgb(238, 241, 239); val GROUND = Color.rgb(217, 223, 220); val SEAL = Color.rgb(163, 35, 27); val LINE = Color.rgb(168, 179, 173)
     }

@@ -60,7 +60,7 @@ class MainActivity : Activity() {
             col.addView(card, lp(bottom = 10))
         }
         row("실력", Store.LEVELS[st.level]) { st.level = 5 - st.level }
-        if (st.level == 3) row("한 수 시간", if (st.game == 1 || st.sec < 30) "최대 ${st.sec}초" else "최대 10초") { st.nextSec() }
+        if (st.level == 3) row("한 수 시간", "최대 ${st.limit}초") { st.nextSec() }
         if (st.game == 1) row("판 크기", "${st.goSize}줄") { st.goSize = when (st.goSize) { 19 -> 9; 9 -> 13; else -> 19 } }
         if (st.game == 2) { row("판 크기", "${st.omokSize}줄") { st.omokSize = if (st.omokSize == 15) 19 else if (st.omokSize == 19) 13 else 15 }
             row("3·3 금지", if (st.ban) "켬" else "끔") { st.ban = !st.ban } }

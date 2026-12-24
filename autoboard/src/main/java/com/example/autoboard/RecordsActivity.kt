@@ -42,7 +42,7 @@ abstract class Page : Activity() {
     protected fun head(s: String, side: View? = null) = col.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL
         addView(btn("←", GROUND, INK) { finish() }.apply { contentDescription = "뒤로"; textSize = 20f }, LinearLayout.LayoutParams(dp(48), dp(44))); addView(text(s, 26f, bold = true).apply { setPadding(dp(14), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
         side?.let { addView(it, LinearLayout.LayoutParams(-2, dp(44))) } }, lp(bottom = 14))
-    protected fun title(r: Rec) = "${Store.NAMES[r.game]}${if (r.game == 0) "" else " ${r.size}줄"} · ${Store.LEVELS[r.level]}"
+    protected fun title(r: Rec) = "${Store.NAMES[r.game]}${if (r.game == 0) "" else " ${r.size}줄"} · ${Store.LEVELS[r.level]}" + if (r.ch == 0) "" else "\n${r.chName}${if (r.result == 3) "" else if (r.won) " · 성공" else " · 실패"}"
     protected fun date(id: Long): String = SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(Date(id))
 }
 
@@ -67,7 +67,8 @@ class RecordsActivity : Page() {
         if (L.isEmpty()) col.addView(text("아직 끝난 판이 없어. 자동 대국이 끝나면 여기에 모여.", 16f, soft), lp(top = 30))
         for (r in L) col.addView(LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(PAPER); setPadding(dp(14), dp(12), dp(14), dp(12)); contentDescription = "기록 ${title(r)}"
-            addView(text(Rec.RESULT[r.result], 26f, if (r.result == 0) SEAL else INK, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), -2))
+            if (r.ch > 0) addView(ImageView(this@RecordsActivity).apply { setImageDrawable(getDrawable(Store.CH[r.ch])!!.mutate().also { it.setTint(PAPER) }); setBackgroundColor(if (r.won) SEAL else INK); setPadding(dp(6), dp(6), dp(6), dp(6)) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+            else addView(text(Rec.RESULT[r.result], 26f, if (r.result == 0) SEAL else INK, true).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(dp(40), -2))
             addView(LinearLayout(this@RecordsActivity).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0)
                 addView(text(title(r), 17f, bold = true)); addView(text("${date(r.id)} · ${r.plies.size}수 · ${r.why}", 13f, soft))
                 val p = Analyzer.progress[r.id]; val w = if (p != null) "이유 찾는 중 $p" else Analyzer.reason(r); if (w.isNotEmpty()) addView(text(w, 14f, if (r.result == 0) SEAL else INK)) }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -100,6 +101,7 @@ class GameActivity : Page() {
         under.removeAllViews(); val p = Analyzer.progress[r.id]
         if (r.result == 3) { under.addView(text("이 판 결과가 뭐였어?", 16f)); under.addView(row(btn("이겼어", PAPER, INK) { set(1) }, btn("졌어", PAPER, INK) { set(0) }, btn("비겼어", PAPER, INK) { set(2) }), lp(top = 8, bottom = 12)) }
         if (p != null) { under.addView(text("다시 계산하는 중 $p", 16f, SEAL, true)); return }
+        if (r.ch > 0) { under.addView(text("${r.chName} 챌린지 · ${if (r.result == 3) "결과 모름" else if (r.won) "성공" else "실패"} · 예외 ${r.exc}번", 16f, bold = true)); return }
         if (r.wins == null) { under.addView(btn("실수 찾기", SEAL, Color.WHITE) { analyze() }, lp(hh = 52)); return }
         under.addView(text(if (r.result == 0) "패배한 이유" else "아쉬운 수", 20f, bold = true), lp(bottom = 6))
         if (r.mistakes.isEmpty()) under.addView(text(Analyzer.reason(r), 16f))
@@ -108,7 +110,7 @@ class GameActivity : Page() {
         if (r.result == 0 && r.mistakes.any { it.from - it.to >= .15 }) under.addView(text("같은 모양이 또 나오면 더 좋은 수로 둠.", 14f, soft))
     }
     private fun nm(i: Int, m: String) = Learn.name(r.game, r.size, fr[i], m)
-    private fun set(k: Int) { r.result = k; r.why = "직접 알려 줌"; Records(this).save(r); if (k == 0) analyze() else { r.wins = null; build() } }
+    private fun set(k: Int) { r.result = k; r.why = "직접 알려 줌"; Records(this).save(r); if (k == 0 && r.ch == 0) analyze() else { r.wins = null; build() } }
     private fun analyze() { r.wins = null; r.mistakes = emptyList(); Records(this).save(r); Analyzer.run(this, r.id); wait = true; build() }
     private fun go(i: Int) { at = i.coerceIn(0, r.plies.size); board.invalidate(); graph.invalidate()
         val m = r.mistakes.find { it.ply == at }; val w = r.wins?.let { " · 내 승률 ${Analyzer.pc(it[at])}" } ?: ""

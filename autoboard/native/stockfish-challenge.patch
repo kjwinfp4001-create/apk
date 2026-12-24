@@ -1,0 +1,242 @@
+diff --git a/src/Makefile b/src/Makefile
+index e5c94df..cf9d16c 100644
+--- a/src/Makefile
++++ b/src/Makefile
+@@ -76,7 +76,7 @@ BINDIR = $(PREFIX)/bin
+ PGOBENCH = $(RUN_PREFIX) ./$(EXE) bench
+ 
+ ### Source and object files
+-SRCS = attacks.cpp benchmark.cpp bitboard.cpp evaluate.cpp main.cpp \
++SRCS = attacks.cpp benchmark.cpp challenge.cpp bitboard.cpp evaluate.cpp main.cpp \
+ 	misc.cpp movegen.cpp movepick.cpp position.cpp \
+ 	search.cpp thread.cpp timeman.cpp tt.cpp uci.cpp ucioption.cpp tune.cpp syzygy/tbprobe.cpp \
+ 	nnue/nnue_accumulator.cpp nnue/nnue_misc.cpp nnue/network.cpp \
+diff --git a/src/challenge.cpp b/src/challenge.cpp
+new file mode 100644
+index 0000000..baf0f65
+--- /dev/null
++++ b/src/challenge.cpp
+@@ -0,0 +1,46 @@
++#include "challenge.h"
++#include <algorithm>
++#include <sstream>
++#include "movegen.h"
++#include "position.h"
++namespace Stockfish::Challenge {
++using namespace Attacks;
++bool on = false, walk = false, unblock = false, need = false; Color side = WHITE; int mask = 0, promo = 0; Bitboard frozen = 0;
++
++// "off" 또는 "<w|b> <기물 비트> <승급 기물> <길 열기 0|1> <못 움직이는 칸 16진수> <킹 산책 0|1>"
++void set(const std::string& s) {
++    on = walk = unblock = need = false; frozen = 0; std::istringstream i(s); std::string c, f; int u = 0, w = 0;
++    if (!(i >> c >> mask >> promo >> u >> f >> w) || (c != "w" && c != "b")) return;
++    side = c == "w" ? WHITE : BLACK; unblock = u; walk = w; frozen = std::stoull(f, nullptr, 16); need = !walk && !(mask & (1 << KING)); on = true;
++}
++bool allowed(const Position& pos, Move m) {
++    if (walk) return true;
++    Square from = m.from_sq(); PieceType pt = type_of(pos.piece_on(from));
++    if ((mask & (1 << pt)) && !(frozen & from)) return !(m.type_of() == PROMOTION && promo && m.promotion_type() != promo);
++    if (!unblock || pt != PAWN || m.type_of() == PROMOTION) return false;
++    // 고른 기물이 완전히 막혀 있을 때, 바로 앞을 막은 폰
++    Bitboard b = pos.pieces(side) & ~pos.pieces(PAWN, KING);
++    while (b) { Square s = pop_lsb(b); PieceType t = type_of(pos.piece_on(s)); if (!(mask & (1 << t))) continue; Bitboard a = attacks_bb(t, s, pos.pieces()); if (!(a & ~pos.pieces(side)) && (a & from)) return true; }
++    return false;
++}
++bool ok(const Position& pos, Move m) {
++    if (walk || allowed(pos, m)) return true;
++    static thread_local Key k[1024]; static thread_local signed char v[1024];
++    Key q = pos.key(); int i = int(q & 1023); if (k[i] == q && v[i]) return v[i] < 0;
++    Move l[MAX_MOVES], *e = pos.checkers() ? generate<EVASIONS>(pos, l) : generate<NON_EVASIONS>(pos, l); bool has = false;
++    for (Move* x = l; x != e && !has; ++x) has = allowed(pos, *x) && pos.legal_std(*x);
++    k[i] = q; v[i] = has ? 1 : -1; return !has;
++}
++Bitboard movable(const Position& pos) {
++    Bitboard b = 0; if (walk) return pos.pieces(side);
++    for (int t = PAWN; t <= KING; ++t) if (mask & (1 << t)) b |= pos.pieces(side, PieceType(t));
++    return b & ~frozen;
++}
++int bonus(const Position& pos) {
++    if (walk) { int r = relative_rank(side, pos.square<KING>(side)); return r * 90 + (r == RANK_8 ? 900 : 0); }
++    Bitboard b = movable(pos); if (need && !b) return -4000;      // 고른 기물을 다 잃으면 챌린지는 끝
++    int v = 0; b &= ~pos.pieces(PAWN); if (mask & (1 << KING)) return 0;
++    while (b) v += PieceValue[pos.piece_on(pop_lsb(b))] * 40 / 100;
++    return v;
++}
++}
+diff --git a/src/challenge.h b/src/challenge.h
+new file mode 100644
+index 0000000..9c3c721
+--- /dev/null
++++ b/src/challenge.h
+@@ -0,0 +1,21 @@
++// 챌린지: 한쪽이 정해진 기물만 움직이는 규칙. UCI 옵션 "Challenge"로 켬
++#ifndef CHALLENGE_H_INCLUDED
++#define CHALLENGE_H_INCLUDED
++#include <string>
++#include "bitboard.h"
++#include "types.h"
++namespace Stockfish {
++class Position;
++namespace Challenge {
++extern bool     on, walk, unblock, need;
++extern Color    side;
++extern int      mask, promo;      // 움직여도 되는 기물(비트), 승급할 기물(0 = 아무거나)
++extern Bitboard frozen;           // 폰만: 처음부터 있던 기물 자리 (못 움직임)
++void            set(const std::string& s);
++bool            allowed(const Position& pos, Move m);     // 규칙에 맞는 수인지
++bool            ok(const Position& pos, Move m);          // 맞는 수이거나, 맞는 수가 하나도 없는지
++Bitboard        movable(const Position& pos);             // 다시 잡을 수 있는 내 기물
++int             bonus(const Position& pos);               // 챌린지 쪽에서 본 점수 보정
++}
++}
++#endif
+diff --git a/src/engine.cpp b/src/engine.cpp
+index 3179efa..3833f15 100644
+--- a/src/engine.cpp
++++ b/src/engine.cpp
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "engine.h"
++#include "challenge.h"
+ 
+ #include <algorithm>
+ #include <cassert>
+@@ -104,6 +105,11 @@ Engine::Engine(std::optional<std::filesystem::path> path) :
+     options.add(  //
+       "MultiPV", Option(1, 1, MAX_MOVES));
+ 
++    options.add("Challenge", Option("off", [](const Option& o) {
++                    Challenge::set(std::string(o));
++                    return std::nullopt;
++                }));
++
+     options.add("Skill Level", Option(20, 0, 20));
+ 
+     options.add("Move Overhead", Option(10, 0, 5000));
+diff --git a/src/evaluate.cpp b/src/evaluate.cpp
+index 7ec314f..33952a7 100644
+--- a/src/evaluate.cpp
++++ b/src/evaluate.cpp
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "evaluate.h"
++#include "challenge.h"
+ 
+ #include <algorithm>
+ #include <cassert>
+@@ -59,6 +60,9 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
+     int material = 534 * pos.count<PAWN>() + pos.non_pawn_material();
+     int v        = nnue + (nnue * i64(material) + optimism * i64(7675)) / 91000;
+ 
++    if (Challenge::on)
++        v += pos.side_to_move() == Challenge::side ? Challenge::bonus(pos) : -Challenge::bonus(pos);
++
+     // Damp down the evaluation linearly when shuffling
+     v -= v * pos.rule50_count() / 199;
+ 
+diff --git a/src/movegen.cpp b/src/movegen.cpp
+index 586bc99..27172bd 100644
+--- a/src/movegen.cpp
++++ b/src/movegen.cpp
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "movegen.h"
++#include "challenge.h"
+ 
+ #include <cassert>
+ #include <initializer_list>
+@@ -279,7 +280,7 @@ Move* generate<LEGAL>(const Position& pos, Move* moveList) {
+     moveList =
+       pos.checkers() ? generate<EVASIONS>(pos, moveList) : generate<NON_EVASIONS>(pos, moveList);
+     while (cur != moveList)
+-        if (((pinned & cur->from_sq()) || cur->from_sq() == ksq || cur->type_of() == EN_PASSANT)
++        if (((Challenge::on && us == Challenge::side) || (pinned & cur->from_sq()) || cur->from_sq() == ksq || cur->type_of() == EN_PASSANT)
+             && !pos.legal(*cur))
+             *cur = *(--moveList);
+         else
+diff --git a/src/position.cpp b/src/position.cpp
+index 51a10b5..cd31887 100644
+--- a/src/position.cpp
++++ b/src/position.cpp
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "position.h"
++#include "challenge.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -660,6 +661,10 @@ bool Position::attackers_to_exist(Square s, Bitboard occupied, Color c) const {
+ 
+ // Tests whether a pseudo-legal move is legal
+ bool Position::legal(Move m) const {
++    return legal_std(m) && (!Challenge::on || sideToMove != Challenge::side || Challenge::ok(*this, m));
++}
++
++bool Position::legal_std(Move m) const {
+ 
+     assert(m.is_ok());
+ 
+@@ -1410,6 +1415,8 @@ bool Position::see_ge(Move m, int threshold) const {
+     Bitboard occupied  = pieces() ^ from ^ to;  // xoring to is important for pinned piece logic
+     Color    stm       = sideToMove;
+     Bitboard attackers = attackers_to(to, occupied);
++    if (Challenge::on)
++        attackers &= pieces(~Challenge::side) | Challenge::movable(*this);
+     Bitboard stmAttackers, bb;
+     int      res = 1;
+ 
+diff --git a/src/position.h b/src/position.h
+index 04336b3..5eda278 100644
+--- a/src/position.h
++++ b/src/position.h
+@@ -135,6 +135,7 @@ class Position {
+ 
+     // Properties of moves
+     bool  legal(Move m) const;
++    bool  legal_std(Move m) const;
+     bool  pseudo_legal(const Move m) const;
+     bool  capture(Move m) const;
+     bool  capture_stage(Move m) const;
+diff --git a/src/search.cpp b/src/search.cpp
+index b7e6329..ff7e402 100644
+--- a/src/search.cpp
++++ b/src/search.cpp
+@@ -17,6 +17,7 @@
+ */
+ 
+ #include "search.h"
++#include "challenge.h"
+ 
+ #include <algorithm>
+ #include <array>
+@@ -1009,7 +1010,7 @@ Value Search::Worker::search(
+ 
+     // Step 10. Null move search with verification search
+     if (cutNode && ss->staticEval >= beta - 13 * depth - 47 * improving + 365 && !excludedMove
+-        && pos.non_pawn_material(us) && ss->ply >= nmpMinPly && beta >= -2000)
++        && !(Challenge::on && us == Challenge::side) && pos.non_pawn_material(us) && ss->ply >= nmpMinPly && beta >= -2000)
+     {
+         assert((ss - 1)->currentMove != Move::null());
+ 
+@@ -1563,7 +1564,7 @@ moves_loop:  // When in check, search starts here
+     // must be a mate or a stalemate (just a fail low score if we are in a
+     // singular extension search).
+     if (!moveCount)
+-        bestValue = excludedMove ? alpha : ss->inCheck ? mated_in(ss->ply) : VALUE_DRAW;
++        bestValue = excludedMove ? alpha : ss->inCheck && !(Challenge::on && Challenge::walk && us != Challenge::side) ? mated_in(ss->ply) : VALUE_DRAW;
+ 
+     // If there is a move that produces search value greater than alpha,
+     // we update the stats of searched moves.
+@@ -1857,6 +1858,8 @@ Value Search::Worker::qsearch(Position& pos, Stack* ss, Value alpha, Value beta)
+         if (ss->inCheck)  // Checkmate!
+         {
+             assert(!MoveList<LEGAL>(pos).size());
++            if (Challenge::on && Challenge::walk && pos.side_to_move() != Challenge::side)
++                return VALUE_DRAW;      // 산책을 마치기 전 메이트는 성공이 아님
+             return mated_in(ss->ply);  // Plies to mate from the root
+         }
+ 

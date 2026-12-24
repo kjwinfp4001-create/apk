@@ -1,0 +1,6 @@
+<!-- 챌린지 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M5 2V22" android:strokeColor="#FF18211E" android:strokeWidth="2.4" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+    <path android:pathData="M5 3H21V14H5Z" android:fillColor="#FFA3231B" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/>
+    <group android:translateX="6.9" android:translateY="2.6" android:scaleX=".5" android:scaleY=".5"><path android:pathData="M7 21H18V18C18 10 16 5 10 3L9.5 5.5L5 11L6.5 13.5L11 12C11 14 8 15.5 7 18Z" android:fillColor="#FFEEF1EF" android:strokeLineJoin="miter" android:strokeMiterLimit="8"/></group>
+</vector>

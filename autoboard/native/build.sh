@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; W="${WORK:-/tmp/strong}"; mkdir -p "$W"
 NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:?NDK 없음}}"
 export PATH="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH" LDFLAGS="-Wl,-z,max-page-size=16384"
-[ -d "$W/sf" ] || git clone --depth 1 -b sf_19 https://github.com/official-stockfish/Stockfish "$W/sf"
+if [ ! -d "$W/sf" ]; then git clone --depth 1 -b sf_19 https://github.com/official-stockfish/Stockfish "$W/sf"; git -C "$W/sf" apply "$ROOT/native/stockfish-challenge.patch"; fi      # 체스 챌린지 규칙
 for P in arm64-v8a:armv8 x86_64:x86-64-sse41-popcnt; do
   OUT="$ROOT/src/main/jniLibs/${P%%:*}"; mkdir -p "$OUT"
   make -C "$W/sf/src" objclean; make -C "$W/sf/src" -j"$(nproc)" build COMP=ndk ARCH="${P##*:}"
