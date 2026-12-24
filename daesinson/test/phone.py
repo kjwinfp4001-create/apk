@@ -50,16 +50,16 @@ ok('화살 누르면 홈으로 나감', PKG not in front(), front())
 shot('2-대기')
 ok('대기 중엔 명령 무시', say('open settings') == 'WAIT')
 ok('부르면 손 나옴', say('스타플레티나') == 'READY'); time.sleep(1); shot('3-손')
-plan[:] = [{'action': 'open', 'text': 'Settings', 'risky': False, 'say': '설정 열기'}, {'action': 'swipe', 'x': 500, 'y': 800, 'x2': 500, 'y2': 300, 'risky': False, 'say': '내리기'}, T(500, 500, True)]
+plan[:] = [{'action': 'open', 'text': 'Settings', 'risky': False, 'say': '설정 열기'}, {'action': 'swipe', 'x': 500, 'y': 800, 'x2': 500, 'y2': 300, 'risky': False, 'say': '내리기'}, T(400, 385, True)]
 ok('일 시작', say('설정 열어줘') == 'RUN')
 for _ in range(60):
     time.sleep(.5)
     if say('음') == 'ASK': break
 ok('위험한 동작 전에 물음표', state() == 'ASK'); ok('설정 앱 열림', 'settings' in front().lower(), front()); shot('4-물음표')
 before = front()
-say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('눌렀다고 기록됨', 'tap(500,500) 누르기 → 됨' in (seen or [('', '')])[-1][1], str([x[1] for x in seen])); print('누른 뒤 화면', front())
+say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('눌렀다고 기록됨', 'tap(400,385) 누르기 → 됨' in (seen or [('', '')])[-1][1], str([x[1] for x in seen])); ok('실제로 눌려서 화면이 바뀜', front() != before, front())
 ok('화면 사진이 전송됨', bool(seen) and seen[0][2], str(seen[:2]))
-sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '스타플레티나 더 월드'"); time.sleep(.35); shot('6-더월드'); time.sleep(1.5); shot('7-더월드중'); time.sleep(6); shot('8-더월드끝')
+sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '스타플레티나 더 월드'"); shot('6-더월드'); time.sleep(1.5); shot('7-더월드중'); time.sleep(6); shot('8-더월드끝')
 plan[:] = [{'action': 'wait', 'risky': False, 'say': '기다리기'}] * 20
 say('기다려줘 봐'); time.sleep(2); ok('일하는 중', state() == 'RUN'); ok('멈춰', say('멈춰') == 'READY'); n = len(seen); time.sleep(4); ok('멈춘 뒤 더 안 함', len(seen) - n == 0, str(len(seen) - n)); shot('9-멈춘뒤손')
 say('기다려줘 봐'); time.sleep(2); vol(); time.sleep(.6); ok('볼륨 아래로 멈춤', say('음') == 'READY')

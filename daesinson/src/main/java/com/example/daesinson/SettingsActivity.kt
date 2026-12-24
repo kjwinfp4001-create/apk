@@ -12,7 +12,6 @@ import android.provider.Settings
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,8 +31,7 @@ class SettingsActivity : Activity() {
         if (!BuildConfig.HOOK) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) // 키가 화면 사진에 안 찍히게
         col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val sv = ScrollView(this).apply { addView(col) }
-        sv.setOnApplyWindowInsetsListener { v, w -> val i = w.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()); v.setPadding(d(20), i.top + d(16), d(20), i.bottom + d(24)); w }
-        sv.clipToPadding = false
+        sv.setPadding(d(20), d(16), d(20), d(24)); sv.clipToPadding = false
         setContentView(sv)
     }
     override fun onResume() { super.onResume(); draw() }
