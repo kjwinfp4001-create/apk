@@ -72,10 +72,10 @@ class AutoService : AccessibilityService() {
         if (edit != null) closeEdit(true)
         val lp = plp
         if (flip && lp != null) {
-            val w = if (st.mini) dp(56) else PW; val ph = panel?.height ?: w
+            val w = if (st.mini) MW else PW; val ph = panel?.height ?: w
             spots[was] = Spot(lp.x, lp.y, st.mini)
             val k = spots[st.land]
-            if (k != null && was != st.land) { lp.x = k.x + (if (k.mini == st.mini) 0 else if (st.mini) PW - dp(56) else dp(56) - PW); lp.y = k.y }
+            if (k != null && was != st.land) { lp.x = k.x + (if (k.mini == st.mini) 0 else if (st.mini) PW - MW else MW - PW); lp.y = k.y }
             else { lp.x = lp.x * maxOf(1, s.width() - w) / maxOf(1, old.width() - w); lp.y = lp.y * maxOf(1, s.height() - ph) / maxOf(1, old.height() - ph) }
             lp.x = lp.x.coerceIn(0, maxOf(0, s.width() - w)); lp.y = lp.y.coerceIn(0, maxOf(0, s.height() - ph)); from = null; landed = null
             lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
@@ -115,9 +115,30 @@ class AutoService : AccessibilityService() {
             pic?.setBounds(x.toInt(), y.toInt(), (x + z).toInt(), (y + z).toInt()); pic?.draw(c)
             if (label.isNotEmpty()) { p.textSize = z * .38f; c.drawText(label, width / 2f, y + z * 13 / 24 + p.textSize * .36f, p) } }
     }
-    private var mini: TextView? = null; private lateinit var gameBtn: Icon; private lateinit var lvBtn: Icon; private var askRow: View? = null; private var colorRow: View? = null; private lateinit var colorBtn: Icon; private lateinit var fitBtn: Icon
+    private var mini: Dot? = null; private lateinit var gameBtn: Icon; private lateinit var lvBtn: Icon; private var askRow: View? = null; private var colorRow: View? = null; private lateinit var colorBtn: Icon; private lateinit var fitBtn: Icon
     private lateinit var secBtn: Icon; private lateinit var okBtn: Icon; private lateinit var okPos: Icon
     private val PW get() = dp(216)
+    private val MW get() = dp(36)
+    /** 최소화하면 나오는 작은 점. 승률은 검은 부채꼴, 생각 중엔 빨간 테두리가 돎 */
+    private inner class Dot : View(this@AutoService) {
+        var mode = STOP; var spin = false
+        private val p = Paint(Paint.ANTI_ALIAS_FLAG); private val o = RectF()
+        override fun onDraw(c: Canvas) {
+            val u = resources.displayMetrics.density; val x = width / 2f; val y = height / 2f
+            fun disc(rad: Float, k: Int) { p.style = Paint.Style.FILL; p.color = k; c.drawCircle(x, y, rad * u, p) }
+            fun line(k: Int, w: Float, vararg q: Float) { p.style = Paint.Style.STROKE; p.color = k; p.strokeWidth = w * u; for (i in q.indices step 4) c.drawLine(x + q[i] * u, y + q[i + 1] * u, x + q[i + 2] * u, y + q[i + 3] * u, p) }
+            val edge = mode == WIN || mode == BLIND
+            disc(11f, INK); disc(if (edge) 8.5f else 10.5f, Color.WHITE)      // 어떤 배경에서도 보이게 어두운 테 + 흰 테
+            when (mode) {
+                THINK -> disc(8f, INK)
+                WIN -> if (rate >= 0) { p.style = Paint.Style.FILL; p.color = INK; o.set(x - 7.5f * u, y - 7.5f * u, x + 7.5f * u, y + 7.5f * u); c.drawArc(o, -90f, 3.6f * rate, true, p) }
+                TODO -> { disc(8.5f, SEAL); line(Color.WHITE, 2.4f, 0f, -5f, 0f, 1.4f, 0f, 3.2f, 0f, 5.4f) }
+                BLIND -> line(INK, 2.5f, -6f, 6f, 6f, -6f)
+                else -> disc(8.5f, Color.rgb(139, 150, 145))
+            }
+            if (spin) { p.style = Paint.Style.STROKE; p.color = SEAL; p.strokeWidth = 3f * u; o.set(x - 9.5f * u, y - 9.5f * u, x + 9.5f * u, y + 9.5f * u); c.drawArc(o, (System.currentTimeMillis() % 1200) * .3f, 100f, false, p); postInvalidateDelayed(80) }
+        }
+    }
 
     /** 끌면 옮기고, 톡 누르면 tap */
     @SuppressLint("ClickableViewAccessibility")
@@ -134,9 +155,8 @@ class AutoService : AccessibilityService() {
         val lp = plp!!; val s = screen()
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (st.mini) {
-            // 작은 네모: 승률·상태만
-            val t = TextView(this).apply { textSize = 15f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; setTextColor(Color.WHITE); contentDescription = "창 크게" }
-            root.addView(t, LinearLayout.LayoutParams(dp(56), dp(56))); mini = t; drag(t) { resize(false) }; lp.width = dp(56)
+            // 작은 점: 상태만. 보이는 건 22dp, 눌리는 건 MW
+            val t = Dot(); root.addView(t, LinearLayout.LayoutParams(MW, MW)); mini = t; drag(t) { resize(false) }; lp.width = MW
         } else {
             mini = null; lp.width = PW
             root.background = box(PAPER, INK); root.setPadding(dp(6), dp(4), dp(6), dp(6))
@@ -177,14 +197,14 @@ class AutoService : AccessibilityService() {
     /** 최소화 ↔ 크게. 그 뒤로 안 옮겼으면 바꾸기 전 자리로 정확히 돌아감 */
     private var from: Pair<Int, Int>? = null; private var landed: Pair<Int, Int>? = null; private var ready = false
     private fun resize(small: Boolean) {
-        val lp = plp!!; val cur = lp.x to lp.y; val d = PW - dp(56); val old = from; st.mini = small; hidePanel()
+        val lp = plp!!; val cur = lp.x to lp.y; val d = PW - MW; val old = from; st.mini = small; hidePanel()
         if (old != null && cur == landed) { lp.x = old.first; lp.y = old.second } else lp.x += if (small) d else -d
         from = cur; landed = null; Log.i(TAG, if (small) "최소화" else "크게"); showPanel()
     }
     /** 판을 가리면 판 바깥의 가장 가까운 자리로. 처음 띄울 때는 가운데 */
     private fun place() {
         val lp = plp ?: return; val s = screen(); val r = st.rect; val p = panel
-        val w = if (st.mini) dp(56) else PW; val ph = if (st.mini) dp(56) else maxOf(dp(150), p?.height ?: 0); val top = dp(30); val end = s.height() - dp(24) - ph
+        val w = if (st.mini) MW else PW; val ph = if (st.mini) MW else maxOf(dp(150), p?.height ?: 0); val top = dp(30); val end = s.height() - dp(24) - ph
         if (p != null && r != null) { val e = edge(); val g = dp(8); val x = lp.x; val y = lp.y
             val near = listOf(x to (r[1] - e - ph - g).toInt(), x to (r[3] + e + g).toInt(), (r[0] - e - w - g).toInt() to y, (r[2] + e + g).toInt() to y)
                 .filter { it.first >= 0 && it.first + w <= s.width() && it.second in top..end }.minByOrNull { abs(it.first - x) + abs(it.second - y) }
@@ -197,7 +217,7 @@ class AutoService : AccessibilityService() {
     /** 우리 앱 화면이 떠 있을 때는 창을 숨김 */
     fun veil() { panel?.visibility = if (shown > 0) View.GONE else View.VISIBLE }
     private fun hidePanel() { panel?.let { runCatching { wm.removeView(it) } }; panel = null }
-    private fun covers(): Boolean { val p = panel ?: return false; val lp = plp!!; val r = st.rect ?: return false; val e = edge()
+    private fun covers(): Boolean { val p = panel ?: return false; val lp = plp!!; val r = st.rect ?: return false; val e = edge() - if (st.mini) dp(7) else 0      // 점 둘레의 빈 곳은 빼고 봄
         return lp.x < r[2] + e && lp.x + p.width > r[0] - e && lp.y < r[3] + e && lp.y + p.height > r[1] - e }
     private fun touchable(on: Boolean) { val p = panel ?: return; val lp = plp!!; val f = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE; lp.flags = if (on) lp.flags and f.inv() else lp.flags or f; runCatching { wm.updateViewLayout(p, lp) } }
     private var msg = ""
@@ -218,7 +238,10 @@ class AutoService : AccessibilityService() {
     private var rate = -1; private var thinking = false
     private fun refresh() {
         if (panel == null) return
-        mini?.let { it.background = box(if (running) SEAL else INK, PAPER); it.text = if (fitting) "찾는 중" else if (!running) (if (asking) "끝?" else "멈춤") else if (todo != null) "할 일!" else if (bad >= 8) "안 보임" else if (thinking) "생각 중" else if (rate < 0) "대기" else "$rate%"; it.textSize = if (it.text.length > 3) 12f else 16f; return }
+        mini?.let { val was = it.mode; it.spin = fitting || (running && thinking && todo == null)
+            it.mode = if (it.spin) THINK else if (!running) (if (asking) TODO else STOP) else if (todo != null) TODO else if (bad >= 8) BLIND else WIN
+            it.contentDescription = "창 크게 · " + if (fitting) "판 찾는 중" else if (!running) (if (asking) "결과 눌러 줘" else "멈춤") else if (todo != null) "할 일 $todo" else if (bad >= 8) "판이 안 보임" else if (thinking) "생각 중" else if (rate < 0) "대기" else "승률 $rate%"
+            if (was != it.mode) Log.i(TAG, "점 ${it.contentDescription}"); it.invalidate(); return }
         askRow?.visibility = if (asking && !running && !choosing) View.VISIBLE else View.GONE
         val t = todo; info.setBackgroundColor(if (t != null) SEAL else PAPER); info.setTextColor(if (t != null) Color.WHITE else INK); info.textSize = if (t != null) 15f else 13f; info.typeface = if (t != null) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         if (choosing && !running) info.text = "≡ ${Store.NAMES[st.game]}\n내 색을 골라 줘" else if (t == null && asking && !running) info.text = "대국이 끝났으면 결과를 눌러 줘" + (if (msg.isEmpty()) "" else "\n$msg") else if (t != null) info.text = "할 일: $t" + if (msg.isEmpty()) "" else "\n($msg)" else info.text = "≡ ${Store.NAMES[st.game]}${if (st.game == 0) "" else " ${st.size}줄"}${if (running && rate >= 0) " · 승률 $rate%" else ""}\n${msg.ifEmpty { if (st.rect == null) "판을 띄우고 자동 맞추기를 눌러" else "" }}"
@@ -583,3 +606,5 @@ class AutoService : AccessibilityService() {
         if (lp != null && lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE != 0) h.postDelayed({ go(0) }, 150) else go(0)
     }
 }
+
+private const val THINK = 0; private const val WIN = 1; private const val TODO = 2; private const val BLIND = 3; private const val STOP = 4
