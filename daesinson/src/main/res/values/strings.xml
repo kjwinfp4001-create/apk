@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">대신손</string>
+    <string name="app_name">내폰 안에 스탠드</string>
     <string name="a11y_desc">말로 시킨 일을 하려고 화면을 찍어 보고 대신 눌러요. 일을 시킨 동안에만 화면 사진을 구글 제미나이로 보내요. 일하는 중에 볼륨 아래 키를 누르면 바로 멈춰요.</string>
 </resources>

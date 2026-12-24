@@ -1,4 +1,4 @@
-name: 대신손 빌드
+name: 내폰 안에 스탠드 빌드
 on:
   workflow_dispatch:
   push:
@@ -47,5 +47,5 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: "hand-${{ github.run_number }}"
-          name: "대신손 ${{ github.run_number }}"
+          name: "내폰 안에 스탠드 ${{ github.run_number }}"
           files: Daesinson.apk

@@ -71,7 +71,7 @@ class VoiceService : Service() {
 
     private fun note(t: String): Notification {
         val fl = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        return Notification.Builder(this, "on").setSmallIcon(R.drawable.ic_noti).setContentTitle("대신손 켜짐").setContentText(t).setOngoing(true)
+        return Notification.Builder(this, "on").setSmallIcon(R.drawable.ic_noti).setContentTitle("내폰 안에 스탠드 켜짐").setContentText(t).setOngoing(true)
             .setContentIntent(PendingIntent.getActivity(this, 1, Intent(this, MainActivity::class.java), fl))
             .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_noti), "끄기",
                 PendingIntent.getService(this, 2, Intent(this, VoiceService::class.java).setAction("off"), fl)).build()).build()
