@@ -10,8 +10,6 @@ def red(im,lo=0):
     return sum(p[0] for p in Q)//len(Q),sum(p[1] for p in Q)//len(Q)
 def tap(x,y): sh('shell','input','tap',str(int(x)),str(int(y))); time.sleep(1.2)
 sh('install','-r','x86/AutoBoard.apk'); sh('shell','settings','put','global','hide_error_dialogs','1'); time.sleep(40)
-sh('shell','settings','put','secure','enabled_accessibility_services','com.example.autoboard/com.example.autoboard.AutoService'); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
-sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(12)
 S=[]
 def out():
     T=Image.new('RGB',(len(S)*411,914))
@@ -32,8 +30,9 @@ def find(text):
         time.sleep(1.5)
     S.append(shot()); print(x[:1500]); raise SystemExit('못 찾음: '+text)
 import re
-sh('install','-r','x86/SeaBoard.apk'); time.sleep(5)
+import glob; print(glob.glob('**/*.apk',recursive=True),flush=True); print(sh('install','-r',[f for f in glob.glob('**/SeaBoard.apk',recursive=True)][0])); time.sleep(5); sh('shell','am','force-stop','com.example.autoboard')
 sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(8); tap(*find('체스*')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(6); S.append(shot())
+sh('shell','settings','put','secure','enabled_accessibility_services','com.example.autoboard/com.example.autoboard.AutoService'); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
 sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(4); im=shot(); d=im.width/411; tap(*red(im,im.height//2)); time.sleep(2); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(3)
 im=shot(); p=red(im); S.append(im); tap(p[0]+41.8*d,p[1]+45*d); im=shot(); S.append(im)      # 깃발
 L=p[0]-18.4*d; T0=p[1]-20*d; tap(L+76*d,T0+22*d); S.append(shot())      # 나이트
