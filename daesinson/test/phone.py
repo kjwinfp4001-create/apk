@@ -35,13 +35,17 @@ def ok(n, c, more=''):
 def T(x, y, r=False): return {'action': 'tap', 'x': x, 'y': y, 'risky': r, 'say': '누르기'}
 
 print(adb('install', '-g', '-r', 'hook.apk'))
-sh('settings put global window_animation_scale 1; svc power stayon true; input keyevent 82')
+sh('settings put global hide_error_dialogs 1; svc power stayon true; input keyevent 82')
 sh(f'settings put secure enabled_accessibility_services {PKG}/{PKG}.HandService; settings put secure accessibility_enabled 1')
 time.sleep(3); adb('logcat', '-c')
 sh(f'am start -n {PKG}/.MainActivity --es key TESTKEY'); time.sleep(4); shot('1-화살')
 w, h = map(int, sh('wm size').split()[-1].split('x'))
-sh(f'input tap {w//2} {h*2//5}'); time.sleep(3)
-ok('서비스 켜짐', 'VoiceService' in sh(f'dumpsys activity services {PKG}'))
+up = lambda: 'VoiceService' in sh(f'dumpsys activity services {PKG}')
+for _ in range(6): # 막 켜진 가상 폰은 느려서 첫 터치가 씹힐 수 있음
+    sh(f'input tap {w//2} {h*2//5}'); time.sleep(5)
+    if up(): break
+    print('다시 누름', front())
+ok('서비스 켜짐', up())
 ok('화살 누르면 홈으로 나감', PKG not in front(), front())
 shot('2-대기')
 ok('대기 중엔 명령 무시', say('open settings') == 'WAIT')
@@ -53,7 +57,7 @@ for _ in range(60):
     if say('음') == 'ASK': break
 ok('위험한 동작 전에 물음표', state() == 'ASK'); ok('설정 앱 열림', 'settings' in front().lower(), front()); shot('4-물음표')
 before = front()
-say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('눌렀다고 기록됨', 'tap(500,500) 누르기 → 됨' in seen[-1][1], str([x[1] for x in seen])); print('누른 뒤 화면', front())
+say('응'); time.sleep(4); ok('응 하면 누르고 끝남', say('음') in ('READY',), state()); shot('5-누른뒤'); ok('눌렀다고 기록됨', 'tap(500,500) 누르기 → 됨' in (seen or [('', '')])[-1][1], str([x[1] for x in seen])); print('누른 뒤 화면', front())
 ok('화면 사진이 전송됨', bool(seen) and seen[0][2], str(seen[:2]))
 sh(f"am broadcast -a daesinson.SAY -p {PKG} --es t '스타플레티나 더 월드'"); time.sleep(.35); shot('6-더월드'); time.sleep(1.5); shot('7-더월드중'); time.sleep(6); shot('8-더월드끝')
 plan[:] = [{'action': 'wait', 'risky': False, 'say': '기다리기'}] * 20
