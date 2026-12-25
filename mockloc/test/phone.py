@@ -58,6 +58,8 @@ ok('켜진 채 다른 곳 고르기', find('이 위치로 바꾸기') is not Non
 tap('원래 위치로 돌아가기')
 ok('누르면 앱 바로 닫힘', PKG not in sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'"))
 ok('모의 위치 바로 꺼짐', 'MockService' not in sh(f'dumpsys activity services {PKG}'))
+l = loc(); ok('가짜 위치 안 남음', far(l, (36.3324, 127.4346)) > 1000, l)
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(4)
 for _ in range(3): adb('emu', 'geo', 'fix', '126.9245', '37.5572'); time.sleep(2)
 ok('끄면 원래 위치로', far(loc(), (37.5572, 126.9245)) < 50, loc()); shot('9-꺼짐')
 c = adb('logcat', '-d', '-b', 'crash'); ok('튕김 없음', PKG not in c, c[-3000:] if PKG in c else '')
