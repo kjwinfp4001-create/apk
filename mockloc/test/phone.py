@@ -35,14 +35,24 @@ sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(10); adb('emu', 'geo', 'fi
 tap('이 위치로 바꾸기'); ok('허락 전엔 설정으로', find('처음 한 번만 하면 돼요') is not None); shot('2-설정'); tap('뒤로')
 sh(f'appops set {PKG} android:mock_location allow; appops set {PKG} SYSTEM_ALERT_WINDOW allow')
 tap('이 위치로 바꾸기'); time.sleep(2); ok('폰 위치가 청주로', far(loc(), (36.6424, 127.489)) < 5, loc()); shot('3-켜짐')
-tap('조이스틱'); time.sleep(4); a = shown(); tap('동쪽'); b = shown(); d = far(a, b)
-ok('한 칸 = 1cm', .005 < d < .016, f'{d*100:.2f}cm'); shot('4-조이스틱')
-tap('걷기\n5km/h') if find('걷기\n5km/h') else tap('걷기&#10;5km/h')
-s = find('조이스틱'); a = shown()
-if s: cx, cy = (s[0]+s[2])//2, (s[1]+s[3])//2; sh(f'input swipe {cx} {cy} {cx} {s[1]} 200 & sleep 0'); sh(f'input swipe {cx} {s[1]+20} {cx} {s[1]+18} 5000')
-time.sleep(1); b = shown(); d = far(a, b); ok('걷기 5초 = 약 7m', 5 < d < 9 and b[0] > a[0], f'{d:.2f}m'); ok('폰 위치도 따라옴', far(loc(), b) < 1, loc()); shot('5-걷기')
+tap('조이스틱'); time.sleep(4); tap('1cm'); a = shown(); tap('동쪽'); b = shown(); d = far(a, b)
+ok('십자 한 칸 = 1cm', .005 < d < .016, f'{d*100:.2f}cm'); shot('4-조이스틱')
+tap('1m'); s = find('조이스틱'); cx, cy = (s[0]+s[2])//2, (s[1]+s[3])//2
+def push(cx, cy, r, ms): # 위로 밀고 ms 동안 유지
+    sh(f'input motionevent DOWN {cx} {cy}; input motionevent MOVE {cx} {cy-r}; sleep {ms/1000}; input motionevent UP {cx} {cy-r}'); time.sleep(1)
+r = (s[3]-s[1])//2 - 20
+a = shown(); push(cx, cy, r, 0); b = shown(); d = far(a, b); ok('1m 고르고 톡 밀면 1m씩', d > .9 and abs(d-round(d)) < .03 and d < 3.1 and b[0] > a[0], f'{d:.2f}m')
+a = b; push(cx, cy, r, 3000); b = shown(); d = far(a, b); ok('누르고 있으면 계속', 9 < d < 15 and abs(d-round(d)) < .05, f'{d:.2f}m'); ok('폰 위치도 따라옴', far(loc(), b) < 1, loc()); shot('5-1m씩')
+tap('10m'); a = shown(); push(cx, cy, r, 0); b = shown(); d = far(a, b); ok('10m 고르면 10m씩', 9.9 < d < 31, f'{d:.2f}m')
+w = find('걷기\n5km/h') or find('걷기&#10;5km/h'); sh(f'input tap {(w[0]+w[2])//2} {(w[1]+w[3])//2}'); time.sleep(1)
+a = shown(); push(cx, cy, r, 5000); b = shown(); d = far(a, b); ok('걷기 5초 = 약 7m', 5 < d < 9, f'{d:.2f}m'); tap('10m')
 sh('input keyevent 3'); time.sleep(3); shot('6-떠있는조이스틱'); ok('홈에서도 유지', far(loc(), b) < 1)
-ok('떠 있는 창', f'{PKG}' in sh('dumpsys window windows | grep -i -E "Window #.*mockloc"'))
+o = sh('dumpsys window windows'); f = [x for x in re.split(r'Window #\d+ ', o) if x.startswith('Window{') and f'{PKG}}}' in x.split(':')[0]]
+ok('떠 있는 창', bool(f))
+if f:
+    x1, y1, x2, y2 = map(int, re.search(r'[ m]frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', f[0]).groups()); dp = (x2-x1)/164
+    a = loc(); push((x1+x2)//2, int(y1+104*dp), int(55*dp), 0); d = far(a, loc()); ok('떠 있는 조이스틱도 10m씩', 9.5 < d < 31, f'{d:.2f}m')
+    b = loc(); shot('6-떠있는조이스틱')
 sh(f'am start -n {PKG}/.MainActivity'); time.sleep(2); tap('지도'); tap('저장한 위치'); shot('7-저장'); tap('대전역'); tap('대전역 지도에서 보기'); time.sleep(3)
 ok('켜진 채 다른 곳 고르기', find('이 위치로 바꾸기') is not None); shot('8-대전'); tap('이 위치로 바꾸기'); time.sleep(1); ok('대전역으로 이동', far(loc(), (36.3324, 127.4346)) < 5, loc())
 tap('원래 위치로 돌아가기'); time.sleep(2)

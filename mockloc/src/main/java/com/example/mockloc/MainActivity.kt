@@ -34,7 +34,7 @@ class MainActivity : Activity() {
     private lateinit var pinBox: LinearLayout; private lateinit var pin: ImageView; private lateinit var tag: TextView
     private lateinit var title: TextView; private lateinit var coord: TextView; private lateinit var realT: TextView; private lateinit var farT: TextView
     private lateinit var goB: TextView; private lateinit var backB: TextView
-    private lateinit var joyTop: LinearLayout; private lateinit var joy: LinearLayout; private lateinit var joyDist: TextView; private lateinit var joyCoord: TextView; private lateinit var pad: PadView
+    private lateinit var joyTop: LinearLayout; private lateinit var joy: LinearLayout; private lateinit var joyDist: TextView; private lateinit var joyCoord: TextView; private lateinit var pad: PadView; private lateinit var joyOnB: TextView
     private val speedB = ArrayList<TextView>(); private val stepB = ArrayList<TextView>()
     private var page: View? = null; private var pageName = ""
     private var insT = 0; private var insB = 0
@@ -115,20 +115,21 @@ class MainActivity : Activity() {
         joyTop = row().apply { background = box(INK, 18); setPadding(dp(18), dp(10), dp(10), dp(10)); visibility = View.GONE }
         joyDist = text("", 13, 0xFFC9D8E5.toInt()); joyCoord = text("", 17, WHITE, true).apply { maxLines = 1 }
         joyTop.put(col().apply { put(joyDist, MATCH, WRAP); put(joyCoord, MATCH, WRAP, t = 4) }, 0, WRAP, 1f)
+        joyOnB = button("켜기", HOT, WHITE, 12, 15) { apply() }; joyTop.put(joyOnB, dp(60), dp(44), r = 6)
         joyTop.put(button("지도", WHITE, INK, 12, 15) { joystick(false) }, dp(60), dp(44))
         root.addView(joyTop, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP))
 
         joy = col().apply { background = sheetBg(); isClickable = true; visibility = View.GONE }
         val sp = row()
-        Spot.SPEEDS.forEachIndexed { i, s -> val b = button("${s.first}\n${s.second}", GREY, INK, 14, 14) { Spot.speed = i; map.zoom = listOf(22.0, 19.0, 18.0, 16.0)[i] }.apply { setLineSpacing(0f, 1.15f) }; speedB += b; sp.put(b, 0, dp(56), 1f, l = if (i > 0) 6 else 0) }
+        Spot.SPEEDS.forEachIndexed { i, s -> val b = button("${s.first}\n${s.second}", GREY, INK, 14, 14) { Spot.speed = i; map.zoom = Spot.zoom }.apply { setLineSpacing(0f, 1.15f) }; speedB += b; sp.put(b, 0, dp(56), 1f, l = if (i > 0) 6 else 0) }
         joy.put(sp, MATCH, WRAP)
         // 가운데 정렬
         val mid = row().apply { gravity = Gravity.CENTER }; pad = PadView(this, 46)
         mid.put(StickView(this), dp(168), dp(168), r = 24); mid.put(pad, dp(146), dp(146))
         joy.put(mid, MATCH, WRAP, t = 18, b = 18)
         val st = row().apply { background = box(GREY, 14); setPadding(dp(4), dp(4), dp(4), dp(4)) }
-        Spot.STEPS.forEachIndexed { i, s -> val b = button(s.first, GREY, INK, 11, 15) { Spot.step = i; map.zoom = listOf(23.0, 21.0, 19.0, 17.0)[i] }; stepB += b; st.put(b, 0, dp(44), 1f) }
-        joy.put(row().apply { put(text("한 칸 이동", 15, INK, true), WRAP, WRAP, r = 12); put(st, 0, WRAP, 1f) }, MATCH, WRAP)
+        Spot.STEPS.forEachIndexed { i, s -> val b = button(s.first, GREY, INK, 11, 15) { Spot.step = i; Spot.speed = 0; map.zoom = Spot.zoom }; stepB += b; st.put(b, 0, dp(44), 1f) }
+        joy.put(row().apply { put(text("한 칸 거리", 15, INK, true), WRAP, WRAP, r = 12); put(st, 0, WRAP, 1f) }, MATCH, WRAP)
         root.addView(joy, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
     }
     private fun pads() {
@@ -154,7 +155,8 @@ class MainActivity : Activity() {
         farT.text = real?.let { "약 " + Geo.meters(Geo.distance(it.latitude, it.longitude, map.lat, map.lng)) } ?: "-"
         goB.visibility = if (here) View.GONE else View.VISIBLE; backB.visibility = if (Spot.on) View.VISIBLE else View.GONE
         if (pin.tag != here) { pin.tag = here; pin.setImageResource(if (here) R.drawable.ic_pin_hot else R.drawable.ic_pin_ink) }; map.here = here
-        joyDist.text = (if (Spot.on) "" else "아직 꺼짐 · ") + "움직인 거리 " + Geo.meters(Spot.dist); joyCoord.text = Geo.coord(Spot.lat, Spot.lng, 7)
+        joyDist.text = (if (Spot.on) "" else "꺼짐 · ") + "움직인 거리 " + Geo.meters(Spot.dist); joyCoord.text = Geo.coord(Spot.lat, Spot.lng, if (Spot.on) 7 else 5); joyOnB.visibility = if (Spot.on) View.GONE else View.VISIBLE
+        "한 칸\n${Spot.STEPS[Spot.step].first}씩".let { if (speedB[0].text.toString() != it) speedB[0].text = it }
         speedB.forEachIndexed { i, b -> look(b, i == Spot.speed, INK, WHITE) }; stepB.forEachIndexed { i, b -> look(b, i == Spot.step, WHITE, INK) }
         pad.refresh(); map.invalidate()
     }
@@ -172,7 +174,7 @@ class MainActivity : Activity() {
     }
     private fun joystick(on: Boolean) {
         Spot.release()
-        if (on) { if (!Spot.on) Spot.set(map.lat, map.lng); Spot.dist = 0.0; map.zoom = listOf(22.0, 19.0, 18.0, 16.0)[Spot.speed] } else map.zoom = 16.0
+        if (on) { if (!Spot.on) Spot.set(map.lat, map.lng); Spot.dist = 0.0; map.zoom = Spot.zoom } else map.zoom = 16.0
         map.follow = on; val a = if (on) View.GONE else View.VISIBLE; val b = if (on) View.VISIBLE else View.GONE
         for (v in listOf(top, side, sheet, pinBox)) v.visibility = a; for (v in listOf(joyTop, joy)) v.visibility = b
         map.go(Spot.lat, Spot.lng); refresh(); if (!on) nameSoon(); root.post { place() }

@@ -81,7 +81,7 @@ class MockService : Service() {
     // ── 떠 있는 조이스틱 ──
     private var win: View? = null
     private val watch = { refresh() }
-    private var bSpeed: TextView? = null; private var bStep: TextView? = null; private var pad: PadView? = null
+    private var bSpeed: TextView? = null; private var bStep: TextView? = null
     fun overlay() {
         val want = Spot.on && !appVisible && Spot.overlay && Settings.canDrawOverlays(this)
         if (want && win == null) show() else if (!want) hide()
@@ -99,19 +99,17 @@ class MockService : Service() {
             if (e.actionMasked == MotionEvent.ACTION_MOVE) { lp.x = (e.rawX - ox).toInt(); lp.y = (e.rawY - oy).toInt(); wm.updateViewLayout(box, lp) }
             true
         }
-        val stick = StickView(this); val pd = PadView(this, 44).apply { visibility = View.GONE }; pad = pd
-        val area = FrameLayout(this).apply { addView(stick, FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER)); addView(pd, FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER)) }
-        // 같은 걸 또 누르면 다음 단계로
-        val s = button("", GREY, INK, 12, 14) { if (stick.visibility == View.VISIBLE) Spot.speed = (Spot.speed + 1) % 4 else { pd.visibility = View.GONE; stick.visibility = View.VISIBLE; refresh() } }
-        val t = button("", GREY, INK, 12, 14) { if (pd.visibility == View.VISIBLE) Spot.step = (Spot.step + 1) % 4 else { stick.visibility = View.GONE; pd.visibility = View.VISIBLE; refresh() } }
+        // 왼쪽 = 속도(걷기→뛰기→차), 오른쪽 = 한 칸 거리(1cm→10cm→1m→10m)
+        val s = button("", GREY, INK, 12, 14) { Spot.speed = Spot.speed % 3 + 1 }
+        val t = button("", GREY, INK, 12, 14) { if (Spot.speed == 0) Spot.step = (Spot.step + 1) % 4 else Spot.speed = 0 }
         bSpeed = s; bStep = t
-        box.put(grip, dp(144), dp(28)); box.put(area, dp(144), dp(144))
+        box.put(grip, dp(144), dp(28)); box.put(StickView(this), dp(144), dp(144))
         box.addView(row().apply { put(s, 0, dp(44), 1f, r = 4); put(t, 0, dp(44), 1f) }, android.widget.LinearLayout.LayoutParams(dp(144), WRAP).apply { topMargin = dp(8) })
         try { wm.addView(box, lp); win = box; Spot.watchers += watch; refresh() } catch (_: Exception) {}
     }
     private fun refresh() {
-        val p = pad?.visibility == View.VISIBLE
+        val p = Spot.speed == 0
         fun look(b: TextView?, t: String, on: Boolean) { b ?: return; if (b.text == t && b.tag == on) return; b.text = t; b.tag = on; b.background = press(if (on) INK else GREY, 12); b.setTextColor(if (on) WHITE else INK) }
-        look(bSpeed, Spot.SPEEDS[Spot.speed].first, !p); look(bStep, Spot.STEPS[Spot.step].first, p); pad?.refresh()
+        look(bSpeed, if (p) "속도" else Spot.SPEEDS[Spot.speed].first, !p); look(bStep, Spot.STEPS[Spot.step].first, p)
     }
 }
