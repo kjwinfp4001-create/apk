@@ -40,6 +40,7 @@ class MainActivity : Activity() {
     private var insT = 0; private var insB = 0
     private var real: Location? = null; private var realName = ""
     private val bg = Executors.newSingleThreadExecutor(); private val ui = Handler(Looper.getMainLooper())
+    private var wasOn = false; private var home = false; private var spotName = "" // home = 원래 위치로 돌아온 상태
     private val lm by lazy { getSystemService(LOCATION_SERVICE) as LocationManager }
     private val watch = { refresh() }
     private val joyOn get() = map.follow
@@ -52,7 +53,7 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         root = FrameLayout(this); setContentView(root)
-        map = TileMap(this).apply { onPick = { refresh(); nameSoon() } }; root.addView(map, MATCH, MATCH)
+        map = TileMap(this).apply { onPick = { home = false; refresh(); nameSoon() } }; root.addView(map, MATCH, MATCH)
         buildPin(); buildMain(); buildJoy()
         root.setOnApplyWindowInsetsListener { _, i -> @Suppress("DEPRECATION") run { insT = i.systemWindowInsetTop; insB = i.stableInsetBottom }; pads(); i }
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> root.post { place() } }
@@ -106,8 +107,8 @@ class MainActivity : Activity() {
         val (a, at) = info("실제 위치", SKY, 0xFF38566E.toInt()); val (d, dt) = info("떨어진 거리", PEACH, 0xFF7A3517.toInt()); realT = at; farT = dt
         a.setOnClickListener { real?.let { if (!Spot.on) { map.go(it.latitude, it.longitude); refresh(); nameSoon() } } ?: startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
         sheet.addView(row().apply { put(a, 0, WRAP, 1f, r = 10); put(d, 0, WRAP, 1f) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(18) })
-        goB = button("이 위치로 바꾸기", HOT, WHITE, 18, 18) { apply() }
-        backB = button("원래 위치로 돌아가기", INK, WHITE, 18, 18) { MockService.stop(this); finishAndRemoveTask() }
+        goB = button("이 위치로 바꾸기", HOT, WHITE, 18, 18) { if (home) { home = false; map.go(Spot.lat, Spot.lng); refresh(); nameSoon() } else apply() }
+        backB = button("원래 위치로 이동", INK, WHITE, 18, 18) { MockService.stop(this) } // 앱은 켜 둔 채 꺼짐 → refresh()가 지도를 옮김
         sheet.put(goB, MATCH, dp(58), t = 18); sheet.put(backB, MATCH, dp(58), t = 18)
         root.addView(sheet, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
     }
@@ -146,15 +147,23 @@ class MainActivity : Activity() {
         val lp = side.layoutParams as FrameLayout.LayoutParams; val m = s.height + dp(16)
         if (lp.bottomMargin != m) { lp.bottomMargin = m; lp.rightMargin = dp(16); side.layoutParams = lp }
     }
+    /** 모의 위치가 꺼지면 앱은 그대로 두고 지도를 실제 위치로 */
+    private fun goHome() {
+        if (joyOn) joystick(false)
+        home = true; ui.postDelayed({ findReal() }, 300)
+        real?.let { map.go(it.latitude, it.longitude); map.zoom = 16.0; nameSoon() }
+    }
     private fun refresh() {
+        if (Spot.on) { wasOn = true; home = false } else if (wasOn) { wasOn = false; goHome() }
         if (joyOn) map.go(Spot.lat, Spot.lng)
         val here = Spot.on && Geo.distance(map.lat, map.lng, Spot.lat, Spot.lng) < 0.005
-        title.text = if (here) "지금 여기로 표시 중" else "여기로 이동할까요?"
+        title.text = if (here) "지금 여기로 표시 중" else if (home) (if (real == null) "원래 위치 찾는 중" else "원래 위치로 돌아왔어요") else "여기로 이동할까요?"
+        goB.text = if (home) spotName.ifEmpty { "아까 위치" } + " 다시 고르기" else "이 위치로 바꾸기"
         coord.text = Geo.coord(map.lat, map.lng)
         realT.text = if (real == null) (if (located()) "찾는 중" else "권한 필요") else realName.ifEmpty { Geo.coord(real!!.latitude, real!!.longitude, 3) }
         farT.text = real?.let { "약 " + Geo.meters(Geo.distance(it.latitude, it.longitude, map.lat, map.lng)) } ?: "-"
         goB.visibility = if (here) View.GONE else View.VISIBLE; backB.visibility = if (Spot.on) View.VISIBLE else View.GONE
-        if (pin.tag != here) { pin.tag = here; pin.setImageResource(if (here) R.drawable.ic_pin_hot else R.drawable.ic_pin_ink) }; map.here = here
+        val pr = if (here) R.drawable.ic_pin_hot else if (home) R.drawable.ic_pin_sky else R.drawable.ic_pin_ink; if (pin.tag != pr) { pin.tag = pr; pin.setImageResource(pr) }; map.here = here
         joyDist.text = (if (Spot.on) "" else "꺼짐 · ") + "움직인 거리 " + Geo.meters(Spot.dist); joyCoord.text = Geo.coord(Spot.lat, Spot.lng, if (Spot.on) 7 else 5); joyOnB.visibility = if (Spot.on) View.GONE else View.VISIBLE
         "한 칸\n${Spot.STEPS[Spot.step].first}씩".let { if (speedB[0].text.toString() != it) speedB[0].text = it }
         speedB.forEachIndexed { i, b -> look(b, i == Spot.speed, INK, WHITE) }; stepB.forEachIndexed { i, b -> look(b, i == Spot.step, WHITE, INK) }
@@ -210,7 +219,7 @@ class MainActivity : Activity() {
         }.apply { background = box(WHITE, 18).also { it.setStroke(dp(2), 0xFF7D93A6.toInt(), dp(6).toFloat(), dp(5).toFloat()) } }
         list.put(add, MATCH, dp(56), t = 14)
         c.put(ScrollView(this).apply { addView(list) }, MATCH, 0, 1f)
-        l.getOrNull(pick)?.let { p -> c.put(button("${p.name} 지도에서 보기", HOT, WHITE, 18, 18) { close(); map.go(p.lat, p.lng); map.zoom = 16.0; refresh(); nameSoon() }, MATCH, dp(58), t = 12) }
+        l.getOrNull(pick)?.let { p -> c.put(button("${p.name} 지도에서 보기", HOT, WHITE, 18, 18) { close(); home = false; map.go(p.lat, p.lng); map.zoom = 16.0; refresh(); nameSoon() }, MATCH, dp(58), t = 12) }
     }
     private fun settings() {
         val c = open("set", "설정"); val list = col(); val ok = MockService.allowed(this)
@@ -248,7 +257,7 @@ class MainActivity : Activity() {
     }
     @Suppress("DEPRECATION") private fun got(l: Location) {
         if (Spot.on || l.isFromMockProvider) return
-        val old = real; real = l; refresh()
+        val old = real; real = l; if (home && page == null) { map.go(l.latitude, l.longitude); if (old == null) nameSoon() }; refresh()
         if (old == null || realName.isEmpty() || old.distanceTo(l) > 100) name(l.latitude, l.longitude) { realName = it; refresh() }
     }
     private fun findReal() {
@@ -262,7 +271,7 @@ class MainActivity : Activity() {
 
     // ── 이름 찾기 ──
     private var ask = 0
-    private val nameTask = Runnable { val n = ++ask; name(map.lat, map.lng) { if (n == ask) { tag.text = it; tag.visibility = if (it.isEmpty()) View.INVISIBLE else View.VISIBLE; root.post { place() } } } }
+    private val nameTask = Runnable { val n = ++ask; name(map.lat, map.lng) { if (n == ask) { tag.text = it; if (!home) spotName = it; tag.visibility = if (it.isEmpty()) View.INVISIBLE else View.VISIBLE; root.post { place() } } } }
     private fun nameSoon() { ask++; ui.removeCallbacks(nameTask); tag.visibility = View.INVISIBLE; ui.postDelayed(nameTask, 600) }
     @Suppress("DEPRECATION") private fun name(a: Double, b: Double, f: (String) -> Unit) = bg.execute {
         val s = try {
@@ -274,7 +283,7 @@ class MainActivity : Activity() {
     }
     @Suppress("DEPRECATION") private fun find(q: String) {
         if (q.isBlank()) return
-        Geo.parse(q)?.let { map.go(it.first, it.second); map.zoom = 16.0; refresh(); nameSoon(); return }
+        Geo.parse(q)?.let { home = false; map.go(it.first, it.second); map.zoom = 16.0; refresh(); nameSoon(); return }
         bg.execute {
             var l = try { Geocoder(this, Locale.KOREA).getFromLocationName(q, 5)?.map { Place(it.getAddressLine(0) ?: q, it.latitude, it.longitude) } ?: emptyList() } catch (_: Exception) { emptyList() }
             if (l.isEmpty()) l = try {
@@ -285,7 +294,7 @@ class MainActivity : Activity() {
             } catch (_: Exception) { emptyList() }
             ui.post {
                 if (isDestroyed || isFinishing) return@post
-                fun go(p: Place) { map.go(p.lat, p.lng); map.zoom = 16.0; refresh(); nameSoon() }
+                fun go(p: Place) { home = false; map.go(p.lat, p.lng); map.zoom = 16.0; refresh(); nameSoon() }
                 when (l.size) { 0 -> toast("'$q' 못 찾았어요"); 1 -> go(l[0]); else -> AlertDialog.Builder(this).setTitle("어디로 갈까요?").setItems(l.map { it.name }.toTypedArray()) { _, i -> go(l[i]) }.show() }
             }
         }

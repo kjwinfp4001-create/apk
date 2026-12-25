@@ -38,8 +38,8 @@ jobs:
           python3 - <<'P'
           import glob, base64, io
           from PIL import Image
-          f = sorted(glob.glob('shots/*.png'))[:10]; W = 400; H = 890
-          s = Image.new('RGB', (W * 5, H * 2), 'gray')
+          f = sorted(glob.glob('shots/*.png'))[:15]; W = 400; H = 890
+          s = Image.new('RGB', (W * 5, H * 3), 'gray')
           for i, n in enumerate(f): s.paste(Image.open(n).convert('RGB').resize((W - 8, H - 8)), (i % 5 * W, i // 5 * H))
           b = io.BytesIO(); s.save(b, 'JPEG', quality=72); t = base64.b64encode(b.getvalue()).decode()
           for i in range(0, len(t), 4000): print('SHOT:' + t[i:i + 4000])

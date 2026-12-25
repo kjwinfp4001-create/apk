@@ -47,20 +47,29 @@ tap('10m'); a = shown(); push(cx, cy, r, 0); b = shown(); d = far(a, b); ok('10m
 w = find('걷기\n5km/h') or find('걷기&#10;5km/h'); sh(f'input tap {(w[0]+w[2])//2} {(w[1]+w[3])//2}'); time.sleep(1)
 a = shown(); push(cx, cy, r, 5000); b = shown(); d = far(a, b); ok('걷기 5초 = 약 7m', 5 < d < 9, f'{d:.2f}m'); tap('10m')
 sh('input keyevent 3'); time.sleep(3); shot('6-떠있는조이스틱'); ok('홈에서도 유지', far(loc(), b) < 1)
-o = sh('dumpsys window windows'); f = [x for x in re.split(r'Window #\d+ ', o) if x.startswith('Window{') and f'{PKG}}}' in x.split(':')[0]]
-ok('떠 있는 창', bool(f))
-if f:
-    x1, y1, x2, y2 = map(int, re.search(r'[ m]frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', f[0]).groups()); dp = (x2-x1)/164
-    a = loc(); push((x1+x2)//2, int(y1+104*dp), int(55*dp), 0); d = far(a, loc()); ok('떠 있는 조이스틱도 10m씩', 9.5 < d < 31, f'{d:.2f}m')
-    b = loc(); shot('6-떠있는조이스틱')
+def frame():
+    f = [x for x in re.split(r'Window #\d+ ', sh('dumpsys window windows')) if x.startswith('Window{') and 'MockStick' in x.split(':')[0]]
+    return tuple(map(int, re.search(r'[ m]frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', f[0]).groups())) if f else None
+def at(x, y): # 떠 있는 창 안 위치(dp)를 화면 좌표로
+    f = frame(); dp = (f[2]-f[0])/196; return int(f[0]+x*dp), int(f[1]+y*dp), dp
+def on(): return 'MockService' in sh(f'dumpsys activity services {PKG}')
+def front(): return PKG in sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'")
+ok('떠 있는 창', bool(frame()))
+x, y, dp = at(98, 136); a = loc(); push(x, y, int(60*dp), 0); d = far(a, loc()); ok('떠 있는 조이스틱도 10m씩', 9.5 < d < 31, f'{d:.2f}m'); shot('6-떠있는조이스틱')
+x, y, _ = at(32, 28); sh(f'input tap {x} {y}'); time.sleep(2); f = frame(); ok('최소화하면 작아짐', f and f[2]-f[0] < 70*dp and on(), f); shot('6b-최소화')
+sh(f'input swipe {(f[0]+f[2])//2} {(f[1]+f[3])//2} 900 900 600'); time.sleep(1); g = frame(); ok('최소화한 채 끌기', g[0] > f[0]+200 and g[2]-g[0] < 70*dp, g)
+sh(f'input tap {(g[0]+g[2])//2} {(g[1]+g[3])//2}'); time.sleep(2); f = frame(); w = int(sh('wm size').split()[-1].split('x')[0]); ok('누르면 펼쳐지고 화면 안에', f[2]-f[0] > 180*dp and f[2] <= w+2, f)
+b = loc()
 sh(f'am start -n {PKG}/.MainActivity'); time.sleep(2); tap('지도'); tap('저장한 위치'); shot('7-저장'); tap('대전역'); tap('대전역 지도에서 보기'); time.sleep(3)
 ok('켜진 채 다른 곳 고르기', find('이 위치로 바꾸기') is not None); shot('8-대전'); tap('이 위치로 바꾸기'); time.sleep(1); ok('대전역으로 이동', far(loc(), (36.3324, 127.4346)) < 5, loc())
-tap('원래 위치로 돌아가기')
-ok('누르면 앱 바로 닫힘', PKG not in sh("dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity'"))
-ok('모의 위치 바로 꺼짐', 'MockService' not in sh(f'dumpsys activity services {PKG}'))
-l = loc(); ok('가짜 위치 안 남음', far(l, (36.3324, 127.4346)) > 1000, l)
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(4)
+tap('원래 위치로 이동'); time.sleep(2)
+ok('앱은 안 닫힘', front()); ok('모의 위치 꺼짐', not on()); ok('돌아왔다고 나옴', find('원래 위치로 돌아왔어요') is not None)
 for _ in range(3): adb('emu', 'geo', 'fix', '126.9245', '37.5572'); time.sleep(2)
-ok('끄면 원래 위치로', far(loc(), (37.5572, 126.9245)) < 50, loc()); shot('9-꺼짐')
+ok('끄면 원래 위치로', far(loc(), (37.5572, 126.9245)) < 50, loc()); shot('9-원래위치')
+b = find('대전광역시 정동 다시 고르기') or find('아까 위치 다시 고르기'); ok('다시 고르기 버튼', b is not None)
+if b: sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(2)
+tap('이 위치로 바꾸기'); time.sleep(2); ok('다시 켜짐', on() and far(loc(), (36.3324, 127.4346)) < 5, loc())
+sh('input keyevent 3'); time.sleep(3); x, y, _ = at(164, 28); sh(f'input tap {x} {y}'); time.sleep(3)
+ok('닫기 = 창 사라짐', frame() is None); ok('닫기 = 모의 위치 꺼짐', not on()); ok('닫기 = 앱 종료', PKG not in sh('dumpsys activity activities | grep -E "Hist +#|ActivityRecord"')); l = loc(); ok('가짜 위치 안 남음', far(l, (36.3324, 127.4346)) > 1000, l)
 c = adb('logcat', '-d', '-b', 'crash'); ok('튕김 없음', PKG not in c, c[-3000:] if PKG in c else '')
 raise SystemExit(1 if bad else 0)

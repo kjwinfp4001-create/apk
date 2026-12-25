@@ -53,7 +53,6 @@ class MockService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), fl))
             .addAction(Notification.Action.Builder(null, "원래 위치로", PendingIntent.getService(this, 1, Intent(this, MockService::class.java).setAction("stop"), fl)).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
-        if (i?.action == "stop") (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks.forEach { it.finishAndRemoveTask() }
         if (i == null || i.action == "stop") { stopSelf(); return START_NOT_STICKY }
         if (live.isEmpty()) for (p in PROVIDERS) try {
             try { lm.removeTestProvider(p) } catch (_: IllegalArgumentException) {}
@@ -88,25 +87,56 @@ class MockService : Service() {
         if (want && win == null) show() else if (!want) hide()
     }
     private fun hide() { Spot.watchers -= watch; win?.let { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) }; win = null }
+    /** 닫기: 앱을 완전히 끄고 원래 위치로 */
+    private fun quit() { (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks.forEach { it.finishAndRemoveTask() }; stopSelf() }
+    private var small = false
+    /** 끌면 창이 움직이고, 살짝 누르면 클릭 */
+    private fun drag(v: View, box: View, lp: WindowManager.LayoutParams, wm: WindowManager) {
+        var ox = 0f; var oy = 0f; var sx = 0f; var sy = 0f; var moved = false
+        @Suppress("ClickableViewAccessibility") v.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { ox = e.rawX - lp.x; oy = e.rawY - lp.y; sx = e.rawX; sy = e.rawY; moved = false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (hypot(e.rawX - sx, e.rawY - sy) > dp(8)) moved = true
+                    if (moved) { lp.x = (e.rawX - ox).toInt(); lp.y = (e.rawY - oy).toInt(); fit(box, lp); wm.updateViewLayout(box, lp) }
+                }
+                MotionEvent.ACTION_UP -> if (!moved) v.performClick()
+            }
+            true
+        }
+    }
+    private fun fit(box: View, lp: WindowManager.LayoutParams) {
+        val m = resources.displayMetrics; val w = dp(if (small) 64 else 196); val h = dp(if (small) 64 else 278)
+        lp.x = lp.x.coerceIn(0, maxOf(0, m.widthPixels - w)); lp.y = lp.y.coerceIn(0, maxOf(0, m.heightPixels - h))
+    }
     private fun show() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         val lp = WindowManager.LayoutParams(WRAP, WRAP, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = dp(16); y = resources.displayMetrics.heightPixels - dp(330) }
-        val box = col().apply { background = box(WHITE, 24); elevation = dp(6).toFloat(); setPadding(dp(10), dp(4), dp(10), dp(10)); gravity = Gravity.CENTER_HORIZONTAL }
-        val grip = FrameLayout(this).apply { contentDescription = "끌어서 옮기기"; addView(View(this@MockService).apply { background = box(0xFF7D93A6.toInt(), 3) }, FrameLayout.LayoutParams(dp(44), dp(5), Gravity.CENTER)) }
-        var ox = 0f; var oy = 0f
-        @Suppress("ClickableViewAccessibility") grip.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_DOWN) { ox = e.rawX - lp.x; oy = e.rawY - lp.y }
-            if (e.actionMasked == MotionEvent.ACTION_MOVE) { lp.x = (e.rawX - ox).toInt(); lp.y = (e.rawY - oy).toInt(); wm.updateViewLayout(box, lp) }
-            true
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; title = "MockStick"; x = dp(16); y = resources.displayMetrics.heightPixels - dp(380) }
+        val all = FrameLayout(this)
+        val panel = col().apply { background = box(WHITE, 24); setPadding(dp(10), dp(6), dp(10), dp(12)); gravity = Gravity.CENTER_HORIZONTAL }
+        val mini = icon(R.drawable.ic_stick, "조이스틱 다시 펼치기", HOT, 32) {}.apply {
+            imageTintList = android.content.res.ColorStateList.valueOf(WHITE); background = box(HOT, 32).also { it.setStroke(dp(4), WHITE) }
         }
+        fun fold(b: Boolean) {
+            small = b; panel.visibility = if (b) View.GONE else View.VISIBLE; mini.visibility = if (b) View.VISIBLE else View.GONE
+            fit(all, lp); if (all.isAttachedToWindow) wm.updateViewLayout(all, lp)
+        }
+        mini.setOnClickListener { fold(false) }; drag(mini, all, lp, wm)
+        val grip = FrameLayout(this).apply { contentDescription = "끌어서 옮기기"; addView(View(this@MockService).apply { background = box(0xFF7D93A6.toInt(), 3) }, FrameLayout.LayoutParams(dp(40), dp(5), Gravity.CENTER)) }
+        drag(grip, all, lp, wm)
+        val head = row()
+        head.put(icon(R.drawable.ic_min, "최소화", GREY, 14) { fold(true) }, dp(44), dp(44)); head.put(grip, 0, dp(44), 1f)
+        head.put(icon(R.drawable.ic_close, "닫기", PEACH, 14) { quit() }.apply { imageTintList = android.content.res.ColorStateList.valueOf(0xFFB03404.toInt()) }, dp(44), dp(44))
         // 왼쪽 = 속도(걷기→뛰기→차), 오른쪽 = 한 칸 거리(1cm→10cm→1m→10m)
-        val s = button("", GREY, INK, 12, 14) { Spot.speed = Spot.speed % 3 + 1 }
-        val t = button("", GREY, INK, 12, 14) { if (Spot.speed == 0) Spot.step = (Spot.step + 1) % 4 else Spot.speed = 0 }
+        val s = button("", GREY, INK, 12, 15) { Spot.speed = Spot.speed % 3 + 1 }
+        val t = button("", GREY, INK, 12, 15) { if (Spot.speed == 0) Spot.step = (Spot.step + 1) % 4 else Spot.speed = 0 }
         bSpeed = s; bStep = t
-        box.put(grip, dp(144), dp(28)); box.put(StickView(this), dp(144), dp(144))
-        box.addView(row().apply { put(s, 0, dp(44), 1f, r = 4); put(t, 0, dp(44), 1f) }, android.widget.LinearLayout.LayoutParams(dp(144), WRAP).apply { topMargin = dp(8) })
-        try { wm.addView(box, lp); win = box; Spot.watchers += watch; refresh() } catch (_: Exception) {}
+        panel.put(head, MATCH, WRAP); panel.put(StickView(this), dp(156), dp(156), t = 8, b = 8)
+        panel.put(row().apply { put(s, 0, dp(44), 1f, r = 6); put(t, 0, dp(44), 1f) }, MATCH, WRAP)
+        all.addView(panel, FrameLayout.LayoutParams(dp(196), WRAP)); all.addView(mini, FrameLayout.LayoutParams(dp(64), dp(64)))
+        fold(small)
+        try { wm.addView(all, lp); win = all; Spot.watchers += watch; refresh() } catch (_: Exception) {}
     }
     private fun refresh() {
         val p = Spot.speed == 0
