@@ -217,7 +217,7 @@ nnMutexPoolSizePowerOfTwo = 12
                 while (q.isNotEmpty()) { val x = q.removeLast(); k++; for (y in listOf(if (x % n > 0) x - 1 else -1, if (x % n < n - 1) x + 1 else -1, x - n, x + n)) { if (y !in g.indices) continue; if (g[y] != '0') side += g[y] else if (!seen[y]) { seen[y] = true; q.add(y) } } }
                 if (side.size == 1) lead += if (side.first() == mine) k else -k
             }
-            if (lead < .5) return null
+            if (lead < 3) return null
             gtp(p, "kata-set-param playoutDoublingAdvantage 0"); gtp(p, "kata-set-param maxVisits 200"); gtp(p, "kata-set-param maxTime 4")
             val r = gtp(p, "kata-search_analyze $op 100000"); val x = Regex("winrate ([\\d.eE+-]+)").find(r.lines().lastOrNull { it.startsWith("info") } ?: "")?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
             android.util.Log.i("boardengine", "통과 검사: 집 차이 $lead 상대 승률 $x"); return if (x < .05) 1 - x else null

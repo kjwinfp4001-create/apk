@@ -56,6 +56,6 @@ for k in range(30):
     time.sleep(12); t=log()
     if k==4: S.append(shot())
     m=t.count('통과 누르기')
-    if m>n: n=m; S.append(shot()); tap(*find('통과*'))
+    if m>n: n=m; S.append(shot()); tap(*find('통과*')); time.sleep(1); x=shot(); tap(x.width*.29,x.height*.537)
     if t.count('챌린지 성공')+t.count('챌린지 실패')>=2: break
 S.append(shot())

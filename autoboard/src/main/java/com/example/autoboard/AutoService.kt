@@ -422,7 +422,10 @@ class AutoService : AccessibilityService() {
         r.add(false, m ?: "?", b) }
     /** 결과가 정해짐 → 저장하고 분석 */
     private fun finish(result: Int, why: String) {
-        asking = false; val r = rec ?: return; rec = null; if (r.ch > 0) { r.exc = exc; r.walked = walked; r.dead = dead }; if (r.plies.size < 4) { refresh(); return }
+        asking = false; val r = rec ?: return; rec = null
+        // 챌린지: 마지막 수를 두자마자 결과 화면이 판을 가렸으면 그 수도 셈
+        val w = want; if (r.ch > 0 && result in 1..2 && w != null && w != r.last && r.plies.lastOrNull()?.mine != true) { r.add(true, if (r.game == 0) move else "$idx", w); if (odd) exc++; if (r.game == 0 && Challenge.far(w, me == 1)) walked = true }; want = null
+         if (r.ch > 0) { r.exc = exc; r.walked = walked; r.dead = dead }; if (r.plies.size < 4) { refresh(); return }
         r.result = result; r.why = why; recs.save(r); Log.i(TAG, "기록 저장 ${Rec.RESULT[result]} ${r.plies.size}수 $why")
         if (r.ch > 0) { if (result != 3) { done = r; if (r.ch == Challenge.FAST && r.won && r.whole && st.best(r.game, r.size, r.moves)) Log.i(TAG, "최고 기록 ${r.moves}"); Log.i(TAG, "챌린지 ${if (r.won) "성공" else "실패"} ${r.chName} 예외 $exc") }; msg = "" }
         else if (result == 0) { msg = "졌다 · 이유 찾는 중"; Analyzer.run(this, r.id) { x -> if (!running && x != null) { msg = Analyzer.reason(x); refresh() } }; watch(r.id) } else if (msg.isEmpty()) msg = "기록에 저장함"
@@ -517,7 +520,7 @@ class AutoService : AccessibilityService() {
     private fun again(g: Int, ms: Long = 350) { h.postDelayed({ scan(g) }, ms) }
 
     private fun judge(g: Int, b: String?, err: String) {
-        if (b == null) { seen = null; if (++bad == 6 && todo == null) say(err.ifEmpty { badWhy } + if (first) " · 자동 맞추기를 눌러 봐" else ""); if (bad == 10 && !lostAsked && want == null && base != null) { lostAsked = true; guessLost(g) }; if (bad > (if (todo == null) 60 else 500)) { stop("판이 안 보임 → 자동 정지 (대국이 끝났거나 판 위치가 틀어짐. 자동 맞추기를 눌러 봐)"); return }; again(g, 600); return }
+        if (b == null) { seen = null; if (++bad == 6 && todo == null) say(err.ifEmpty { badWhy } + if (first) " · 자동 맞추기를 눌러 봐" else ""); if (bad == 3 && st.ch > 0 && want != null) ended(g); if (bad == 10 && !lostAsked && want == null && base != null) { lostAsked = true; guessLost(g) }; if (bad > (if (todo == null) 60 else 500)) { stop("판이 안 보임 → 자동 정지 (대국이 끝났거나 판 위치가 틀어짐. 자동 맞추기를 눌러 봐)"); return }; again(g, 600); return }
         bad = 0
         if (b != seen) { seen = b; same = 1; again(g); return }
         if (++same < 2) { again(g); return }
@@ -586,6 +589,12 @@ class AutoService : AccessibilityService() {
     private fun mated(g: Int) { val f = track?.fen(me != 1) ?: return
         pool.execute { val x = runCatching { eng.chess(f, emptyList(), 0) }.getOrNull() ?: return@execute
             if (x.move == null) h.post { if (g == gen) { val w = x.win == 0.0; stop(if (w) "이겼다! 체크메이트 · ${count}수 둠" else "비겼다 · ${count}수 둠"); finish(if (w) 1 else 2, if (w) "체크메이트" else "스테일메이트") } } } }
+
+    /** 챌린지: 내가 누른 뒤 판이 안 보이면, 그 수로 끝난 것인지 (메이트·다섯 줄) */
+    private fun ended(g: Int) { val w = want ?: return
+        if (st.game == 2 && Track.five(w, st.size) == '0' + me) { stop("이겼다!"); finish(1, "다섯 줄 완성"); return }; if (st.game != 0) return
+        val f = Track(w.toCharArray()).fen(me != 1); pool.execute { val x = runCatching { eng.chess(f, emptyList(), 0) }.getOrNull() ?: return@execute
+            if (x.move == null) h.post { if (g == gen && want == w && bad > 0) { val won = x.win == 0.0; stop(if (won) "이겼다! 체크메이트" else "비겼다"); finish(if (won) 1 else 2, if (won) "체크메이트" else "스테일메이트") } } } }
 
     private var fell = false
     /** 처음 배치부터 지금까지 둔 수 (같은 모양이 세 번 나와 비기는 것을 엔진이 알게). 빠진 수가 있으면 null */
