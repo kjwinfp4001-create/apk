@@ -15,7 +15,7 @@ def ui():
         time.sleep(1)
     return ''
 def find(t):
-    for m in re.finditer(r'<node [^>]*>', ui()):
+    for m in reversed(list(re.finditer(r'<node [^>]*>', ui()))):  # 십자 가운데 글자 말고 아래 버튼
         s = m.group(0)
         if f'text="{t}"' in s or f'content-desc="{t}"' in s: return list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', s).groups()))
 def tap(t):

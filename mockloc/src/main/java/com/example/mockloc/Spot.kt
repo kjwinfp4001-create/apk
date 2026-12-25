@@ -59,7 +59,7 @@ object Spot {
     private const val EVERY = 300L
     private var next = 0L
     private fun hop(now: Long) {
-        val l = hypot(sx, sy); if (l < .3f) { next = 0; return }
+        val l = hypot(sx, sy); if (l < .3f) return
         if (now < next) return
         next = now + EVERY; val m = STEPS[step].second; move(sx / l * m, -sy / l * m); app.buzz()
     }
@@ -76,6 +76,7 @@ object Spot {
     fun stick(x: Float, y: Float) {
         sx = x; sy = y
         if (last == 0L) { last = SystemClock.elapsedRealtime(); ui.post(tick) }
+        if (speed == 0) hop(SystemClock.elapsedRealtime()) // 아주 빨리 톡 밀어도 한 칸
     }
     fun release() { if (last == 0L) return; ui.removeCallbacks(tick); last = 0; next = 0; sx = 0f; sy = 0f; ve = 0.0; vn = 0.0; save(); tell() }
 
