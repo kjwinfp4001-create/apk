@@ -203,7 +203,7 @@ class MainActivity : Activity() {
             list.put(r, MATCH, dp(80))
         }
         val add = button("+ 지금 지도 위치 저장", WHITE, INK, 18, 16) {
-            val e = EditText(this).apply { setText(tag.text); hint = "이름"; setSingleLine(); selectAll() }
+            val e = EditText(this).apply { setText(this@MainActivity.tag.text); hint = "이름"; setSingleLine(); selectAll() }
             AlertDialog.Builder(this).setTitle("이름").setView(FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(e) })
                 .setPositiveButton("저장") { _, _ -> l += Place(e.text.toString().trim().ifEmpty { "위치 ${l.size + 1}" }, map.lat, map.lng); Spot.places(l); pick = l.size - 1; saved() }.setNegativeButton("취소", null).show()
         }.apply { background = box(WHITE, 18).also { it.setStroke(dp(2), 0xFF7D93A6.toInt(), dp(6).toFloat(), dp(5).toFloat()) } }
