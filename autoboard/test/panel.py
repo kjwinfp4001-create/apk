@@ -41,7 +41,7 @@ def log(): return sh('logcat','-d','-s','autoboard:*','boardengine:*').decode(er
 sh('logcat','-G','4M'); sh('logcat','-c')
 # 체스: 화면에서 스피드런 고르고 끝까지
 prefs(sec=5); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(8); tap(*find('체스*')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin()
-im=shot(); d=im.width/411; p=red(im); L=p[0]-18.4*d; T0=p[1]-20*d; tap(L+36.8*4.5*d+20*d,p[1]+45*d); S.append(shot())      # 깃발
+im=shot(); d=im.width/411; p=red(im); L=p[0]-18.4*d; T0=p[1]-20*d; tap(p[0]+41.8*d,p[1]+45*d); S.append(shot())      # 깃발
 im=shot(); tap(L+102*d,T0+44*d+5*d+44*d+5*d+22*d); im=shot(); S.append(im); q=red(im,int(p[1]+90*d)); tap(*q); im=shot(); S.append(im); q=red(im); tap(q[0]+133*d,q[1]-48*d)
 for k in range(24):
     time.sleep(15)
