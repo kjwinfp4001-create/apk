@@ -107,7 +107,7 @@ class MainActivity : Activity() {
         a.setOnClickListener { real?.let { if (!Spot.on) { map.go(it.latitude, it.longitude); refresh(); nameSoon() } } ?: startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }
         sheet.addView(row().apply { put(a, 0, WRAP, 1f, r = 10); put(d, 0, WRAP, 1f) }, LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(18) })
         goB = button("이 위치로 바꾸기", HOT, WHITE, 18, 18) { apply() }
-        backB = button("원래 위치로 돌아가기", INK, WHITE, 18, 18) { MockService.stop(this); ui.postDelayed({ findReal() }, 800) }
+        backB = button("원래 위치로 돌아가기", INK, WHITE, 18, 18) { MockService.stop(this); finishAndRemoveTask() }
         sheet.put(goB, MATCH, dp(58), t = 18); sheet.put(backB, MATCH, dp(58), t = 18)
         root.addView(sheet, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM))
     }

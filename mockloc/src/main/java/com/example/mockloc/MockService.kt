@@ -53,6 +53,7 @@ class MockService : Service() {
             .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), fl))
             .addAction(Notification.Action.Builder(null, "원래 위치로", PendingIntent.getService(this, 1, Intent(this, MockService::class.java).setAction("stop"), fl)).build()).build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
+        if (i?.action == "stop") (getSystemService(ACTIVITY_SERVICE) as ActivityManager).appTasks.forEach { it.finishAndRemoveTask() }
         if (i == null || i.action == "stop") { stopSelf(); return START_NOT_STICKY }
         if (live.isEmpty()) for (p in PROVIDERS) try {
             try { lm.removeTestProvider(p) } catch (_: IllegalArgumentException) {}
