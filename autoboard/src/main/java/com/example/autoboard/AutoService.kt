@@ -274,7 +274,7 @@ class AutoService : AccessibilityService() {
         val ch = st.ch; val icons = ch > 0 && t == null && !choosing && running; val end = done.takeIf { !running && !asking && !choosing && !chOpen }
         info.textSize = if (end != null) 18f else if (icons) 16f else info.textSize / resources.displayMetrics.scaledDensity
         if (ch > 0) chBtn.set("챌린지: ${Challenge.name(ch, st.chPawn)}", R.drawable.pn_ch, INK) else chBtn.set("챌린지: 끔", R.drawable.pn_ch)
-        chGrid?.visibility = for (x in chRows) x.visibility = if (st.game == 0) View.VISIBLE else View.GONE; chOff?.let { it.visibility = if (st.game == 0) View.GONE else View.VISIBLE; if (ch == 0) it.set(Challenge.NAMES[0], Store.CH[0], INK, PAPER) else it.set(Challenge.NAMES[0], Store.CH[0]) }
+        for (x in chRows) x.visibility = if (st.game == 0) View.VISIBLE else View.GONE; chOff?.let { it.visibility = if (st.game == 0) View.GONE else View.VISIBLE; if (ch == 0) it.set(Challenge.NAMES[0], Store.CH[0], INK, PAPER) else it.set(Challenge.NAMES[0], Store.CH[0]) }
         chGrid?.visibility = if (chOpen && !running && !choosing) View.VISIBLE else View.GONE
         for ((k, x) in chIcons.withIndex()) if (k == ch) x.set(Challenge.NAMES[k], Store.CH[k], INK, PAPER) else x.set(Challenge.NAMES[k], Store.CH[k])
         plusBtn?.let { it.visibility = if (Challenge.plus(ch)) View.VISIBLE else View.GONE; it.background = box(if (st.chPawn) INK else PAPER, INK); it.contentDescription = "폰 승급"; it.invalidate() }
