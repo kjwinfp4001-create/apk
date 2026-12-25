@@ -193,7 +193,7 @@ class MainActivity : Activity() {
     private fun open(name: String, t: String): LinearLayout {
         close(); pageName = name
         val c = col().apply { setBackgroundColor(WHITE); isClickable = true }
-        c.put(row().apply { put(icon(R.drawable.ic_back, "뒤로", Color.TRANSPARENT, 22) { close() }, dp(44), dp(44), l = -10, r = 6); put(text(t, 25, INK, true), 0, WRAP, 1f) }, MATCH, dp(52), b = 12)
+        c.put(row().apply { put(icon(R.drawable.ic_back, "뒤로", Color.TRANSPARENT, 22) { if (name == "look") settings() else close() }, dp(44), dp(44), l = -10, r = 6); put(text(t, 25, INK, true), 0, WRAP, 1f) }, MATCH, dp(52), b = 12)
         page = c; root.addView(c, MATCH, MATCH); pads(); return c
     }
     private fun close() { page?.let { root.removeView(it) }; page = null; pageName = "" }
@@ -227,7 +227,7 @@ class MainActivity : Activity() {
         list.put(col().apply {
             background = box(SKY, 22); setPadding(dp(20), dp(20), dp(20), dp(20))
             put(text(if (ok) "준비 끝났어요" else "처음 한 번만 하면 돼요", 19, INK, true), MATCH, WRAP)
-            if (!ok) put(text((if (dev) "1. 아래 버튼 누르기" else "1. 소프트웨어 정보 → 빌드번호 7번 누르기") + "\n2. '모의 위치 앱 선택' 누르기\n3. '모의 위치' 고르기", 16).apply { setLineSpacing(0f, 1.45f) }, MATCH, WRAP, t = 12)
+            if (!ok) put(text((if (dev) "1. 아래 버튼 누르기" else "1. 소프트웨어 정보 → 빌드번호 7번 누르기") + "\n2. '모의 위치 앱 선택' 누르기\n3. '계산기' 고르기", 16).apply { setLineSpacing(0f, 1.45f) }, MATCH, WRAP, t = 12)
             put(button(if (dev || ok) "개발자 옵션 열기" else "휴대전화 정보 열기", INK, WHITE, 16, 16) {
                 try { startActivity(Intent(if (dev || ok) Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS else Settings.ACTION_DEVICE_INFO_SETTINGS)) } catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
             }, MATCH, dp(52), t = 14)
@@ -244,9 +244,72 @@ class MainActivity : Activity() {
         sw("진동", "한 칸 움직일 때마다", Spot.vibrate) { Spot.flag("vibrate", true, it) }
         sw("화면 계속 켜 두기", "이 앱을 보는 동안", Spot.awake) { Spot.flag("awake", false, it); if (it) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
         sw("끄면 원래 위치로", "앱을 닫을 때 자동 복귀", Spot.autoBack) { Spot.flag("autoBack", true, it) }
+        list.put(row().apply {
+            put(col().apply { put(text("이름과 아이콘", 17, INK, true), MATCH, WRAP); put(text(if (Look.on(context)) "지금: ${Look.name(context)}" else "꺼짐", 14, SUB), MATCH, WRAP, t = 5) }, 0, WRAP, 1f)
+            put(ImageView(context).apply { setImageResource(R.drawable.ic_back); rotation = 180f }, dp(24), dp(24), r = 16)
+            setOnClickListener { dOn = Look.on(context); dName = Look.name(context); dIcon = Look.icon(context); Look.photo(context, true).delete(); look() }
+        }, MATCH, dp(76))
         c.put(ScrollView(this).apply { addView(list) }, MATCH, 0, 1f)
     }
-    @Deprecated("") override fun onBackPressed() { if (page != null) close() else if (joyOn) joystick(false) else moveTaskToBack(true) }
+
+    // ── 이름과 아이콘 ──
+    private var dOn = true; private var dName = ""; private var dIcon = "B"
+    private fun look() {
+        val c = open("look", "이름과 아이콘"); val list = col()
+        val sw = Toggle(this).apply { on = dOn; contentDescription = "이름·아이콘 바꾸기" }
+        val shot = ImageView(this); val label = text("", 15, WHITE).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }
+        fun photo() = Look.photo(this, true).takeIf { it.exists() } ?: Look.photo(this).takeIf { it.exists() }
+        fun round(f: java.io.File) = RoundPhoto(android.graphics.BitmapFactory.decodeFile(f.path))
+        val cells = ArrayList<Pair<String, FrameLayout>>()
+        fun show() {
+            sw.on = dOn; label.text = if (dOn) dName.trim().ifEmpty { Look.CALC } else getString(R.string.own_name)
+            val f = photo(); if (dOn && dIcon == Look.PHOTO && f != null) shot.setImageDrawable(round(f)) else shot.setImageResource(if (dOn) Look.ICONS[dIcon] ?: R.mipmap.ic_calc_b else R.mipmap.ic_launcher)
+            for ((k, v) in cells) v.background = press(WHITE, 18).also { it.setDrawable(0, box(WHITE, 18).also { g -> g.setStroke(dp(if (k == dIcon && dOn) 3 else 2), if (k == dIcon && dOn) HOT else 0xFFDCE4EA.toInt()) }) }
+        }
+        list.put(row().apply {
+            put(col().apply { put(text("이름·아이콘 바꾸기", 17, INK, true), MATCH, WRAP); put(text("끄면 '모의 위치'로 돌아가요", 14, SUB), MATCH, WRAP, t = 5) }, 0, WRAP, 1f, r = 16); put(sw, dp(56), dp(44))
+            setOnClickListener { dOn = !dOn; show() }
+        }, MATCH, dp(64))
+        list.put(col().apply { background = box(0xFF2F5D73.toInt(), 22); gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); put(shot, dp(76), dp(76)); put(label, MATCH, WRAP, t = 10) }, MATCH, dp(168), t = 12)
+        list.put(text("이름", 15, INK, true), MATCH, WRAP, t = 22)
+        val e = EditText(this).apply {
+            setText(dName); setSingleLine(); textSize = 17f; setTextColor(INK); setPadding(dp(16), 0, dp(16), 0); contentDescription = "앱 이름"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(20)); background = box(WHITE, 14).also { it.setStroke(dp(2), 0xFF7D93A6.toInt()) }; imeOptions = EditorInfo.IME_ACTION_DONE
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable) { dName = s.toString(); show() }
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            })
+        }
+        list.put(e, MATCH, dp(52), t = 8)
+        list.put(text("아이콘", 15, INK, true), MATCH, WRAP, t = 22)
+        val r = row()
+        fun cell(k: String, name: String, v: View, size: Int, f: () -> Unit) {
+            val b = FrameLayout(this).apply { contentDescription = name; isClickable = true; isFocusable = true; setOnClickListener { f() }; addView(v, FrameLayout.LayoutParams(size, size, Gravity.CENTER)) }
+            cells += k to b; r.put(b, 0, dp(80), 1f, l = if (cells.size > 1) 8 else 0)
+        }
+        for ((k, id) in Look.ICONS) cell(k, "계산기 아이콘 $k", ImageView(this).apply { setImageResource(id) }, dp(54)) { dIcon = k; dOn = true; show() }
+        val f = photo(); val gal = { try { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 7) } catch (_: Exception) { toast("갤러리를 열 수 없어요") } }
+        cell(Look.PHOTO, "갤러리에서 고르기", if (f != null) ImageView(this).apply { setImageDrawable(round(f)) } else text("갤러리\n에서", 14, INK, true).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }, if (f != null) dp(54) else MATCH) { gal() }
+        list.put(r, MATCH, WRAP, t = 8)
+        list.put(text("직접 쓴 이름과 갤러리 사진은 홈 화면 바로가기로 만들어져요. 앱 목록에는 '계산기'로 보여요.", 14, SUB).apply { setLineSpacing(0f, 1.35f) }, MATCH, WRAP, t = 14)
+        c.put(ScrollView(this).apply { addView(list) }, MATCH, 0, 1f)
+        c.put(button("적용하기", HOT, WHITE, 18, 18) {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(e.windowToken, 0)
+            dName = dName.trim().ifEmpty { Look.CALC }
+            try { if (!Look.apply(this, dOn, dName, dIcon)) toast("바꿨어요. 홈 화면에 나올 때까지 몇 초 걸려요") } catch (x: Exception) { toast("바꾸지 못했어요") }
+            settings()
+        }, MATCH, dp(58), t = 12)
+        show()
+    }
+    @Deprecated("") override fun onActivityResult(q: Int, res: Int, d: Intent?) {
+        val u = d?.data; if (q != 7 || res != RESULT_OK || u == null) return
+        bg.execute {
+            val ok = try { Look.load(this, u); true } catch (_: Throwable) { false }
+            ui.post { if (!isDestroyed) { if (ok) { dIcon = Look.PHOTO; dOn = true; if (pageName == "look") look() } else toast("이 사진은 못 써요") } }
+        }
+    }
+    @Deprecated("") override fun onBackPressed() { if (pageName == "look") settings() else if (page != null) close() else if (joyOn) joystick(false) else moveTaskToBack(true) }
 
     // ── 실제 위치 ──
     private val hear = object : LocationListener {

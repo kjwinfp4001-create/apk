@@ -1,4 +1,7 @@
 <resources>
+    <color name="calc_a">#20262E</color>
+    <color name="calc_b">#F4F6F8</color>
+    <color name="calc_c">#1E8E5A</color>
     <color name="ink">#17324D</color>
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:colorAccent">#CF3F05</item>

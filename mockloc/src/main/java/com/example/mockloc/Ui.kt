@@ -108,3 +108,18 @@ class Toggle(c: Context) : View(c) {
         pt.color = WHITE; g.drawCircle(if (on) width - h / 2 else h / 2, height / 2f, 12 * d, pt)
     }
 }
+
+/** 사진을 아이콘처럼 둥근 네모로 */
+class RoundPhoto(private val b: Bitmap) : android.graphics.drawable.Drawable() {
+    private val pt = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    override fun draw(g: Canvas) {
+        val r = RectF(bounds)
+        pt.shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setRectToRect(RectF(0f, 0f, b.width.toFloat(), b.height.toFloat()), r, Matrix.ScaleToFit.FILL) }) }
+        g.drawRoundRect(r, r.width() * .3f, r.width() * .3f, pt)
+    }
+    override fun getIntrinsicWidth() = b.width
+    override fun getIntrinsicHeight() = b.height
+    override fun setAlpha(a: Int) { pt.alpha = a }
+    override fun setColorFilter(f: ColorFilter?) { pt.colorFilter = f }
+    @Deprecated("") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
