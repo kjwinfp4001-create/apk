@@ -42,7 +42,7 @@ abstract class Page : Activity() {
     protected fun head(s: String, side: View? = null) = col.addView(LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL
         addView(btn("←", GROUND, INK) { finish() }.apply { contentDescription = "뒤로"; textSize = 20f }, LinearLayout.LayoutParams(dp(48), dp(44))); addView(text(s, 26f, bold = true).apply { setPadding(dp(14), 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
         side?.let { addView(it, LinearLayout.LayoutParams(-2, dp(44))) } }, lp(bottom = 14))
-    protected fun title(r: Rec) = "${Store.NAMES[r.game]}${if (r.game == 0) "" else " ${r.size}줄"} · ${Store.LEVELS[r.level]}" + if (r.ch == 0) "" else "\n${r.chName}${if (r.result == 3) "" else if (r.won) " · 성공" else " · 실패"}"
+    protected fun title(r: Rec) = "${Store.NAMES[r.game]}${if (r.game == 0) "" else " ${r.size}줄"} · ${Store.LEVELS[r.level]}" + if (r.ch == 0) "" else "\n${r.chName}${if (r.result == 3) "" else if (r.won) " · 성공" else " · 실패"}${if (r.ch == Challenge.FAST) " · ${r.moves}수" else ""}"
     protected fun date(id: Long): String = SimpleDateFormat("M월 d일 HH:mm", Locale.KOREA).format(Date(id))
 }
 
@@ -101,7 +101,7 @@ class GameActivity : Page() {
         under.removeAllViews(); val p = Analyzer.progress[r.id]
         if (r.result == 3) { under.addView(text("이 판 결과가 뭐였어?", 16f)); under.addView(row(btn("이겼어", PAPER, INK) { set(1) }, btn("졌어", PAPER, INK) { set(0) }, btn("비겼어", PAPER, INK) { set(2) }), lp(top = 8, bottom = 12)) }
         if (p != null) { under.addView(text("다시 계산하는 중 $p", 16f, SEAL, true)); return }
-        if (r.ch > 0) { under.addView(text("${r.chName} 챌린지 · ${if (r.result == 3) "결과 모름" else if (r.won) "성공" else "실패"} · 예외 ${r.exc}번", 16f, bold = true)); return }
+        if (r.ch > 0) { under.addView(text("${r.chName} 챌린지 · ${if (r.result == 3) "결과 모름" else if (r.won) "성공" else "실패"} · ${if (r.ch == Challenge.FAST) "${r.moves}수" else "예외 ${r.exc}번"}", 16f, bold = true)); return }
         if (r.wins == null) { under.addView(btn("실수 찾기", SEAL, Color.WHITE) { analyze() }, lp(hh = 52)); return }
         under.addView(text(if (r.result == 0) "패배한 이유" else "아쉬운 수", 20f, bold = true), lp(bottom = 6))
         if (r.mistakes.isEmpty()) under.addView(text(Analyzer.reason(r), 16f))

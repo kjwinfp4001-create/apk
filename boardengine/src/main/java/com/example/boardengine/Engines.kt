@@ -59,7 +59,7 @@ class Engines(private val ctx: Context, /** 최강을 더 세게: 최신 Stockfi
                 if (sfRule != "off") p.send("setoption name Challenge value off")
                 if (sfRule != rule) p.send("setoption name Clear Hash")
                 sfRule = rule
-                if (rule != "off" && !rule.endsWith(" 1")) return trap(p, fen, moves, t, rule)      // 킹 산책은 원래 방식이 나음
+                if (rule != "off" && !rule.endsWith(" 1") && !rule.startsWith("rush")) return trap(p, fen, moves, t, rule)      // 킹 산책·스피드런은 원래 방식이 나음
                 return ask(p, fen, moves, "go movetime $t", t + 15000L, if (rule == "off") null else "setoption name Challenge value $rule")
             } catch (e: Exception) { android.util.Log.e("boardengine", "새 체스 엔진", e); sfNew?.kill(); sfNew = null; if (moves.isNotEmpty() && fen != null) throw e; newBad = true }   // 안 되는 폰이면 예전 엔진으로
         }
@@ -174,23 +174,26 @@ nnMutexPoolSizePowerOfTwo = 12
     }
 
     private fun setup(p: Proc, n: Int, cmds: List<String>) {
-        gtp(p, "boardsize $n"); gtp(p, "komi 6.5"); gtp(p, "clear_board")
+        gtp(p, "boardsize $n"); gtp(p, "komi 6.5"); gtp(p, "kata-set-param playoutDoublingAdvantage 0"); gtp(p, "clear_board")
         for (c in cmds) gtp(p, c)
     }
 
     /** cmds: "play b D4" · "set_position b D4 w Q16" 같은 준비 명령, me: 'b'/'w' */
-    fun go(n: Int, cmds: List<String>, me: Char, level: Int, visits: Int? = null, sec: Int = 30): Reply {
+    fun go(n: Int, cmds: List<String>, me: Char, level: Int, visits: Int? = null, sec: Int = 30, /** 스피드런: 지금 판 */ fast: String? = null, /** 상대가 방금 통과 */ passed: Boolean = false): Reply {
         if (level == 3 && strong && !godGoBad && has("go18.bin")) {
-            try { return go1(n, cmds, me, 3, visits, sec) } catch (e: IllegalArgumentException) { throw e }
+            try { return go1(n, cmds, me, 3, visits, sec, fast, passed) } catch (e: IllegalArgumentException) { throw e }
             catch (e: Exception) { android.util.Log.e("boardengine", "바둑 큰 모델", e); godGoBad = true }      // 메모리가 모자라거나 너무 느린 폰
         }
-        return go1(n, cmds, me, minOf(level, 2), visits, sec)
+        return go1(n, cmds, me, minOf(level, 2), visits, sec, fast, passed)
     }
     @Synchronized
-    private fun go1(n: Int, cmds: List<String>, me: Char, level: Int, visits: Int?, sec: Int): Reply = try {
+    private fun go1(n: Int, cmds: List<String>, me: Char, level: Int, visits: Int?, sec: Int, fast: String?, passed: Boolean): Reply = try {
         val god = level == 3; val big = strong && level >= 2; val p = kata(big, god); setup(p, n, cmds)
+        // 스피드런: 이긴 게 확실하면 바로 통과. 아니면 판을 빨리 굳히게(음수 = 단순하고 단단하게) 둠
+        if (fast != null && (passed || fast.count { it == (if (me == 'b') '1' else '2') } >= n * n / 14)) sure(p, n, fast, me)?.let { return Reply("pass", it) }
+        gtp(p, "kata-set-param playoutDoublingAdvantage ${if (fast != null) "-1.5" else "0"}")
         gtp(p, "kata-set-param maxVisits ${visits ?: if (god) 1000000 else if (big) 3000 else intArrayOf(2, 10, 400)[level]}")
-        gtp(p, "kata-set-param maxTime ${if (god) sec else if (big) 8 else intArrayOf(2, 3, 4)[level]}")
+        gtp(p, "kata-set-param maxTime ${if (god) sec else if (big) (if (fast != null) minOf(8, sec) else 8) else intArrayOf(2, 3, 4)[level]}")
         gtp(p, "kata-set-param chosenMoveTemperature ${arrayOf("1.0", "0.7", "0.1", "0.05")[level]}")
         val r = gtp(p, "kata-search_analyze $me 100000", if (god) sec * 1000L + 40000 else 20000)
         val info = r.lines().lastOrNull { it.startsWith("info") } ?: ""
@@ -198,6 +201,28 @@ nnMutexPoolSizePowerOfTwo = 12
         val lead = Regex("scoreLead ([\\d.eE+-]+)").find(info)?.groupValues?.get(1)?.toDoubleOrNull()
         Reply(r.lines().lastOrNull { it.startsWith("play") }?.substring(5)?.trim(), win, lead)
     } catch (e: IllegalArgumentException) { throw e } catch (e: Exception) { kata?.kill(); kata = null; throw e }
+
+    /** 지금 통과해도 이기는지. 죽은 돌을 빼고 집을 세어도, 상대가 계속 둬도 이길 때만 내 승률을 돌려줌 */
+    private fun sure(p: Proc, n: Int, b: String, me: Char): Double? {
+        val op = if (me == 'b') 'w' else 'b'; gtp(p, "play $me pass")
+        try {
+            val t = gtp(p, "kata-raw-nn 0"); val w = Regex((if (me == 'w') "whiteWin" else "whiteLoss") + "\\s+(\\S+)").find(t)?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+            if (w < .9) return null
+            val own = t.substringAfter("whiteOwnership", "").trim().split(Regex("\\s+")).take(n * n).map { (it.toDoubleOrNull() ?: 0.0) * (if (me == 'w') 1 else -1) }; if (own.size < n * n) return null
+            val mine = if (me == 'b') '1' else '2'; val g = CharArray(n * n) { if (b[it] != '0' && (own[it] > 0) == (b[it] == mine)) b[it] else '0' }
+            var lead = if (me == 'w') 7.5 else -7.5; val seen = BooleanArray(n * n)
+            for (i in g.indices) {
+                if (g[i] != '0') { lead += if (g[i] == mine) 1 else -1; continue }; if (seen[i]) continue
+                val q = ArrayDeque(listOf(i)); seen[i] = true; val side = HashSet<Char>(); var k = 0
+                while (q.isNotEmpty()) { val x = q.removeLast(); k++; for (y in listOf(if (x % n > 0) x - 1 else -1, if (x % n < n - 1) x + 1 else -1, x - n, x + n)) { if (y !in g.indices) continue; if (g[y] != '0') side += g[y] else if (!seen[y]) { seen[y] = true; q.add(y) } } }
+                if (side.size == 1) lead += if (side.first() == mine) k else -k
+            }
+            if (lead < .5) return null
+            gtp(p, "kata-set-param playoutDoublingAdvantage 0"); gtp(p, "kata-set-param maxVisits 200"); gtp(p, "kata-set-param maxTime 4")
+            val r = gtp(p, "kata-search_analyze $op 100000"); val x = Regex("winrate ([\\d.eE+-]+)").find(r.lines().lastOrNull { it.startsWith("info") } ?: "")?.groupValues?.get(1)?.toDoubleOrNull() ?: return null
+            android.util.Log.i("boardengine", "통과 검사: 집 차이 $lead 상대 승률 $x"); return if (x < .05) 1 - x else null
+        } finally { gtp(p, "undo") }
+    }
 
     /** 죽은 돌 */
     @Synchronized

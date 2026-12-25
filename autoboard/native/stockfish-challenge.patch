@@ -13,10 +13,10 @@ index e5c94df..cf9d16c 100644
  	nnue/nnue_accumulator.cpp nnue/nnue_misc.cpp nnue/network.cpp \
 diff --git a/src/challenge.cpp b/src/challenge.cpp
 new file mode 100644
-index 0000000..cc798c2
+index 0000000..6616a45
 --- /dev/null
 +++ b/src/challenge.cpp
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,68 @@
 +#include "challenge.h"
 +#include <algorithm>
 +#include <sstream>
@@ -24,12 +24,13 @@ index 0000000..cc798c2
 +#include "position.h"
 +namespace Stockfish::Challenge {
 +using namespace Attacks;
-+bool on = false, walk = false, unblock = false, need = false; Color side = WHITE; int mask = 0, promo = 0; Bitboard frozen = 0;
++bool on = false, walk = false, unblock = false, need = false, rush = false; Color side = WHITE; int mask = 0, promo = 0; Bitboard frozen = 0;
 +static constexpr int D = 3000;
 +
 +// "off" 또는 "<w|b> <기물 비트> <승급 기물> <길 열기 0|1> <못 움직이는 칸 16진수> <킹 산책 0|1>"
 +void set(const std::string& s) {
-+    on = walk = unblock = need = false; frozen = 0; std::istringstream i(s); std::string c, f; int u = 0, w = 0;
++    on = walk = unblock = need = rush = false; frozen = 0; std::istringstream i(s); std::string c, f; int u = 0, w = 0;
++    if (s == "rush w" || s == "rush b") { rush = true; side = s[5] == 'w' ? WHITE : BLACK; return; }
 +    if (!(i >> c >> mask >> promo >> u >> f >> w) || (c != "w" && c != "b")) return;
 +    side = c == "w" ? WHITE : BLACK; unblock = u; walk = w; frozen = std::stoull(f, nullptr, 16); need = !walk && !(mask & (1 << KING)); on = true;
 +}
@@ -73,13 +74,23 @@ index 0000000..cc798c2
 +    while (b) v += PieceValue[pos.piece_on(pop_lsb(b))] * 40 / 100;
 +    return v;
 +}
++int attack(const Position& pos, int v) {
++    if (v <= -300) return v;
++    Color o = ~side; Square k = pos.square<KING>(o); Bitboard all = pos.pieces(), ring = attacks_bb(KING, k, all) | k, att = 0; int hit = 0, near = 0;
++    Bitboard b = pos.pieces(side) & ~pos.pieces(PAWN, KING);
++    while (b) { Square s = pop_lsb(b); PieceType t = type_of(pos.piece_on(s)); Bitboard a = attacks_bb(t, s, all ^ k); att |= a; hit += popcount(a & ring) * (t == QUEEN ? 2 : 1); near += 7 - std::max(std::abs(int(file_of(s)) - int(file_of(k))), std::abs(int(rank_of(s)) - int(rank_of(k)))); }
++    b = pos.pieces(side, PAWN); while (b) att |= attacks_bb<PAWN>(pop_lsb(b), side);
++    int free = popcount(ring & ~att & ~pos.pieces(o)), wall = popcount(ring & pos.pieces(o, PAWN));
++    int x = 200 * hit - 200 * free - 160 * wall + 40 * near;      // 빨리 이기는 판에서 많이 보이는 모양 (시합으로 맞춘 값)
++    return v + x * std::min(v + 300, 600) / 600;
++}
 +}
 diff --git a/src/challenge.h b/src/challenge.h
 new file mode 100644
-index 0000000..f99515b
+index 0000000..3014427
 --- /dev/null
 +++ b/src/challenge.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,25 @@
 +// 챌린지: 한쪽이 정해진 기물만 움직이는 규칙. UCI 옵션 "Challenge"로 켬
 +#ifndef CHALLENGE_H_INCLUDED
 +#define CHALLENGE_H_INCLUDED
@@ -89,7 +100,7 @@ index 0000000..f99515b
 +namespace Stockfish {
 +class Position;
 +namespace Challenge {
-+extern bool     on, walk, unblock, need;
++extern bool     on, walk, unblock, need, rush;     // rush: 스피드런 (규칙은 그대로, 킹 공격을 우선)
 +extern Color    side;
 +extern int      mask, promo;      // 움직여도 되는 기물(비트), 승급할 기물(0 = 아무거나)
 +extern Bitboard frozen;           // 폰만: 처음부터 있던 기물 자리 (못 움직임)
@@ -99,6 +110,7 @@ index 0000000..f99515b
 +Bitboard        movable(const Position& pos);             // 다시 잡을 수 있는 내 기물
 +Value           mated(const Position& pos, int ply);      // 막 메이트당한 쪽에서 본 점수
 +int             score(const Position& pos, int v);        // 챌린지 쪽에서 본 형세 점수
++int             attack(const Position& pos, int v);       // 스피드런 쪽에서 본 형세 점수
 +bool            over(const Position& pos);                // 고른 기물을 다 잃어 챌린지가 끝났는지
 +Value           draw(const Position& pos);                // 비기면 챌린지는 실패 (둘 차례 쪽에서 본 점수)
 +}
@@ -129,7 +141,7 @@ index 3179efa..3833f15 100644
  
      options.add("Move Overhead", Option(10, 0, 5000));
 diff --git a/src/evaluate.cpp b/src/evaluate.cpp
-index 7ec314f..c29878d 100644
+index 7ec314f..dc31be0 100644
 --- a/src/evaluate.cpp
 +++ b/src/evaluate.cpp
 @@ -17,6 +17,7 @@
@@ -140,12 +152,14 @@ index 7ec314f..c29878d 100644
  
  #include <algorithm>
  #include <cassert>
-@@ -59,6 +60,9 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
+@@ -59,6 +60,11 @@ Value Eval::evaluate(const Eval::NNUE::Network&     network,
      int material = 534 * pos.count<PAWN>() + pos.non_pawn_material();
      int v        = nnue + (nnue * i64(material) + optimism * i64(7675)) / 91000;
  
 +    if (Challenge::on)
 +        v = pos.side_to_move() == Challenge::side ? Challenge::score(pos, v) : -Challenge::score(pos, -v);
++    if (Challenge::rush)
++        v = pos.side_to_move() == Challenge::side ? Challenge::attack(pos, v) : -Challenge::attack(pos, -v);
 +
      // Damp down the evaluation linearly when shuffling
      v -= v * pos.rule50_count() / 199;

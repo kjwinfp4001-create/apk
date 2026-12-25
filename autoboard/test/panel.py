@@ -15,7 +15,7 @@ def out():
     T=Image.new('RGB',(len(S)*411,914))
     for i,s in enumerate(S): T.paste(s.resize((411,914)),(i*411,0))
     b=io.BytesIO(); T.save(b,'JPEG',quality=70); print('IMG'+base64.b64encode(b.getvalue()).decode()+'END',flush=True)
-    print(sh('logcat','-d','-s','autoboard:*','boardengine:*','AndroidRuntime:E').decode(errors='replace')[-2500:],flush=True)
+    print(sh('logcat','-d','-s','autoboard:*','boardengine:*','AndroidRuntime:E').decode(errors='replace')[-9000:],flush=True)
 import atexit; atexit.register(out)
 def find(text):
     for _ in range(30):
@@ -31,11 +31,31 @@ def find(text):
     S.append(shot()); print(x[:1500]); raise SystemExit('못 찾음: '+text)
 import re
 import glob; print(glob.glob('**/*.apk',recursive=True),flush=True); print(sh('install','-r',[f for f in glob.glob('**/SeaBoard.apk',recursive=True)][0])); time.sleep(5); sh('shell','am','force-stop','com.example.autoboard')
-sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(8); tap(*find('체스*')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(6); S.append(shot())
-sh('shell','settings','put','secure','enabled_accessibility_services','com.example.autoboard/com.example.autoboard.AutoService'); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3); sh('logcat','-c')
-sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(4); im=shot(); d=im.width/411; tap(*red(im,im.height//2)); time.sleep(2); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(3)
-im=shot(); p=red(im); S.append(im); tap(p[0]+41.8*d,p[1]+45*d); im=shot(); S.append(im)      # 깃발
-L=p[0]-18.4*d; T0=p[1]-20*d; tap(L+76*d,T0+22*d); S.append(shot())      # 나이트
-tap(L+102*d,T0+44*d+5*d+44*d+5*d+22*d); im=shot(); S.append(im)        # 폰 승급
-q=red(im,int(p[1]+90*d)); tap(*q); im=shot(); S.append(im); q=red(im); tap(q[0]+133*d,q[1]-48*d)      # 시작 → 백
-for k in range(4): time.sleep(35); S.append(shot())
+def prefs(**k):
+    x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"+''.join(f'<boolean name="{a}" value="{str(v).lower()}" />' if isinstance(v,bool) else f'<int name="{a}" value="{v}" />' for a,v in k.items())+'</map>'
+    subprocess.run(['adb','shell','run-as com.example.autoboard sh -c "mkdir -p shared_prefs; cat > shared_prefs/auto.xml"'],input=x.encode(),timeout=60)
+def begin():
+    sh('shell','settings','put','secure','enabled_accessibility_services','com.example.autoboard/com.example.autoboard.AutoService'); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3)
+    sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(4); im=shot(); tap(*red(im,im.height//2)); time.sleep(2); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(3)
+def log(): return sh('logcat','-d','-s','autoboard:*','boardengine:*').decode(errors='replace')
+sh('logcat','-G','4M'); sh('logcat','-c')
+# 체스: 화면에서 스피드런 고르고 끝까지
+prefs(sec=5); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(8); tap(*find('체스*')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin()
+im=shot(); d=im.width/411; p=red(im); L=p[0]-18.4*d; T0=p[1]-20*d; tap(L+36.8*4.5*d+20*d,p[1]+45*d); S.append(shot())      # 깃발
+im=shot(); tap(L+102*d,T0+44*d+5*d+44*d+5*d+22*d); im=shot(); S.append(im); q=red(im,int(p[1]+90*d)); tap(*q); im=shot(); S.append(im); q=red(im); tap(q[0]+133*d,q[1]-48*d)
+for k in range(24):
+    time.sleep(15)
+    if k in (2,10): S.append(shot())
+    if '챌린지 성공' in log() or '챌린지 실패' in log(): break
+S.append(shot())
+# 바둑 9줄
+sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame'); prefs(sec=5,game=1,goSize=9,fast1=True,askColor=False); time.sleep(2)
+sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(6); tap(*find('바둑*')); tap(*find('9줄')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin()
+im=shot(); S.append(im); tap(*red(im)); n=0
+for k in range(30):
+    time.sleep(12); t=log()
+    if k==4: S.append(shot())
+    m=t.count('통과 누르기')
+    if m>n: n=m; S.append(shot()); tap(*find('통과*'))
+    if t.count('챌린지 성공')+t.count('챌린지 실패')>=2: break
+S.append(shot())

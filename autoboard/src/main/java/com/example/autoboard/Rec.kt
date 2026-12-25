@@ -20,6 +20,10 @@ class Rec(val id: Long, val game: Int, val size: Int, val me: Int, val level: In
     // 챌린지: 종류, 폰 승급, 예외 횟수, 킹이 끝 줄에 닿았는지
     var ch = 0; var chPawn = false; var exc = 0; var walked = false; var dead = false
     val won get() = result == 1 && !dead && (ch != 7 || walked)
+    /** 내가 둔 수 (통과는 빼고) */
+    val moves get() = plies.count { it.mine && it.m != "pass" }
+    /** 처음부터 둔 판인지 (중간부터 이어 둔 판은 최고 기록에 안 넣음) */
+    val whole get() = if (game == 0) start == Track.START else start.all { it == '0' }
     val chName: String get() = Challenge.name(ch, chPawn)
 
     fun side(mine: Boolean) = if (mine) me else 3 - me

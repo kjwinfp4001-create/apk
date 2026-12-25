@@ -11,7 +11,10 @@ class Store(c: Context) {
     /** 무적일 때 한 수 최대 시간(초) */
     var sec: Int get() = p.getInt("sec", 30); set(v) { p.edit().putInt("sec", v).apply() }
     /** 체스 챌린지 (0 끔) 와 폰 승급 */
-    var ch: Int get() = if (game == 0) p.getInt("ch", 0) else 0; set(v) { p.edit().putInt("ch", v).apply() }
+    var ch: Int get() = if (game == 0) p.getInt("ch", 0) else if (p.getBoolean("fast$game", false)) Challenge.FAST else 0; set(v) { (if (game == 0) p.edit().putInt("ch", v) else p.edit().putBoolean("fast$game", v == Challenge.FAST)).apply() }
+    /** 스피드런 최고 기록 (게임·판 크기마다 따로, 0 없음) */
+    fun best(game: Int, size: Int) = p.getInt("best_${game}_$size", 0)
+    fun best(game: Int, size: Int, n: Int): Boolean { val o = best(game, size); if (o in 1..n) return false; p.edit().putInt("best_${game}_$size", n).apply(); return true }
     var chPawn: Boolean get() = p.getBoolean("chPawn", false); set(v) { p.edit().putBoolean("chPawn", v).apply() }
     /** 지금 게임에서 실제로 쓰는 한 수 시간 */
     val limit: Int get() = if (game == 1 || ch > 0) sec else minOf(sec, 10)
@@ -38,7 +41,7 @@ class Store(c: Context) {
         get() = p.getString("ok$game$side", null)?.split(",")?.map { it.toFloat() }?.toFloatArray()
         set(v) { p.edit().putString("ok$game$side", v?.joinToString(",")).apply() }
     companion object {
-        val CH = intArrayOf(R.drawable.pn_c0, R.drawable.pn_c1, R.drawable.pn_c2, R.drawable.pn_c3, R.drawable.pn_c4, R.drawable.pn_c5, R.drawable.pn_c6, R.drawable.pn_c7)
+        val CH = intArrayOf(R.drawable.pn_c0, R.drawable.pn_c1, R.drawable.pn_c2, R.drawable.pn_c3, R.drawable.pn_c4, R.drawable.pn_c5, R.drawable.pn_c6, R.drawable.pn_c7, R.drawable.pn_c8)
         val NAMES = arrayOf("체스", "바둑", "오목"); val LEVELS = arrayOf("쉬움", "보통", "최강", "무적")
         val INK = Color.rgb(24, 33, 30); val PAPER = Color.rgb(238, 241, 239); val GROUND = Color.rgb(217, 223, 220); val SEAL = Color.rgb(163, 35, 27); val LINE = Color.rgb(168, 179, 173)
     }

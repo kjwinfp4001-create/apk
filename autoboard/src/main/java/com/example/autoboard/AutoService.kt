@@ -119,7 +119,7 @@ class AutoService : AccessibilityService() {
     private lateinit var secBtn: Icon; private lateinit var okBtn: Icon; private lateinit var okPos: Icon
     private val PW get() = dp(216)
     // ───────── 체스 챌린지 ─────────
-    private lateinit var chBtn: Icon; private var chGrid: LinearLayout? = null; private var chIcons = emptyList<Icon>(); private var plusBtn: Plus? = null; private var chOpen = false
+    private lateinit var chBtn: Icon; private var chGrid: LinearLayout? = null; private var chIcons = emptyList<Icon>(); private var chOff: Icon? = null; private var chRows = emptyList<View>(); private var plusBtn: Plus? = null; private var chOpen = false
     private var frozen: MutableSet<Int> = HashSet(); private var walked = false; private var dead = false; private var exc = 0; private var odd = false; private var done: Rec? = null
     /** "폰 → 기물" 켜고 끄기 */
     private inner class Plus : View(this@AutoService) {
@@ -190,7 +190,9 @@ class AutoService : AccessibilityService() {
             quizA = Icon("내 차례", R.drawable.pn_mine) { answer(1) }; quizB = Icon("상대 차례", R.drawable.pn_yours) { answer(2) }
             quizRow = line(46, listOf(quizA, quizB)); put(quizRow!!)
             chIcons = Store.CH.indices.map { k -> Icon(Challenge.NAMES[k], Store.CH[k]) { st.ch = k; done = null; msg = ""; Log.i(TAG, "챌린지 ${Challenge.NAMES[k]}"); if (k == 0) chOpen = false; refresh() } }
-            chGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; addView(line(44, chIcons.subList(0, 4))); addView(line(44, chIcons.subList(4, 8)), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+            chGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; val r1 = line(44, chIcons.subList(0, 4)); val r2 = line(44, chIcons.subList(4, 8)); chRows = listOf(r1, r2)
+                chOff = Icon(Challenge.NAMES[0], Store.CH[0]) { st.ch = 0; done = null; msg = ""; chOpen = false; Log.i(TAG, "챌린지 끔"); refresh() }
+                addView(r1); addView(r2, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(5) }); addView(line(44, listOf(chOff!!, chIcons[8])))
                 plusBtn = Plus(); addView(plusBtn, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) }) }; put(chGrid!!)
             chBtn = Icon("챌린지", R.drawable.pn_ch) { if (running) toast("두는 중에는 못 바꿈. 정지하고 바꿔 줘") else { chOpen = !chOpen; done = null; refresh() } }
             run = Icon("시작", R.drawable.pn_start, SEAL) { if (running) stop("정지함") else if (choosing) { choosing = false; msg = ""; refresh() } else if (st.askColor) { choosing = true; Log.i(TAG, "색 고르기"); refresh() } else start(0) }
@@ -271,13 +273,14 @@ class AutoService : AccessibilityService() {
         // 챌린지는 글씨 대신 기물 · 승률 · 예외 횟수
         val ch = st.ch; val icons = ch > 0 && t == null && !choosing && running; val end = done.takeIf { !running && !asking && !choosing && !chOpen }
         info.textSize = if (end != null) 18f else if (icons) 16f else info.textSize / resources.displayMetrics.scaledDensity
-        chBtn.visibility = if (st.game == 0) View.VISIBLE else View.GONE; if (ch > 0) chBtn.set("챌린지: ${Challenge.name(ch, st.chPawn)}", R.drawable.pn_ch, INK) else chBtn.set("챌린지: 끔", R.drawable.pn_ch)
-        chGrid?.visibility = if (chOpen && st.game == 0 && !running && !choosing) View.VISIBLE else View.GONE
+        if (ch > 0) chBtn.set("챌린지: ${Challenge.name(ch, st.chPawn)}", R.drawable.pn_ch, INK) else chBtn.set("챌린지: 끔", R.drawable.pn_ch)
+        chGrid?.visibility = for (x in chRows) x.visibility = if (st.game == 0) View.VISIBLE else View.GONE; chOff?.let { it.visibility = if (st.game == 0) View.GONE else View.VISIBLE; if (ch == 0) it.set(Challenge.NAMES[0], Store.CH[0], INK, PAPER) else it.set(Challenge.NAMES[0], Store.CH[0]) }
+        chGrid?.visibility = if (chOpen && !running && !choosing) View.VISIBLE else View.GONE
         for ((k, x) in chIcons.withIndex()) if (k == ch) x.set(Challenge.NAMES[k], Store.CH[k], INK, PAPER) else x.set(Challenge.NAMES[k], Store.CH[k])
         plusBtn?.let { it.visibility = if (Challenge.plus(ch)) View.VISIBLE else View.GONE; it.background = box(if (st.chPawn) INK else PAPER, INK); it.contentDescription = "폰 승급"; it.invalidate() }
-        val all = info.text.toString().split("\n", limit = 2); info.text = all[0]; sub.text = all.getOrElse(1) { "" }; if (icons) { info.text = chLine(ch, st.chPawn, INK, 24).append(if (rate >= 0) "  $rate%" else "").also { if (exc > 0) it.odds(exc, SEAL, Color.WHITE) }; if (bad < 8 && routine(msg)) sub.text = "" }
+        val all = info.text.toString().split("\n", limit = 2); info.text = all[0]; sub.text = all.getOrElse(1) { "" }; if (icons) { info.text = chLine(ch, st.chPawn, INK, 24).append(if (rate >= 0) "  $rate%" else "").also { if (ch == Challenge.FAST) it.append("  ").pic(R.drawable.pn_mine, 18, INK).append(" ${rec?.moves ?: 0}"); if (exc > 0) it.odds(exc, SEAL, Color.WHITE) }; if (bad < 8 && routine(msg)) sub.text = "" }
         if (end != null) { info.setBackgroundColor(if (end.won) SEAL else INK); info.setTextColor(Color.WHITE); info.typeface = Typeface.DEFAULT_BOLD
-            info.text = chLine(end.ch, end.chPawn, Color.WHITE, 26).append(" ").pic(if (end.won) R.drawable.pn_trophy else R.drawable.pn_flag, 24, Color.WHITE).append("  ${(end.plies.size + 1) / 2}").also { if (end.exc > 0) it.odds(end.exc, Color.WHITE, INK) }; sub.text = "" }
+            info.text = chLine(end.ch, end.chPawn, Color.WHITE, 26).append(" ").pic(if (end.won) R.drawable.pn_trophy else R.drawable.pn_flag, 24, Color.WHITE).append("  ${if (end.ch == Challenge.FAST) end.moves else (end.plies.size + 1) / 2}").also { if (end.ch == Challenge.FAST) st.best(end.game, end.size).let { b -> if (b > 0) it.append("    ").pic(R.drawable.pn_best, 22, Color.WHITE).append(" $b") }; if (end.exc > 0) it.odds(end.exc, Color.WHITE, INK) }; sub.text = "" }
         sub.visibility = if (sub.text.isEmpty()) View.GONE else View.VISIBLE
         quizRow?.visibility = if (running && quiz != 0) View.VISIBLE else View.GONE; colorRow?.visibility = if (choosing && !running) View.VISIBLE else View.GONE
         if (quiz == 1) { quizA.set("흑", R.drawable.pn_black); quizB.set("백", R.drawable.pn_white) } else { quizA.set("내 차례", R.drawable.pn_mine); quizB.set("상대 차례", R.drawable.pn_yours) }
@@ -421,7 +424,7 @@ class AutoService : AccessibilityService() {
     private fun finish(result: Int, why: String) {
         asking = false; val r = rec ?: return; rec = null; if (r.ch > 0) { r.exc = exc; r.walked = walked; r.dead = dead }; if (r.plies.size < 4) { refresh(); return }
         r.result = result; r.why = why; recs.save(r); Log.i(TAG, "기록 저장 ${Rec.RESULT[result]} ${r.plies.size}수 $why")
-        if (r.ch > 0) { if (result != 3) { done = r; Log.i(TAG, "챌린지 ${if (r.won) "성공" else "실패"} ${r.chName} 예외 $exc") }; msg = "" }
+        if (r.ch > 0) { if (result != 3) { done = r; if (r.ch == Challenge.FAST && r.won && r.whole && st.best(r.game, r.size, r.moves)) Log.i(TAG, "최고 기록 ${r.moves}"); Log.i(TAG, "챌린지 ${if (r.won) "성공" else "실패"} ${r.chName} 예외 $exc") }; msg = "" }
         else if (result == 0) { msg = "졌다 · 이유 찾는 중"; Analyzer.run(this, r.id) { x -> if (!running && x != null) { msg = Analyzer.reason(x); refresh() } }; watch(r.id) } else if (msg.isEmpty()) msg = "기록에 저장함"
         refresh()
     }
@@ -534,7 +537,7 @@ class AutoService : AccessibilityService() {
             count++;             // 승진: 다른 기물을 골랐어도 고른 대로 따라감
             if (move.length == 5) { val t = Track.sq(move.substring(2)); if (b[t] != '.' && b[t].isUpperCase() == (me == 1)) { want = StringBuilder(want!!).also { it.setCharAt(t, b[t]) }.toString(); move = move.take(4) + b[t].lowercaseChar() } }
             if (st.game == 0) track?.see(want!!.toCharArray()); finishTodo(); base = want; want = null; fail = 0
-            rec?.add(true, if (st.game == 0) move else "$idx", base!!); if (st.ch > 0) { if (odd) { exc++; Challenge.moved(frozen, move); Log.i(TAG, "예외 $exc") }; if (Challenge.far(base!!, me == 1)) walked = true }; if (st.game == 0) mated(g)
+            rec?.add(true, if (st.game == 0) move else "$idx", base!!); if (st.ch > 0) { if (odd) { exc++; Challenge.moved(frozen, move); Log.i(TAG, "예외 $exc") }; if (st.game == 0 && Challenge.far(base!!, me == 1)) walked = true }; if (st.game == 0) mated(g)
             Log.i(TAG, "played $count")
         }
         if (st.game == 2) Track.five(b, st.size).let { if (it != '0') { val w = it == '0' + me; if (!w && rec != null && rec!!.last != b) seeOpp(b, false); stop(if (it == '0' + me) "이겼다! ${count}수 둠" else "졌다 · ${count}수 둠"); finish(if (w) 1 else 0, "다섯 줄 완성"); return } }
@@ -591,15 +594,15 @@ class AutoService : AccessibilityService() {
     private fun think(g: Int, b: String) {
         thinking = true; val ps = oppPass; oppPass = false; passing = ps
         say("${if (st.game == 0) (if (me == 1) "백" else "흑") else if (me == 1) "흑" else "백"} · 생각 중…")
-        val prev = base; val lv = st.level; val god = lv == 3; val ms = st.limit * 1000; val ch = st.ch; val pw = st.chPawn; if (ch > 0) { Challenge.sync(frozen, b, me == 1); if (Challenge.lost(ch, pw, b, me == 1, frozen)) { if (!dead) Log.i(TAG, "고른 기물 다 잃음"); dead = true } }; val rule = if (dead) "off" else Challenge.option(ch, pw, me == 1, frozen, walked); val ice = HashSet(frozen); val past = if (ch > 0) history(b) else null; val sec = st.sec; val n = st.size; seeOpp(b, ps); var known = false
+        val prev = base; val lv = st.level; val god = lv == 3; val ms = st.limit * 1000; val ch = st.ch; val pw = st.chPawn; if (st.game == 0 && ch > 0) { Challenge.sync(frozen, b, me == 1); if (Challenge.lost(ch, pw, b, me == 1, frozen)) { if (!dead) Log.i(TAG, "고른 기물 다 잃음"); dead = true } }; val rule = if (dead) "off" else Challenge.option(ch, pw, me == 1, frozen, walked); val ice = HashSet(frozen); val fast = ch == Challenge.FAST; val past = if (st.game == 0 && ch > 0) history(b) else null; val sec = st.sec; val n = st.size; seeOpp(b, ps); var known = false
         pool.execute {
             var m: String? = null; var i = -1; var win = .5; var pass = false; var odds = false
             try {
                 when (st.game) {
                     0 -> { val t = track ?: Track(b.toCharArray()).also { track = it }; t.see(b.toCharArray()); val f = t.fen(me == 1); val k = if (god || ch > 0) null else mem.get(0, 8, b, me, Analyzer.castle(f)); if (k != null) { m = k; win = -1.0; known = true } else { val t0 = if (god || (ch > 0 && !dead)) ms else null; val r = if (past == null) eng.chess(f, emptyList(), lv, t0, rule) else try { eng.chess(START_FEN, past, lv, t0, rule) } catch (e: Exception) { Log.e(TAG, "지난 수", e); eng.chess(f, emptyList(), lv, t0, rule) }; m = r.move; win = r.win; odds = m != null && !Challenge.allowed(b, m, ch, pw, me == 1, ice) } }
-                    1 -> { val k = if (ps || god) null else mem.get(1, n, b, me, "$n")?.takeIf { it != "pass" && Track.goPlay(b, n, it.toInt(), '0' + me) != prev }
-                        if (k != null) { i = k.toInt(); m = Engines.vertex(i, n); win = -1.0; known = true } else { val r = eng.go(n, goCmds(b, prev, n) + (if (ps) listOf("play ${if (me == 1) "w" else "b"} pass") else emptyList()), if (me == 1) 'b' else 'w', lv, null, sec); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } } }
-                    else -> { val k = if (god) null else mem.get(2, n, b, me, "$n"); if (k != null) { i = k.toInt(); m = "o"; win = -1.0; known = true } else { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; val x = if (god) eng.omok(n, b, me, st.ban, if (st.ban) o.banned(a, me) else emptyList(), ms) else null; if (x != null) { i = x.first; win = x.second } else { i = o.think(a, me, 2, st.ban); win = o.winRate }; if (i >= 0) m = "o" } }
+                    1 -> { val k = if (ps || god || fast) null else mem.get(1, n, b, me, "$n")?.takeIf { it != "pass" && Track.goPlay(b, n, it.toInt(), '0' + me) != prev }
+                        if (k != null) { i = k.toInt(); m = Engines.vertex(i, n); win = -1.0; known = true } else { val r = eng.go(n, goCmds(b, prev, n) + (if (ps) listOf("play ${if (me == 1) "w" else "b"} pass") else emptyList()), if (me == 1) 'b' else 'w', lv, null, sec, if (fast) b else null, ps); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } } }
+                    else -> { val k = if (god || fast) null else mem.get(2, n, b, me, "$n"); if (k != null) { i = k.toInt(); m = "o"; win = -1.0; known = true } else { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; val x = if (god || fast) eng.omok(n, b, me, st.ban, if (st.ban) o.banned(a, me) else emptyList(), ms) else null; if (x != null) { i = x.first; win = x.second } else { i = o.think(a, me, 2, st.ban); win = o.winRate }; if (i >= 0) m = "o" } }
                 }
             } catch (e: Exception) { Log.e(TAG, "think", e) ; h.post { if (g == gen) { thinking = false; if (++fail > (if (ch > 0) 1 else 3)) stop(if (ch > 0) "이 폰에서는 챌린지가 안 됨" else "계산 실패 → 자동 정지") else { seen = null; again(g, 700) } } }; return@execute }
             val mv = m; val at = i; val rate0 = win; val kn = known

@@ -5,8 +5,10 @@ import java.util.Set;
 
 /** 체스 챌린지 규칙. 엔진(native/stockfish-challenge.patch)과 같은 규칙이어야 함. 칸 0=a8 … 63=h1 */
 public class Challenge {
-    public static final String[] NAMES = {"챌린지 끔", "나이트만", "폰만", "비숍만", "룩만", "퀸만", "퀸 없이", "킹 산책"};
-    private static final String[] MOVE = {"", "n", "pnbrq", "b", "r", "q", "pnbrk", "pnbrqk"}; private static final String T = " pnbrqk";
+    public static final String[] NAMES = {"챌린지 끔", "나이트만", "폰만", "비숍만", "룩만", "퀸만", "퀸 없이", "킹 산책", "스피드런"};
+    private static final String[] MOVE = {"", "n", "pnbrq", "b", "r", "q", "pnbrk", "pnbrqk", "pnbrqk"}; private static final String T = " pnbrqk";
+    /** 스피드런: 세 게임 모두. 가장 적은 수로 이기기 */
+    public static final int FAST = 8;
     /** 폰 승급을 같이 켤 수 있는 챌린지 */
     public static boolean plus(int ch) { return ch == 1 || (ch >= 3 && ch <= 5); }
     public static String name(int ch, boolean pawn) { return pawn && plus(ch) ? NAMES[ch].replace("만", "") + " + 폰 승급" : NAMES[ch]; }
@@ -19,13 +21,13 @@ public class Challenge {
 
     /** 엔진에 줄 설정 */
     public static String option(int ch, boolean pawn, boolean white, Set<Integer> f, boolean walked) {
-        if (ch == 0 || (ch == 7 && walked)) return "off"; boolean p = pawn && plus(ch); int mask = p ? 2 : 0; for (char c : MOVE[ch].toCharArray()) mask |= 1 << T.indexOf(c);
+        if (ch == 0 || (ch == 7 && walked)) return "off"; if (ch == FAST) return white ? "rush w" : "rush b"; boolean p = pawn && plus(ch); int mask = p ? 2 : 0; for (char c : MOVE[ch].toCharArray()) mask |= 1 << T.indexOf(c);
         long z = 0; for (int i : f) z |= 1L << ((7 - (i >> 3)) * 8 + (i & 7));
         return (white ? "w " : "b ") + mask + " " + (p ? T.indexOf(MOVE[ch]) : 0) + " " + (!p && ch >= 3 && ch <= 5 ? 1 : 0) + " " + Long.toHexString(z) + " " + (ch == 7 ? 1 : 0);
     }
     /** 규칙에 맞는 수인지. 아니면 예외로 셈 */
     public static boolean allowed(String b, String m, int ch, boolean pawn, boolean white, Set<Integer> f) {
-        if (ch == 0 || ch == 7) return true; boolean p = pawn && plus(ch); int from = Track.sq(m); char t = Character.toLowerCase(b.charAt(from));
+        if (ch == 0 || ch >= 7) return true; boolean p = pawn && plus(ch); int from = Track.sq(m); char t = Character.toLowerCase(b.charAt(from));
         if ((MOVE[ch].indexOf(t) >= 0 || (p && t == 'p')) && !f.contains(from)) return !(p && m.length() > 4 && m.charAt(4) != MOVE[ch].charAt(0));
         if (p || ch < 3 || ch > 5 || t != 'p' || m.length() > 4) return false;
         int[][] D = Moves.K; for (int i = 0; i < 64; i++) { char c = b.charAt(i); if (Character.toLowerCase(c) != MOVE[ch].charAt(0) || Character.isUpperCase(c) != white) continue; boolean stuck = true, near = false;
