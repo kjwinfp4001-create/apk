@@ -6,7 +6,6 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.location.Geocoder
@@ -77,7 +76,7 @@ class MainActivity : Activity() {
     private fun buildPin() {
         pinBox = col().apply { gravity = Gravity.CENTER_HORIZONTAL }
         tag = text("", 15, WHITE, true).apply { background = box(INK, 12); setPadding(dp(14), dp(8), dp(14), dp(8)); maxLines = 1; visibility = View.INVISIBLE }
-        pin = ImageView(this).apply { setImageResource(R.drawable.ic_pin) }
+        pin = ImageView(this).apply { setImageResource(R.drawable.ic_pin_ink) }
         pinBox.put(tag, WRAP, WRAP, b = 8); pinBox.put(pin, dp(52), dp(64))
         root.addView(pinBox, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
     }
@@ -154,7 +153,7 @@ class MainActivity : Activity() {
         realT.text = if (real == null) (if (located()) "찾는 중" else "권한 필요") else realName.ifEmpty { Geo.coord(real!!.latitude, real!!.longitude, 3) }
         farT.text = real?.let { "약 " + Geo.meters(Geo.distance(it.latitude, it.longitude, map.lat, map.lng)) } ?: "-"
         goB.visibility = if (here) View.GONE else View.VISIBLE; backB.visibility = if (Spot.on) View.VISIBLE else View.GONE
-        pin.imageTintList = ColorStateList.valueOf(if (here) HOT else INK); pin.imageTintMode = android.graphics.PorterDuff.Mode.MULTIPLY
+        if (pin.tag != here) { pin.tag = here; pin.setImageResource(if (here) R.drawable.ic_pin_hot else R.drawable.ic_pin_ink) }; map.here = here
         joyDist.text = (if (Spot.on) "" else "아직 꺼짐 · ") + "움직인 거리 " + Geo.meters(Spot.dist); joyCoord.text = Geo.coord(Spot.lat, Spot.lng, 7)
         speedB.forEachIndexed { i, b -> look(b, i == Spot.speed, INK, WHITE) }; stepB.forEachIndexed { i, b -> look(b, i == Spot.step, WHITE, INK) }
         pad.refresh(); map.invalidate()
@@ -195,7 +194,7 @@ class MainActivity : Activity() {
         l.forEachIndexed { i, p ->
             val on = i == pick
             val r = row().apply { background = press(if (on) PEACH else WHITE, 18); setPadding(dp(14), 0, dp(4), 0); setOnClickListener { pick = i; saved() } }
-            r.put(ImageView(this).apply { setImageResource(R.drawable.ic_pin); imageTintList = ColorStateList.valueOf(if (on) HOT else INK); imageTintMode = android.graphics.PorterDuff.Mode.MULTIPLY }, dp(32), dp(40), r = 14)
+            r.put(ImageView(this).apply { setImageResource(if (on) R.drawable.ic_pin_hot else R.drawable.ic_pin_ink) }, dp(32), dp(40), r = 14)
             r.put(col().apply { put(text(p.name, 18, INK, true), MATCH, WRAP); put(text(Geo.coord(p.lat, p.lng, 4), 14, SUB), MATCH, WRAP, t = 5) }, 0, WRAP, 1f)
             r.put(icon(R.drawable.ic_close, p.name + " 지우기", Color.TRANSPARENT, 22) {
                 AlertDialog.Builder(this).setMessage("'${p.name}' 지울까요?").setPositiveButton("지우기") { _, _ -> l.removeAt(i); Spot.places(l); saved() }.setNegativeButton("취소", null).show()

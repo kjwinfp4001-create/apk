@@ -24,6 +24,7 @@ class TileMap(c: Context) : View(c) {
     var zoom = 15.0
         set(v) { field = v.coerceIn(3.0, 24.0); invalidate() }
     var follow = false                 // 조이스틱 화면: 가운데가 항상 내 위치
+    var here = false                   // 핀이 지금 위치면 점은 숨김
     var focusY = 0.4f                  // 핀 위치 (세로 비율)
     var topPad = 0
     var onPick: () -> Unit = {}
@@ -44,7 +45,7 @@ class TileMap(c: Context) : View(c) {
     override fun onDraw(g: Canvas) {
         g.drawColor(0xFFE6EBE1.toInt())
         val w = world; val px = width / 2.0; val py = height * focusY.toDouble()
-        val tz = (zoom + if (den >= 2) .6 else 0.0).roundToInt().coerceIn(2, 19); val n = 1 shl tz; val s = w / n
+        val tz = zoom.roundToInt().coerceIn(2, 19); val n = 1 shl tz; val s = w / n
         val left = cx * w - px; val top = cy * w - py
         val x1 = floor(left / s).toInt(); val x2 = floor((left + width) / s).toInt()
         val y1 = max(0, floor(top / s).toInt()); val y2 = min(n - 1, floor((top + height) / s).toInt())
@@ -54,7 +55,7 @@ class TileMap(c: Context) : View(c) {
             tile(g, tz, Math.floorMod(x, n), y, dst)
         }
         if (zoom > 20) grid(g, px, py)
-        if (Spot.on && !follow) dot(g, (Geo.wx(Spot.lng) * w - left).toFloat(), (Geo.wy(Spot.lat) * w - top).toFloat())
+        if (Spot.on && !follow && !here) dot(g, (Geo.wx(Spot.lng) * w - left).toFloat(), (Geo.wy(Spot.lat) * w - top).toFloat())
         if (follow) dot(g, px.toFloat(), py.toFloat())
         pt.textSize = 11 * den; pt.color = SUB
         g.drawText("© OpenStreetMap", 12 * den, topPad + 14 * den, pt)
