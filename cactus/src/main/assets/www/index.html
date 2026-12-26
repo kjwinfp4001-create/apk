@@ -8,7 +8,7 @@
 :root{color-scheme:dark;--k:#12162a;--w:#f7f5ee}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:#1d2440;color:var(--w);font:16px/1.5 Galmuri,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:hidden}
+body{background:#1d2440;color:var(--w);font:16px/1.5 Galmuri,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:hidden;overscroll-behavior:none}
 h1,h2,p{margin:0;font-weight:400}h1{font-size:36px;line-height:1.1}h2{font-size:24px;line-height:1.2}
 button,input,textarea,select{font:inherit;border:0;border-radius:0}
 button{min-height:48px;padding:0 14px;background:#cdd2e0;color:var(--k);box-shadow:0 5px var(--k);cursor:pointer}
@@ -108,8 +108,9 @@ const COL=[['빨강','#e86a5c'],['주황','#f0a04b'],['노랑','#ffd95a'],['초�
 let decks=get('decks',null)||[{id:'base',name:'기본 카드',base:true,cards:[]}],use=get('deckUse','base'),cur=null,color=0;
 const save=()=>put('decks',decks);
 const me=cleanMe(Object.assign({fl:1},get('me',{})));
-// 앱(apk·exe)에서만 멀티 방이 열린다. 웹 미리보기는 혼자 연습
-const APP=location.protocol==='app:'||location.hostname==='appassets.androidplatform.net'||location.hostname==='localhost';
+// 앱(apk·exe)과 웹사이트(github.io)에서 멀티 방이 열린다. 그 밖의 미리보기는 혼자 연습
+const APP=location.protocol==='app:'||location.hostname==='appassets.androidplatform.net'||location.hostname==='localhost'||location.hostname.endsWith('.github.io');
+const WEB=location.hostname.endsWith('.github.io')||location.hostname==='localhost';
 const native=(f,...a)=>{try{window.App&&App[f]&&App[f](...a)}catch(_){}};
 const el=(t,p,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;p&&p.append(e);return e};
 
@@ -121,7 +122,7 @@ document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go)
 
 /* ---------- 내 방 목록 ---------- */
 const roomIds=()=>get('rooms',[]).filter(c=>/^[A-Z0-9]{6}$/.test(c)&&get('room-'+c,null));
-function rooms(){const box=$('rooms');box.textContent='';$('mm').textContent=APP?'':'여기는 혼자 연습만 돼. 친구랑은 apk나 exe로';$('start').textContent=APP?'새 방 열기':'혼자 연습';const L=APP?roomIds():[];if(L.length)el('p',box,'저장된 내 방');
+function rooms(){const box=$('rooms');box.textContent='';$('mm').textContent=APP?'':'여기는 혼자 연습만 돼. 친구랑은 웹사이트나 앱으로';$('start').textContent=APP?'새 방 열기':'혼자 연습';const L=APP?roomIds():[];if(L.length)el('p',box,'저장된 내 방');
   L.forEach(c=>{const d=get('room-'+c,{}),q=el('div',box,null,'rm'),t=el('div',q);el('b',t,c);const at=new Date(d.at||0);
     el('small',t,`${d.name||'카드 파일'} · ${d.cards?d.cards.length:0}장 · ${at.getMonth()+1}월 ${at.getDate()}일`);el('button',q,'열기','y').onclick=()=>enter('h',c);
     let k=0;const x=el('button',q,'삭제');x.onclick=()=>{if(!k++){x.textContent='정말?';x.className='r';return}try{localStorage.removeItem('room-'+c)}catch(_){}put('rooms',get('rooms',[]).filter(o=>o!==c));rooms()}})}
@@ -188,7 +189,10 @@ function scene(){const c=$('scene'),x=c.getContext('2d'),r=(a,b,w,h,f)=>{x.fillS
 let frame=null,code='';
 const turn=()=>$('stage').classList.toggle('rot',!window.App&&innerHeight>innerWidth); // 방은 항상 가로 (앱은 폰을 돌린다)
 addEventListener('resize',turn);
-function enter(kind,c){code=kind==='h'?c:'';native('room',true);turn();$('play').hidden=false;
+// 폰 브라우저: 되면 전체 화면으로 키우고 진짜로 가로로 돌린다. 안 되면(아이폰 등) 화면만 돌려서 보여 준다
+async function wide(on){if(!WEB||!matchMedia('(pointer:coarse)').matches)return;
+  try{if(on){await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}else if(document.fullscreenElement)await document.exitFullscreen()}catch(_){}turn()}
+function enter(kind,c){code=kind==='h'?c:'';wide(true);native('room',true);turn();$('play').hidden=false;
   frame=document.createElement('iframe');frame.title='카드 테이블';frame.allow='clipboard-write';frame.src='game.html'+(kind?'#'+kind+'-'+c:'');$('stage').prepend(frame)}
 $('start').onclick=()=>{const d=decks.find(d=>d.id===use)||decks[0],def={c:d.cards,n:!d.base};
   if(!APP){put('cards',def);enter('');return}
@@ -198,13 +202,15 @@ $('start').onclick=()=>{const d=decks.find(d=>d.id===use)||decks[0],def={c:d.car
 $('code').value=get('lastCode','');
 $('jf').onsubmit=e=>{e.preventDefault();const c=$('code').value.trim().toUpperCase();
   if(!/^[A-Z0-9]{6}$/.test(c)){$('jm').textContent='코드 6자리를 써 줘';return}
-  if(!APP){$('jm').textContent='여기서는 못 들어가. apk나 exe로 들어가 줘';return}
+  if(!APP){$('jm').textContent='여기서는 못 들어가. 웹사이트나 앱으로 들어가 줘';return}
   if(get('room-'+c,null)){enter('h',c);return} // 내가 만든 방
   put('lastCode',c);enter('j',c)};
 addEventListener('message',e=>{if(!frame||e.source!==frame.contentWindow||!e.data||!e.data.exit)return;
   const g=code?(get('room-'+code,null)||{}).def:APP?null:get('cards',null),d=decks.find(d=>d.id===(code?(get('room-'+code,null)||{}).deck:use));
   if(d&&g&&JSON.stringify(g.c)!==JSON.stringify(d.cards)&&g.c.length>=d.cards.length){d.cards=g.c;d.base=!g.n;save()} // 방에서 추가한 카드도 파일에 저장
-  frame.remove();frame=null;code='';native('room',false);$('play').hidden=true;go('home');$('hm').textContent=String(e.data.msg||'')});
+  frame.remove();frame=null;code='';wide(false);native('room',false);$('play').hidden=true;go('home');$('hm').textContent=String(e.data.msg||'')});
+// 웹에서 실수로 뒤로 가기를 눌러도 방에서 바로 안 나가게
+if(WEB){history.pushState(1,'');addEventListener('popstate',()=>{if(goBack())history.pushState(1,'');else history.back()})}
 // 폰 뒤로 가기: 할 일이 없으면 false
 window.goBack=()=>{if(frame){frame.contentWindow.postMessage('back','*');return true}const s=[...document.querySelectorAll('[data-s]')].find(e=>!e.hidden);if(s.id==='home')return false;go(s.id==='edit'?'files':'home');return true};
 go('home');

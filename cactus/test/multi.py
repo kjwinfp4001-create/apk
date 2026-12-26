@@ -1,6 +1,6 @@
 from playwright.sync_api import sync_playwright as P
 import glob,http.server,threading,subprocess,json,time,os,sys
-LIVE=os.environ.get('LIVE');ROOT=os.environ.get('WWW','cactus/src/main/assets/www')
+SITE=os.environ.get('SITE');LIVE=os.environ.get('LIVE') or SITE;ROOT=os.environ.get('WWW','cactus/src/main/assets/www')
 class H(http.server.SimpleHTTPRequestHandler):
     def __init__(s,*a):super().__init__(*a,directory=ROOT)
     def log_message(s,*a):pass
@@ -18,7 +18,7 @@ try:
         x=b.new_context(viewport={'width':700,'height':330});g=x.new_page();g.on('pageerror',lambda e:(print('ERR',nick,e,flush=True),bad.append('err')));g.on('console',lambda m:print('LOG',nick,m.text[:300],flush=True) if m.type=='error' else 0)
         opt="" if LIVE else "localStorage.setItem('peerOpts',JSON.stringify({host:'127.0.0.1',port:9000,path:'/',config:{iceServers:[]}}));"
         x.add_init_script("if(!localStorage.me){localStorage.setItem('me',JSON.stringify(%s))};%s"%(json.dumps({'bd':0,'fl':1,'hat':0,'gl':0,'nick':nick,**extra}),opt))
-        g.goto('http://localhost:8124/');return g
+        g.goto(SITE or 'http://localhost:8124/');return g
     fr=lambda g:g.frames[1]
     S="()=>demo.cards.map(c=>[c.st==='hand'?demo.ME:c.st==='npc'?c.o.w:c.st==='head'?10+c.o.w:-1,+c.p.x.toFixed(2),+c.p.z.toFixed(2),c.up&&c.st==='rest'?1:0])"
     def same(gs,t=12):
