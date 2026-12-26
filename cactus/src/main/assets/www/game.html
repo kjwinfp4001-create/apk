@@ -248,12 +248,12 @@ function hostMix(i){const c=cards[i];if(!c||!loose(c))return;const L=pile(c);if(
   const o=spotOf(c),deck=Math.hypot(o.x-DECK.x,o.z-DECK.z)<.34;for(let k=L.length-1;k;k--){const j=Math.random()*(k+1)|0;[L[k],L[j]]=[L[j],L[k]]}
   const m={t:'m',x:deck?DECK.x:o.x,z:deck?DECK.z:o.z,a:deck?dyaw:c.yaw,o:seq+1,ids:L.map(c=>c.i)};seq+=L.length;mix(m);cast(m)}
 function mix({x,z,a,o,ids}){ids.forEach((i,k)=>{const c=cards[i];if(!c||c.own===ME)return;c.ord=o+k;c.st='move';c.side=k%2?1:-1;c.yaw=a+((i*53)%7-3)*.008;c.t=0;c.from=c.p.clone();c.to=new V(x,TH/2+k*TH,z);c.v.set(0,0,0)});
-  snd(2100,.3,.45);setTimeout(()=>snd(2700,.12,.35),190)}
+  snd(2100+Math.random()*700,.13,.4)}
 let hold=null; // 2초 넘게 누르고 있는 카드
-function endHold(){if(!hold)return;clearTimeout(hold.t);if(hold.on){clearInterval(hold.on);toast('')}hold=null}
+function endHold(){if(!hold)return;clearTimeout(hold.t);if(hold.on)clearInterval(hold.on);hold=null}
 function startHold(e,c){endHold();if(c.st!=='rest')return;const h=hold={id:e.pointerId,x:e.clientX,y:e.clientY,c,on:0};
   h.t=setTimeout(()=>{if(hold!==h||!loose(c)||pile(c).length<2)return;$('zoom').hidden=true;grabs.delete(h.id);cv.style.cursor='grab';
-    const go=()=>HOST?hostMix(c.i):send({t:'m',i:c.i});go();h.on=setInterval(go,430);toast('섞는 중',0);if(navigator.vibrate)try{navigator.vibrate(25)}catch(_){}},2000)}
+    const go=()=>HOST?hostMix(c.i):send({t:'m',i:c.i});go();h.on=setInterval(go,190);if(navigator.vibrate)try{navigator.vibrate(25)}catch(_){}},2000)}
 
 /* ---------- 자리 ---------- */
 let seats=[0,1,2,3,4],mv=null; // seats[자리]=사람 (0은 방장)
@@ -290,16 +290,18 @@ const targ=(g,o)=>{ // 화면 위쪽 = 테이블 위, 아래쪽 = 얼굴 앞
   const l=Math.hypot(o.x,o.z-CZ),k=Math.min(1,(R0+.6)/l);o.x*=k;o.z=CZ+(o.z-CZ)*k;o.lerp(new V().copy(a).addScaledVector(d,2.1),g.near)};
 const cv=$('c');
 // 자세히 보기: 모바일 꾹 누르기, PC 우클릭 (뒷면 카드는 안 보여 줌)
-const canView=c=>c&&c.st==='rest'&&c.up; // 테이블에 앞면으로 놓인 카드만
+const canView=c=>c&&(c.st==='hand'||c.st==='rest'&&c.up); // 내 손패와 테이블에 앞면으로 놓인 카드
 let vc=null;
 function view(c){vc=c;const own=c.st==='head'&&c.o.w===ME;$('stick').hidden=c.st==='head';$('peel').hidden=!own;const x=$('big').getContext('2d');x.setTransform(3,0,0,3,0,0);x.imageSmoothingEnabled=false;x.clearRect(0,0,320,480);(c.f?c.f.material:c.face()).map.paint(x);$('zoom').hidden=false;snd(3000,.05,.3);if(navigator.vibrate)try{navigator.vibrate(15)}catch(_){}}
 $('zoom').addEventListener('pointerdown',e=>{e.preventDefault()});
 $('zoom').addEventListener('click',()=>{if(performance.now()-zoomT>250)$('zoom').hidden=true});
 let zoomT=0;
 /* 머리에 붙이기: 다른 사람에게는 이마에, 나에게는 오른쪽 위에 작게 보인다 */
-$('stick').onclick=e=>{e.stopPropagation();$('zoom').hidden=true;const c=vc;if(npcs[ME].head.length>=5){toast('머리에는 5장까지');return}HOST?hostStick(ME,c.i):send({t:'h',i:c.i})};
+$('stick').onclick=e=>{e.stopPropagation();$('zoom').hidden=true;const c=vc;if(npcs[ME].head.length>=1){toast('머리에는 한 장만 붙일 수 있어');return}HOST?hostStick(ME,c.i):send({t:'h',i:c.i})};
 $('peel').onclick=e=>{e.stopPropagation();$('zoom').hidden=true;HOST?hostPeel(ME,vc.i):send({t:'j',i:vc.i})};
-function hostStick(w,i){const c=cards[i];if(!c||c.own!==null||c.st!=='rest'||!c.up||npcs[w].head.length>=5)return;stickOn(w,i);cast({t:'h',i,w})}
+function hostStick(w,i){const c=cards[i];if(!c||c.own!==null||npcs[w].head.length>=1)return;
+  const mineNow=w===ME?c.st==='hand':c.st==='npc'&&c.o.w===w;if(!mineNow&&!(c.st==='rest'&&c.up))return; // 자기 손패나 바닥 앞면 카드만
+  stickOn(w,i);cast({t:'h',i,w})}
 function hostPeel(w,i){const c=cards[i];if(!c||c.st!=='head'||c.o.w!==w)return;peelOff(w,i);cast({t:'j',i,w})}
 function stickOn(w,i){const c=cards[i];if(c.st==='rest')wake(c.ord);out(c);c.own=null;c.st='head';c.last='head';c.o=npcs[w];c.up=true;c.hid=false;c.sl=c.done=false;c.v.set(0,0,0);npcs[w].head.push(c);heads();snd(2600,.12,.5);if(w!==ME)feel(npcs[w],3,1.5)}
 function peelOff(w,i){const c=cards[i],p=npcs[w];out(c);c.sl=c.done=false;if(w===ME){c.st='hand';c.look=false;c.up=true;c.p.set(.8,.7,.6).unproject(cam);my.push(c)}else{c.st='npc';c.o=p;c.up=false;p.cards.push(c)}heads();snd(3200,.08,.45)}
@@ -404,9 +406,9 @@ function tick(dt,now){
     if(c.st==='npc'){const p=c.o,i=p.cards.indexOf(c),o=i-(p.cards.length-1)/2,r=p.m.rotation.y,f=.2+i*.012; // 남이 든 카드는 항상 뒷면만 보인다
       tv.set(p.home.x+Math.sin(r)*f+Math.cos(r)*o*.15,p.home.y-.28-o*o*.012,p.home.z+Math.cos(r)*f-Math.sin(r)*o*.15);c.p.lerp(tv,k(9));
       tq.setFromAxisAngle(UP,r+Math.PI);e1.set(0,0,o*.11);c.q.slerp(tq.multiply(fq.setFromEuler(e1)),k(12));continue}
-    if(c.st==='move'){c.t+=dt;const u=smooth(0,c.side?.38:.5,c.t),h=Math.sin(u*Math.PI);c.p.lerpVectors(c.from,c.to,u);
+    if(c.st==='move'){c.t+=dt;const u=smooth(0,c.side?.17:.5,c.t),h=Math.sin(u*Math.PI);c.p.lerpVectors(c.from,c.to,u);
       if(c.side){c.p.x+=Math.cos(c.yaw)*c.side*h*.32;c.p.z-=Math.sin(c.yaw)*c.side*h*.32;c.p.y+=h*.08}else c.p.y+=h*.5;
-      flat(c.up,c.yaw,tq);c.q.slerp(tq,k(12));if(u>=1){c.p.copy(c.to);c.st='rest';c.t=1.1}continue}
+      flat(c.up,c.yaw,tq);c.q.slerp(tq,k(c.side?30:12));if(u>=1){c.p.copy(c.to);c.st='rest';c.t=1.1}continue}
     if(c.st==='flip'){c.t+=dt;c.v.y-=9.8*dt;c.p.y+=c.v.y*dt;flat(c.up,c.yaw,tq);c.q.slerp(tq,k(13));if(c.v.y<0&&c.p.y<=restY(c,sorted)+.004){c.st='rest';c.t=0;snd(1200,.06,.45)}continue}
     // 공중 · 놓인 카드
     const y=onT(c)?restY(c,sorted):-9;
@@ -523,7 +525,7 @@ function fromGuest(conn,m){if(!m||typeof m!=='object')return;if(m.t==='hi')retur
   const w=conn.w;if(!w||links.get(w)!==conn)return;conn.seen=Date.now();
   if(m.t==='d'){if(Number.isInteger(m.s)&&m.s>=0&&m.s<5&&on(seats[m.s]))hostDeck(m.s);return}
   if(m.t==='h'||m.t==='j'){if(Number.isInteger(m.i))(m.t==='h'?hostStick:hostPeel)(w,m.i);return}
-  if(m.t==='m'){const n=Date.now();if(Number.isInteger(m.i)&&n-(conn.mx||0)>250){conn.mx=n;hostMix(m.i)}return}
+  if(m.t==='m'){const n=Date.now();if(Number.isInteger(m.i)&&n-(conn.mx||0)>110){conn.mx=n;hostMix(m.i)}return}
   if(m.t==='s'){if(Array.isArray(m.c)&&m.c.length>20)return;apply(w,m);cast({...m,w},w);return}
   const c=cards[m.i];if(!c||!['g','n','r'].includes(m.t))return;
   const ok=m.t==='g'?c.own===null&&(c.st==='rest'||c.st==='move'||(c.st==='npc'&&c.o.w===w)):c.own===w&&(m.t==='n'||fin(m.x,m.y,m.z,m.a));
@@ -587,7 +589,7 @@ if(NET){setInterval(stream,66);$('room').hidden=false;count();$('room').onclick=
   npcs[ME].set(mine);HOST?startHost():startGuest()}
 else{npcs[ME].set(mine);placeBtns();reset()}
 
-window.demo={cards,get ME(){return ME},get links(){return links},ask:askDeck,btns,get ready(){return ready},get my(){return my},npcs,cam,R,get seats(){return seats},get yaw(){return yaw}};
+window.demo={cards,get ME(){return ME},get links(){return links},ask:askDeck,send,btns,get ready(){return ready},get my(){return my},npcs,cam,R,get seats(){return seats},get yaw(){return yaw}};
 }
 </script>
 </body></html>

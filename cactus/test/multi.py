@@ -67,16 +67,23 @@ try:
     Q="()=>demo.cards.filter(c=>c.st==='rest'&&!c.up).sort((a,b)=>a.ord-b.ord).map(c=>c.i).join()"
     for g,n in ((A,'방장'),(C,'참가자')):
         fr(A).evaluate("demo.ask(demo.seats.indexOf(0))") if g is A else fr(C).evaluate("demo.ask(demo.seats.indexOf(2))");g.wait_for_timeout(2500)
-        b0=fr(g).evaluate(Q);a=at(g,top);g.mouse.move(*a);g.mouse.down();g.wait_for_timeout(1300);still=fr(g).evaluate(Q)==b0;g.wait_for_timeout(2600);g.screenshot(path='mix'+n[0]+'.png');mv=fr(g).evaluate("demo.cards.filter(c=>c.st==='move').length");g.wait_for_timeout(700);g.mouse.up();g.wait_for_timeout(2000)
+        b0=fr(g).evaluate(Q);a=at(g,top);g.mouse.move(*a);g.mouse.down();g.wait_for_timeout(1300);still=fr(g).evaluate(Q)==b0;g.wait_for_timeout(2600);g.screenshot(path='mix'+n[0]+'.png');mv=max(fr(g).evaluate("demo.cards.filter(c=>c.st==='move').length") for _ in range(12));ok(n+' 글자 안 뜸','섞는' not in fr(g).inner_text('body'));g.wait_for_timeout(700);g.mouse.up();g.wait_for_timeout(2000)
         b1=fr(g).evaluate(Q);g.wait_for_timeout(1500);b2=fr(g).evaluate(Q)
         ok(n+' 2초 전에는 안 섞임',still);ok(n+' 꾹 누르면 섞임',b0!=b1 and sorted(b0.split(','))==sorted(b1.split(',')) and mv>0,mv);ok(n+' 떼면 멈춤',b1==b2);ok(n+' 섞은 뒤 같음',same(G) and order(G))
     # 머리에 붙이기 (참가자 B)
     U="demo.cards.filter(c=>c.st==='rest'&&c.up).sort((a,b)=>b.ord-a.ord)[0]";n0=fr(B).evaluate("demo.my.length");B.mouse.click(*at(B,U),button='right');B.wait_for_timeout(500);B.screenshot(path='h1.png')
     fr(B).click('#stick');B.wait_for_timeout(2000);ok('머리에 붙음',all(fr(g).evaluate("demo.npcs[1].head.length")==1 for g in G) and same(G))
     ok('내 화면 오른쪽 위에 보임',fr(B).evaluate("document.querySelectorAll('#heads button').length")==1 and fr(A).evaluate("document.querySelectorAll('#heads button').length")==0)
+    B.mouse.click(*at(B,U),button='right');B.wait_for_timeout(400);fr(B).click('#stick');B.wait_for_timeout(1000);fr(B).evaluate("demo.send({t:'h',i:demo.cards.find(c=>c.st==='rest'&&c.up).i})");B.wait_for_timeout(1000);ok('머리에 한 장만',all(fr(g).evaluate("demo.npcs[1].head.length")==1 for g in G) and same(G))
     A.screenshot(path='h2.png');B.screenshot(path='h3.png');fr(B).click('#heads button');B.wait_for_timeout(400);B.screenshot(path='h4.png');ok('떼기 버튼',fr(B).is_visible('#peel') and fr(B).is_hidden('#stick'))
     a=at(A,"demo.npcs[1].head[0]");A.mouse.click(*a);A.wait_for_timeout(400);ok('남이 눌러 보기, 버튼 없음',fr(A).is_visible('#zoom') and fr(A).is_hidden('#peel') and fr(A).is_hidden('#stick'));A.mouse.click(20,200)
     fr(B).click('#peel');B.wait_for_timeout(1500);ok('떼면 손패로',fr(B).evaluate("demo.my.length")==n0+1 and fr(A).evaluate("demo.npcs[1].cards.length")==n0+1 and same(G))
+    # 손패 자세히 보기: 우클릭, 꾹 누르기, 손패에서 바로 붙이기
+    h=at(B,"demo.my[0]");B.mouse.click(h[0],h[1]-30,button='right');B.wait_for_timeout(300);ok('손패 우클릭 자세히',fr(B).is_visible('#zoom'));B.mouse.click(20,200);B.wait_for_timeout(400);ok('닫힘',fr(B).is_hidden('#zoom'))
+    B.mouse.move(h[0],h[1]-30);B.mouse.down();B.wait_for_timeout(1000);B.mouse.up();B.wait_for_timeout(300);ok('손패 꾹 누르기 자세히',fr(B).is_visible('#zoom'));k=fr(B).evaluate("demo.my.length");B.screenshot(path='h5.png')
+    fr(B).click('#stick');B.wait_for_timeout(1500);ok('손패에서 붙이기',fr(B).evaluate("demo.my.length")==k-1 and fr(A).evaluate("demo.npcs[1].head.length")==1 and same(G))
+    fr(B).click('#heads button');fr(B).click('#peel');B.wait_for_timeout(1500);ok('다시 떼기',fr(B).evaluate("demo.my.length")==k and same(G))
+    B.mouse.click(h[0],h[1]-30);B.wait_for_timeout(700);ok('짧게 누르면 안 뜸',fr(B).is_hidden('#zoom'));B.mouse.click(h[0],h[1]-60)
     # 하나 더 붙여 두고 재접속·저장까지 본다
     C.mouse.click(*at(C,U),button='right');C.wait_for_timeout(300);fr(C).click('#stick');C.wait_for_timeout(1500);ok('민수도 붙임',fr(A).evaluate("demo.npcs[2].head.length")==1 and same(G))
     h=at(C,"demo.my[0]");drag(C,(h[0],h[1]-30),(350,160))
