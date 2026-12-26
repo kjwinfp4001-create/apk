@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>따끔이 테이블</title>
+<meta name="claude:search" content="따끔이 테이블 카드게임의 메인 화면. 방 만들기, 방 들어가기, 카드 파일 만들기, 캐릭터 꾸미기 메뉴가 있고 카드 파일을 골라 3D 카드 테이블을 가로 화면으로 연다. 밤 편의점 배경의 픽셀 아트 스타일.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Galmuri;src:url(galmuri.woff2) format("woff2");font-display:swap}
+:root{color-scheme:dark;--k:#12162a;--w:#f7f5ee}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#1d2440;color:var(--w);font:16px/1.5 Galmuri,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;overflow-x:hidden}
+h1,h2,p{margin:0;font-weight:400}h1{font-size:36px;line-height:1.1}h2{font-size:24px;line-height:1.2}
+button,input,textarea,select{font:inherit;border:0;border-radius:0}
+button{min-height:48px;padding:0 14px;background:#cdd2e0;color:var(--k);box-shadow:0 5px var(--k);cursor:pointer}
+button:active{transform:translateY(4px);box-shadow:0 1px var(--k)}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+input:not([type]),textarea{width:100%;min-height:48px;padding:10px 12px;background:var(--w);color:var(--k)}
+label{display:grid;gap:6px}
+canvas{image-rendering:pixelated;display:block}
+[hidden]{display:none!important}
+.y{background:#ffd95a}.b{background:#6fbdf0}.g{background:#7cc47a}.p{background:#ff9ec0}.r{background:#e86a5c}
+.scr{max-width:560px;min-height:100%;margin:0 auto;padding:20px 16px 28px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:center;gap:12px}.top button{flex:none}
+.say{min-height:1.5em;color:#ffd95a}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body>
+
+<style>
+#home{min-height:100%;display:grid;grid-template-rows:minmax(300px,1fr) auto}
+#home .art{position:relative;overflow:hidden;background:#27315a}
+#home .art canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
+#home h1{position:absolute;left:0;right:0;top:22px;text-align:center;font-size:44px;text-shadow:0 5px var(--k),4px 0 var(--k),-4px 0 var(--k),0 -4px var(--k)}
+#menu{background:#1d2440;padding:20px 16px 28px;display:grid;gap:14px;grid-template-columns:1fr 1fr;align-content:center}
+#menu button{min-height:60px;font-size:20px}#menu .y{grid-column:1/-1;min-height:68px;font-size:24px}#menu .b{grid-column:1/-1}
+#menu p{grid-column:1/-1;text-align:center;font-size:14px;color:#b9c3dc}
+@media (min-aspect-ratio:12/10){#home{grid-template:minmax(0,1fr)/minmax(0,1.5fr) minmax(280px,1fr);height:100%}}
+</style>
+<main id="home" data-s>
+<div class="art"><canvas id="scene" width="240" height="240" role="img" aria-label="밤 편의점 둥근 테이블에 둘러앉은 선인장들"></canvas><h1>따끔이 테이블</h1></div>
+<nav id="menu"><button class="y" data-go="make">방 만들기</button><button class="b" data-go="join">방 들어가기</button><button class="g" data-go="files">카드 파일</button><button class="p" data-go="deco">꾸미기</button><p id="hm" role="status"></p></nav>
+</main>
+
+<style>
+.pick{display:grid;gap:12px}
+.file{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:14px;align-items:center;width:100%;padding:10px 14px 10px 10px;text-align:left;min-height:84px;background:#39467a;color:var(--w)}
+.rm{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;background:#39467a;padding:10px 14px 14px}.rm b{font-weight:400;font-size:22px;display:block}.rm small{font-size:14px;color:#c9d1e6}
+.file[aria-pressed=true]{background:#ffd95a;color:var(--k)}
+.file b{display:block;font-weight:400;font-size:19px;overflow-wrap:anywhere}.file small{font-size:14px}
+.file canvas{width:64px;height:64px}
+</style>
+<section id="make" class="scr" data-s hidden><div class="top"><button data-go="home">뒤로</button><h2>방 만들기</h2></div>
+<div id="rooms" class="pick"></div><p>새 방에서 쓸 카드 파일</p><div class="pick" id="pick"></div>
+<button data-new class="g">새 카드 파일</button>
+<button id="start" class="y">테이블 열기</button><p class="say" id="mm"></p></section>
+
+<section id="join" class="scr" data-s hidden><div class="top"><button data-go="home">뒤로</button><h2>방 들어가기</h2></div>
+<form id="jf" style="display:grid;gap:16px"><label>방 코드 6자리<input id="code" maxlength="6" autocomplete="off" autocapitalize="characters" placeholder="A1B2C3" style="font-size:32px;text-align:center"></label>
+<button class="b">들어가기</button><p class="say" id="jm" role="status"></p></form></section>
+
+<section id="files" class="scr" data-s hidden><div class="top"><button data-go="home">뒤로</button><h2>카드 파일</h2></div>
+<div class="pick" id="list"></div><button data-new class="g">새 카드 파일</button></section>
+
+<style>
+#sw{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}#sw button{box-shadow:none;padding:0}
+#sw [aria-pressed=true]{outline:4px solid #fff;outline-offset:-4px}
+#base{width:24px;height:24px;accent-color:#ffd95a}.chk{display:flex;align-items:center;gap:10px;min-height:44px}
+details{background:#27315a}summary{padding:12px;color:var(--k);cursor:pointer}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;padding:10px}
+.card{display:flex;flex-direction:column;border:4px solid var(--k);min-height:176px;color:var(--k)}
+.card b{font-weight:400;font-size:18px;text-align:center;padding:8px 6px;overflow-wrap:anywhere}
+.card span{flex:1;margin:0 6px;padding:6px;background:var(--w);font-size:14px;line-height:1.4;text-align:center;display:grid;place-items:center;overflow-wrap:anywhere}
+.card button{box-shadow:none;background:none;min-height:44px;font-size:14px}
+</style>
+<section id="edit" class="scr" data-s hidden><div class="top"><button data-go="files">뒤로</button><h2>파일 편집</h2></div>
+<label>파일 이름<input id="name" maxlength="20"></label>
+<label class="chk"><input type="checkbox" id="base">기본 카드도 섞기</label>
+<div id="sw" role="group" aria-label="카드 색"></div>
+<textarea id="txt" rows="4" aria-label="추가할 카드" placeholder="카드이름:카드효과&#10;한 줄에 하나씩"></textarea>
+<button id="add" class="y">카드 추가</button><p class="say" id="em" role="status"></p>
+<div id="fold" style="display:grid;gap:10px"></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><button id="dup">파일 복사</button><button id="del" class="r">파일 삭제</button></div></section>
+
+<style>
+#me{width:220px;height:220px;margin:0 auto}.opt{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:8px}.opt div{display:flex;flex-wrap:wrap;gap:8px}
+.opt button{min-width:48px;box-shadow:none}.opt [aria-pressed=true]{outline:4px solid #fff;outline-offset:-4px}
+</style>
+<section id="deco" class="scr" data-s hidden><div class="top"><button data-go="home">뒤로</button><h2>꾸미기</h2></div>
+<canvas id="me" width="680" height="680" role="img" aria-label="내 따끔이"></canvas><div id="opts" style="display:grid;gap:12px"></div>
+<div style="display:flex;gap:12px"><button id="ph" class="p" style="flex:1">얼굴 가면 사진 넣기</button><button id="phx">빼기</button></div><input type="file" id="pf" accept="image/*" hidden>
+<label>닉네임<input id="nick" maxlength="10" placeholder="따끔이"></label><p class="say" id="dm" role="status"></p></section>
+
+<style>
+#play{position:fixed;inset:0;background:#1d2440;z-index:5}
+#stage{position:absolute;left:0;top:0;width:100vw;height:100vh;width:100dvw;height:100dvh}
+#stage.rot{width:100dvh;height:100dvw;transform-origin:0 0;transform:translateX(100dvw) rotate(90deg)}
+#stage iframe{width:100%;height:100%;border:0;display:block}
+</style>
+<div id="play" hidden><div id="stage"></div></div>
+
+<script src="art.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+/* ---------- 저장 ---------- */
+const get=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(_){return d}};
+const put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));return true}catch(_){return false}};
+const COL=[['빨강','#e86a5c'],['주황','#f0a04b'],['노랑','#ffd95a'],['초록','#7cc47a'],['파랑','#6fbdf0'],['보라','#a99be0'],['분홍','#ff9ec0'],['회색','#cdd2e0']];
+let decks=get('decks',null)||[{id:'base',name:'기본 카드',base:true,cards:[]}],use=get('deckUse','base'),cur=null,color=0;
+const save=()=>put('decks',decks);
+const me=cleanMe(Object.assign({fl:1},get('me',{})));
+// 앱(apk·exe)에서만 멀티 방이 열린다. 웹 미리보기는 혼자 연습
+const APP=location.protocol==='app:'||location.hostname==='appassets.androidplatform.net'||location.hostname==='localhost';
+const native=(f,...a)=>{try{window.App&&App[f]&&App[f](...a)}catch(_){}};
+const el=(t,p,txt,c)=>{const e=document.createElement(t);if(txt!=null)e.textContent=txt;if(c)e.className=c;p&&p.append(e);return e};
+
+/* ---------- 화면 이동 ---------- */
+function go(s){document.querySelectorAll('[data-s]').forEach(e=>e.hidden=e.id!==s);scrollTo(0,0);
+  if(s==='home')scene();if(s!=='home')$('hm').textContent='';if(s==='make')rooms(),shelf($('pick'),d=>{use=d.id;put('deckUse',use);go('make')},true);
+  if(s==='files')shelf($('list'),open);if(s==='deco')deco();$('jm').textContent=''}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+
+/* ---------- 내 방 목록 ---------- */
+const roomIds=()=>get('rooms',[]).filter(c=>/^[A-Z0-9]{6}$/.test(c)&&get('room-'+c,null));
+function rooms(){const box=$('rooms');box.textContent='';$('mm').textContent=APP?'':'여기는 혼자 연습만 돼. 친구랑은 apk나 exe로';$('start').textContent=APP?'새 방 열기':'혼자 연습';const L=APP?roomIds():[];if(L.length)el('p',box,'저장된 내 방');
+  L.forEach(c=>{const d=get('room-'+c,{}),q=el('div',box,null,'rm'),t=el('div',q);el('b',t,c);const at=new Date(d.at||0);
+    el('small',t,`${d.name||'카드 파일'} · ${d.cards?d.cards.length:0}장 · ${at.getMonth()+1}월 ${at.getDate()}일`);el('button',q,'열기','y').onclick=()=>enter('h',c);
+    let k=0;const x=el('button',q,'삭제');x.onclick=()=>{if(!k++){x.textContent='정말?';x.className='r';return}try{localStorage.removeItem('room-'+c)}catch(_){}put('rooms',get('rooms',[]).filter(o=>o!==c));rooms()}})}
+
+/* ---------- 카드 파일 목록 ---------- */
+// 파일 그림: 들어 있는 카드 색이 꽂힌 카드 상자
+function icon(d){const c=document.createElement('canvas');c.width=c.height=24;const x=c.getContext('2d'),r=(a,b,w,h,f)=>{x.fillStyle=f;x.fillRect(a,b,w,h)};
+  const cs=[...new Set(d.cards.map(k=>COL[k.c][1]))];if(d.base)cs.unshift('#5fae5b');if(!cs.length)cs.push('#8f9bbd');
+  cs.slice(0,5).forEach((f,i)=>{r(3+i*3,2+i%2,8,14,K);r(4+i*3,3+i%2,6,12,f);r(5+i*3,4+i%2,4,2,W)});
+  r(2,10,20,13,K);r(3,11,18,11,'#d98a5b');r(3,11,18,2,'#f0a04b');r(7,15,10,5,W);r(9,17,6,1,K);return c}
+function shelf(box,fn,pick){box.textContent='';if(!decks.some(d=>d.id===use))use=decks[0].id;
+  decks.forEach(d=>{const b=el('button',box,null,'file');b.append(icon(d));const t=el('span',b);el('b',t,d.name);el('small',t,(d.cards.length+(d.base||!d.cards.length?36:0))+'장'+(d.base?' · 기본 카드 포함':''));
+    if(pick)b.setAttribute('aria-pressed',d.id===use);el('span',b,pick?(d.id===use?'선택됨':''):'열기');b.onclick=()=>fn(d)})}
+document.querySelectorAll('[data-new]').forEach(b=>b.onclick=()=>{let n=1;while(decks.some(d=>d.name==='카드 파일 '+n))n++;
+  const d={id:Date.now().toString(36),name:'카드 파일 '+n,base:false,cards:[]};decks.push(d);use=d.id;put('deckUse',use);save();open(d)});
+
+/* ---------- 파일 편집 ---------- */
+let armed=0;
+function open(d){cur=d;go('edit');$('name').value=d.name;$('base').checked=d.base;$('em').textContent='';$('txt').value='';disarm();$('del').disabled=decks.length<2;swatch();fold()}
+const disarm=()=>{armed=0;$('del').textContent='파일 삭제'};
+function swatch(){$('sw').textContent='';COL.forEach(([n,c],i)=>{const b=el('button',$('sw'),n);b.style.background=c;b.setAttribute('aria-pressed',i===color);b.onclick=()=>{color=i;swatch()}})}
+function fold(){const box=$('fold'),was=new Set([...box.querySelectorAll('details[open]')].map(e=>e.dataset.c));box.textContent='';
+  COL.forEach(([n,c],i)=>{const L=cur.cards.filter(k=>k.c===i);if(!L.length)return;const f=el('details',box);f.dataset.c=i;f.open=i===color||was.has(''+i);
+    el('summary',f,`${n} 폴더 (${L.length}장)`).style.background=c;const g=el('div',f,null,'cards');
+    L.forEach(k=>{const q=el('div',g,null,'card');q.style.background=c;el('b',q,k.n);el('span',q,k.e);const x=el('button',q,'빼기');x.setAttribute('aria-label',k.n+' 빼기');x.onclick=()=>{cur.cards.splice(cur.cards.indexOf(k),1);save();fold()}})})}
+$('name').oninput=()=>{cur.name=$('name').value.trim()||'이름 없음';save()};
+$('base').onchange=()=>{cur.base=$('base').checked;save()};
+$('add').onclick=()=>{let n=0;const left=[];for(const l of $('txt').value.split('\n')){const m=l.trim().match(/^([^:：]*)[:：]?(.*)$/),name=m[1].trim();if(!name)continue;
+    if(cur.cards.length>=200){left.push(l);continue}cur.cards.push({c:color,n:name,e:m[2].trim()});n++}
+  $('txt').value=left.join('\n');$('em').textContent=(n?n+'장 추가했어':'카드이름:카드효과로 써 줘')+(left.length?`. 200장이 넘어 ${left.length}장은 남겼어`:'')+(n&&!save()?'. 이 브라우저에는 저장이 안 돼':'');fold()};
+$('dup').onclick=()=>{const d=JSON.parse(JSON.stringify(cur));d.id=Date.now().toString(36);d.name=(cur.name+' 복사').slice(0,20);decks.push(d);save();open(d);$('em').textContent='복사본을 열었어'};
+$('del').onclick=()=>{if(!armed){armed=1;$('del').textContent='한 번 더 누르면 삭제';return}decks.splice(decks.indexOf(cur),1);save();go('files')};
+
+/* ---------- 꾸미기 ---------- */
+const photo=new Image();let ready=false;photo.onload=()=>{ready=true;paint();scene()};if(me.photo)photo.src=me.photo;
+function paint(){const x=$('me').getContext('2d');avatar(x,680,me,me.photo&&ready?photo:null)}
+function deco(){const o=$('opts');o.textContent='';$('nick').value=me.nick;$('phx').hidden=!me.photo;
+  const row=(n,key,L,paintIt)=>{const r=el('div',o,null,'opt');el('span',r,n);const g=el('div',r);L.forEach((v,i)=>{const b=el('button',g,paintIt?null:v);if(paintIt){b.style.background=Array.isArray(v)?v[0]:v;b.setAttribute('aria-label',n+' 색 '+(i+1))}b.setAttribute('aria-pressed',me[key]===i);b.onclick=()=>{me[key]=i;put('me',me);deco()}})};
+  row('몸','bd',BD,1);row('꽃','fl',FL,1);row('모자','hat',HAT);row('안경','gl',GL);paint()}
+$('nick').oninput=()=>{me.nick=$('nick').value.trim();put('me',me)};
+$('ph').onclick=()=>$('pf').click();
+$('phx').onclick=()=>{me.photo='';ready=false;put('me',me);deco()};
+$('pf').onchange=()=>{const f=$('pf').files[0];if(!f)return;const u=URL.createObjectURL(f),i=new Image();
+  i.onload=()=>{const k=Math.min(1,320/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);ready=false;me.photo=c.toDataURL('image/jpeg',.8);photo.src=me.photo;$('dm').textContent=put('me',me)?'':'사진이 저장되진 않았어';URL.revokeObjectURL(u);deco()};
+  i.onerror=()=>{$('dm').textContent='이 사진은 못 열어. PNG나 JPG로 해 줘'};i.src=u;$('pf').value=''};
+
+/* ---------- 메인 그림 ---------- */
+function scene(){const c=$('scene'),x=c.getContext('2d'),r=(a,b,w,h,f)=>{x.fillStyle=f;x.fillRect(a,b,w,h)};x.imageSmoothingEnabled=false;
+  r(0,0,240,240,'#27315a');r(0,0,240,4,'#eaf6ff');r(0,4,240,2,'#8fb6d6');
+  const col=['#b0544f','#c2a74c','#5890b8','#b9bccb','#b8648a','#a36b50','#5f588f'];
+  for(let j=0;j<5;j++){const y=8+j*29;r(0,y,240,24,'#323d6e');let i=1,n=j*4+1;while(i<240){const w=6+(n*7)%6,h=11+(n*5)%10;r(i,y+24-h,w,h,col[(n*3+j)%7]);r(i+1,y+27-h,w-2,2,'#12162a66');r(i+w-1,y+24-h,1,h,'#12162a55');i+=w+1;n++}r(0,y+24,240,4,'#8d97b8');for(let k=6;k<240;k+=20)r(k,y+25,9,2,'#ffd95a')}
+  r(0,153,240,87,'#4a5688');
+  const oval=(cx,cy,rx,ry,f)=>{x.fillStyle=f;for(let y=-ry;y<=ry;y++){const w=Math.round(rx*Math.sqrt(1-(y/ry)**2));x.fillRect(cx-w,cy+y,w*2,1)}};
+  const put=(m,X,Y,s,fl,pot)=>x.drawImage(cactus(m,null,fl,pot),X,Y,s,s);
+  put(0,66,86,54,'#ff7fa8');put(3,122,86,54,'#f7f5ee',['#e86a5c','#c24a4a','#8d3340']);
+  oval(120,196,110,55,K);oval(120,192,108,54,'#6f422a');oval(120,188,108,54,'#8f5a38');oval(120,188,102,49,'#c98a5a');
+  for(let k=0;k<11;k++){const y=146+k*8,w=Math.round(102*Math.sqrt(Math.max(0,1-((y-188)/49)**2)));r(120-w,y,w*2,1,'#b5784b');r(70+(k*37)%80,y+4,12,1,'#d99c6c')}
+  put(1,4,98,62,'#ffd95a',['#8f9bbd','#6d789c','#4d5678']);put(2,174,98,62,'#6fbdf0',['#7cc47a','#58a05c','#3f8450']);
+  const card=(X,Y,f)=>{r(X-1,Y-1,20,17,K);r(X,Y,18,15,W);r(X+1,Y+1,16,8,f);r(X+3,Y+11,12,1,K)};card(96,158,'#d9a441');card(124,162,'#b5566a');
+  for(let i=6;i>=0;i--)r(51,176+i,24,17,i%2?'#cdd2e0':K);r(52,174,22,16,K);r(53,175,20,14,'#3f8450');r(59,178,8,8,'#ff7fa8');
+  const a=document.createElement('canvas');a.width=a.height=256;avatar(a.getContext('2d'),256,me,me.photo&&ready?photo:null);x.imageSmoothingEnabled=!!me.photo;x.drawImage(a,84,180,72,72)}
+
+/* ---------- 방 ---------- */
+let frame=null,code='';
+const turn=()=>$('stage').classList.toggle('rot',!window.App&&innerHeight>innerWidth); // 방은 항상 가로 (앱은 폰을 돌린다)
+addEventListener('resize',turn);
+function enter(kind,c){code=kind==='h'?c:'';native('room',true);turn();$('play').hidden=false;
+  frame=document.createElement('iframe');frame.title='카드 테이블';frame.allow='clipboard-write';frame.src='game.html'+(kind?'#'+kind+'-'+c:'');$('stage').prepend(frame)}
+$('start').onclick=()=>{const d=decks.find(d=>d.id===use)||decks[0],def={c:d.cards,n:!d.base};
+  if(!APP){put('cards',def);enter('');return}
+  const A='23456789ABCDEFGHJKMNPQRSTUVWXYZ';let c;do c=[...crypto.getRandomValues(new Uint8Array(6))].map(v=>A[v%A.length]).join('');while(get('room-'+c,null));
+  if(!put('room-'+c,{def,deck:d.id,name:d.name,at:Date.now()})){$('mm').textContent='저장 공간이 부족해. 안 쓰는 방을 지워 줘';return}
+  put('rooms',[c,...get('rooms',[])]);enter('h',c)};
+$('code').value=get('lastCode','');
+$('jf').onsubmit=e=>{e.preventDefault();const c=$('code').value.trim().toUpperCase();
+  if(!/^[A-Z0-9]{6}$/.test(c)){$('jm').textContent='코드 6자리를 써 줘';return}
+  if(!APP){$('jm').textContent='여기서는 못 들어가. apk나 exe로 들어가 줘';return}
+  if(get('room-'+c,null)){enter('h',c);return} // 내가 만든 방
+  put('lastCode',c);enter('j',c)};
+addEventListener('message',e=>{if(!frame||e.source!==frame.contentWindow||!e.data||!e.data.exit)return;
+  const g=code?(get('room-'+code,null)||{}).def:APP?null:get('cards',null),d=decks.find(d=>d.id===(code?(get('room-'+code,null)||{}).deck:use));
+  if(d&&g&&JSON.stringify(g.c)!==JSON.stringify(d.cards)&&g.c.length>=d.cards.length){d.cards=g.c;d.base=!g.n;save()} // 방에서 추가한 카드도 파일에 저장
+  frame.remove();frame=null;code='';native('room',false);$('play').hidden=true;go('home');$('hm').textContent=String(e.data.msg||'')});
+// 폰 뒤로 가기: 할 일이 없으면 false
+window.goBack=()=>{if(frame){frame.contentWindow.postMessage('back','*');return true}const s=[...document.querySelectorAll('[data-s]')].find(e=>!e.hidden);if(s.id==='home')return false;go(s.id==='edit'?'files':'home');return true};
+go('home');
+}
+</script>
+</body></html>

@@ -1,0 +1,83 @@
+name: 따끔이 테이블 (apk · exe)
+on:
+  workflow_dispatch:
+  push:
+    paths: ["cactus/**", ".github/workflows/cactus.yml"]
+jobs:
+  # 진짜 연결 서버로 세 명이 방에 들어가 같은 화면이 되는지
+  multi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q playwright pillow && playwright install --with-deps chromium > /dev/null
+      - run: python3 cactus/test/multi.py
+        env: { LIVE: "1" }
+        timeout-minutes: 12
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: multi, path: "*.png" }
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :cactus:assembleDebug --no-daemon && cp cactus/build/outputs/apk/debug/cactus-debug.apk CactusTable.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: CactusTable.apk }
+  phone:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, cores: 4, script: python3 cactus/test/phone.py }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone, path: phone }
+  exe:
+    runs-on: windows-latest
+    defaults: { run: { working-directory: cactus/pc, shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: cp -r ../src/main/assets/www www && npm install --no-audit --no-fund && npm run dist && ls -la dist/*.exe
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+      - name: exe를 켜서 방이 열리는지
+        timeout-minutes: 4
+        run: |
+          mkdir -p out && export CACTUS_TEST="$(cygpath -w "$PWD/out")"
+          ./dist/CactusTable.exe || true
+          for i in $(seq 1 60); do [ -f out/result.json ] && break; sleep 2; done
+          cat out/result.json && grep -q '"cards":36' out/result.json && grep -q '방 열림' out/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: exe-test, path: "cactus/pc/out/*.*" }
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: cactus/pc/dist/CactusTable.exe }
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: [multi, phone, exe]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apk }
+      - uses: actions/download-artifact@v4
+        with: { name: exe }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "cactus-${{ github.run_number }}"
+          name: "따끔이 테이블 ${{ github.run_number }}"
+          body: "CactusTable.apk = 안드로이드 / CactusTable.exe = 윈도우. 방 코드 6자리로 최대 5명이 같이 해요."
+          files: |
+            CactusTable.apk
+            CactusTable.exe

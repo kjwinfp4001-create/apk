@@ -1,0 +1,17 @@
+{
+  "name": "cactus-table",
+  "productName": "CactusTable",
+  "version": "1.0.0",
+  "description": "따끔이 테이블",
+  "author": "kjwinfp4001-create",
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --win portable --x64 --publish never" },
+  "devDependencies": { "electron": "33.4.11", "electron-builder": "25.1.8" },
+  "build": {
+    "appId": "com.example.cactustable",
+    "files": ["main.js", "www/**"],
+    "electronLanguages": ["ko", "en-US"],
+    "win": { "icon": "icon.png", "target": "portable" },
+    "portable": { "artifactName": "CactusTable.exe" }
+  }
+}

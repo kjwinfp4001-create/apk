@@ -1,0 +1,89 @@
+from playwright.sync_api import sync_playwright as P
+import glob,http.server,threading,subprocess,json,time,os,sys
+LIVE=os.environ.get('LIVE');ROOT=os.environ.get('WWW','cactus/src/main/assets/www')
+class H(http.server.SimpleHTTPRequestHandler):
+    def __init__(s,*a):super().__init__(*a,directory=ROOT)
+    def log_message(s,*a):pass
+sv=http.server.ThreadingHTTPServer(('127.0.0.1',8124),H);threading.Thread(target=sv.serve_forever,daemon=True).start()
+if not LIVE: ps=subprocess.Popen(['node','srv.js'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(4)
+bad=[]
+def ok(n,c,x=''):
+    print('OK ' if c else 'BAD',n,x,flush=True)
+    if not c:bad.append(n)
+try:
+  with P() as p:
+    ex=(glob.glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome')+[None])[0]
+    b=p.chromium.launch(executable_path=ex,args=['--use-gl=swiftshader','--enable-webgl','--ignore-gpu-blocklist','--enable-unsafe-swiftshader','--disable-features=WebRtcHideLocalIpsWithMdns'])
+    def mk(nick,extra={}):
+        x=b.new_context(viewport={'width':700,'height':330});g=x.new_page();g.on('pageerror',lambda e:(print('ERR',nick,e,flush=True),bad.append('err')));g.on('console',lambda m:print('LOG',nick,m.text[:300],flush=True) if m.type=='error' else 0)
+        opt="" if LIVE else "localStorage.setItem('peerOpts',JSON.stringify({host:'127.0.0.1',port:9000,path:'/',config:{iceServers:[]}}));"
+        x.add_init_script("if(!localStorage.me){localStorage.setItem('me',JSON.stringify(%s))};%s"%(json.dumps({'bd':0,'fl':1,'hat':0,'gl':0,'nick':nick,**extra}),opt))
+        g.goto('http://localhost:8124/');return g
+    fr=lambda g:g.frames[1]
+    S="()=>demo.cards.map(c=>[c.st==='hand'?demo.ME:c.st==='npc'?c.o.w:-1,+c.p.x.toFixed(2),+c.p.z.toFixed(2),c.up&&c.st==='rest'?1:0])"
+    def same(gs,t=12):
+        for _ in range(t*2):
+            v=[]
+            for g in gs:
+                l=fr(g).evaluate(S);v.append([[a[0]]+(a[1:] if a[0]<0 else []) for a in l])
+            if all(x==v[0] for x in v):return True
+            time.sleep(.5)
+        d=[(i,[x[i] for x in v]) for i in range(len(v[0])) if any(x[i]!=v[0][i] for x in v)];print('diff',d[:6]);return False
+    def order(gs):
+        q="()=>demo.cards.filter(c=>c.st==='rest').sort((a,b)=>a.ord-b.ord).map(c=>c.i).join()"
+        return len({fr(g).evaluate(q) for g in gs})==1
+    A=mk('방장',{'hat':2});A.click('[data-go=make]');A.click('#start');A.wait_for_timeout(5000)
+    code=A.evaluate("JSON.parse(localStorage.rooms)[0]");print('code',code)
+    def enter(g):g.click('[data-go=join]');g.fill('#code',code);g.click('#jf button')
+    def ready(g):
+        for _ in range(80):
+            if len(g.frames)>1 and fr(g).evaluate("()=>!!(window.demo&&demo.ready)"):return True
+            time.sleep(.5)
+        print('wait',fr(g).inner_text('#wm'));return False
+    B=mk('지원',{'gl':2,'bd':2});enter(B);ok('참가1',ready(B));C=mk('민수',{'bd':1});enter(C);ok('참가2',ready(C))
+    G=[A,B,C];ok('처음 상태 같음',same(G));ok('번호',[fr(g).evaluate("demo.ME") for g in G]==[0,1,2])
+    ok('방장 버튼 숨김',fr(B).is_hidden('#edit') and fr(B).is_hidden('#reset') and fr(B).is_hidden('#seat'))
+    fr(A).click('#cog');fr(A).click('#reset');A.wait_for_timeout(1500);ok('다시 놓기 후 3장씩',[fr(g).evaluate("demo.my.length") for g in G]==[3,3,3]);ok('같음',same(G))
+    at=lambda g,s:fr(g).evaluate("s=>{const c=eval(s);const v=c.p.clone().project(demo.cam);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}",s)
+    top="demo.cards.filter(c=>c.st=='rest').sort((a,b)=>b.ord-a.ord)[0]"
+    def drag(g,a,t,mid=None,hold=500):
+        g.mouse.move(*a);g.mouse.down();g.mouse.move((a[0]+t[0])/2,(a[1]+t[1])/2,steps=6);g.wait_for_timeout(200);g.mouse.move(*t,steps=8);g.wait_for_timeout(hold)
+        if mid:mid()
+        g.mouse.up();g.wait_for_timeout(1500)
+    def look():
+        ok('들고 있는 카드가 남에게 보임',fr(A).evaluate("demo.cards.filter(c=>c.st==='far').length")==1 and fr(C).evaluate("demo.cards.filter(c=>c.st==='far'&&c.own===1).length")==1)
+        A.screenshot(path='mA.png');C.screenshot(path='mC.png')
+    h=at(B,"demo.my[1]");drag(B,(h[0],h[1]-30),(370,150),look);ok('손패 내기 같음',same(G) and order(G));ok('B 손패 2장',fr(B).evaluate("demo.my.length")==2)
+    h=at(C,"demo.my[0]");drag(C,(h[0],h[1]-30),(350,160));h=at(A,"demo.my[0]");drag(A,(h[0],h[1]-30),(360,155));ok('겹쳐 내기 같음',same(G) and order(G))
+    # B가 자기 버튼 → 더미 이동
+    q=lambda g,w:fr(g).evaluate("w=>{demo.ask(demo.seats.indexOf(w))}",w)
+    q(B,1);B.wait_for_timeout(2500);ok('더미 이동 같음',same(G) and order(G))
+    # B가 더미에서 뽑기
+    B.wait_for_timeout(500);a=at(B,top);drag(B,a,(350,315));ok('뽑기',fr(B).evaluate("demo.my.length")==3,fr(B).evaluate("demo.my.length"));ok('뽑기 같음',same(G))
+    # 동시에 같은 카드
+    i=fr(A).evaluate("demo.cards.filter(c=>c.st=='rest'&&c.up)[0].i");ps2=[at(g,f"demo.cards[{i}]") for g in G]
+    for g,a in zip(G,ps2):g.mouse.move(*a);g.mouse.down()
+    for g,a in zip(G,ps2):g.mouse.move(a[0]+20,a[1]-14,steps=3)
+    A.wait_for_timeout(1000);n=sum(fr(g).evaluate("demo.cards.filter(c=>c.st==='held').length") for g in G)
+    ok('동시에 잡아도 한 명만',n<=1,n)
+    for g in G:g.mouse.up()
+    A.wait_for_timeout(2000);ok('동시 잡기 후 같음',same(G) and order(G))
+    # 고개
+    B.mouse.move(100,120);B.mouse.down();B.mouse.move(300,90,steps=8);B.mouse.up();B.wait_for_timeout(800);l=fr(A).evaluate("demo.npcs[1].lt");ok('고개 전달',abs(l[0])>.2,l)
+    # 자리
+    fr(A).click('#cog');fr(A).click('#seat');fr(A).click('#spin');A.wait_for_timeout(6500);fr(A).click('#sx');ok('랜덤 자리 같음',len({str(fr(g).evaluate("demo.seats")) for g in G})==1,fr(C).evaluate("demo.seats"));A.wait_for_timeout(1500)
+    for g,n in zip(G,'ABC'):g.screenshot(path=f's{n}.png')
+    # 카드 만들기
+    fr(A).click('#cog');fr(A).click('#edit');fr(A).fill('#txt','새 카드:효과 테스트');fr(A).click('#add');fr(A).click('#done');A.wait_for_timeout(2000);ok('추가 카드 전달',fr(C).evaluate("demo.cards.length")==37);ok('추가 후 같음',same(G))
+    # 재접속
+    hb=fr(B).evaluate("demo.my.map(c=>c.i).join()");B.reload();A.wait_for_timeout(1500);ok('나감 표시',fr(A).evaluate("!demo.npcs[1].live"));enter(B);ok('재접속',ready(B));ok('손패 복구',fr(B).evaluate("demo.my.map(c=>c.i).join()")==hb and fr(B).evaluate("demo.ME")==1);ok('재접속 같음',same(G))
+    # 방장 껐다 켜기
+    before=fr(A).evaluate(S);se=fr(A).evaluate("demo.seats");A.wait_for_timeout(2000);A.reload();A.click('[data-go=make]');A.wait_for_timeout(300);A.screenshot(path='rooms.png');A.click('#rooms .y');A.wait_for_timeout(4000)
+    ok('방 저장 복구',[a[0] for a in fr(A).evaluate(S)]==[a[0] for a in before] and fr(A).evaluate("demo.seats")==se)
+    ok('참가자 자동 재접속',ready(B) and ready(C));A.wait_for_timeout(9000 if LIVE else 4000);ok('재접속 후 모두 같음',fr(A).evaluate("demo.links.size")==2 and same(G),fr(A).evaluate("demo.links.size"))
+    # 방 삭제
+    fr(A).click('#cog');fr(A).click('#kill');fr(A).click('#yes');B.wait_for_timeout(2500);ok('방 삭제 알림',B.is_visible('#home') and '삭제' in B.inner_text('#hm'),B.inner_text('#hm'));ok('목록에서 삭제',A.evaluate("localStorage.rooms")=='[]')
+    b.close()
+finally:
+    if not LIVE:ps.kill()
+print('실패',bad);sys.exit(1 if bad else 0)
