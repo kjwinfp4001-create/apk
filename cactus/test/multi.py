@@ -133,11 +133,29 @@ try:
     C.wait_for_timeout(2000);person(C,1,2400);fr(C).click('#psteal');B.wait_for_timeout(600);fr(B).click('#dub .two button:nth-child(1)');C.wait_for_timeout(600);ok('뒷면 고르기',fr(C).evaluate("document.querySelectorAll('.pickr button').length")==nb);C.screenshot(path='p6.png')
     fr(C).click('.pickr button:nth-child(1)');C.wait_for_timeout(1500);ok('뺏음',(n(B),n(C))==(nb-1,nc+1),(n(B),n(C)));ok('뺏은 뒤 같음',same(G) and order(G))
     person(A,1,2400);fr(A).click('#psteal');A.wait_for_timeout(11800);ok('답 없으면 거절',fr(B).is_hidden('#du') and n(B)==nb-1 and fr(A).evaluate("demo.duels.size")==0)
+    # 시야각 (참가자도 되고, 내 화면만 바뀐다)
+    f0=[fr(g).evaluate("demo.cam.fov") for g in G];fr(B).click('#cog');fr(B).fill('#fov','60') if False else fr(B).evaluate("()=>{const e=document.getElementById('fov');e.value=60;e.dispatchEvent(new Event('input'));e.dispatchEvent(new Event('change'))}");B.wait_for_timeout(400);B.screenshot(path='fv.png')
+    ok('시야각 조절',fr(B).evaluate("demo.cam.fov")==60 and fr(A).evaluate("demo.cam.fov")==f0[0] and fr(B).evaluate("localStorage.fov")=='60',fr(B).inner_text('#fn'));fr(B).click('#f0');ok('시야각 기본',fr(B).evaluate("demo.cam.fov")==42);fr(B).click('#shut')
+    # 가운데 원 꾹 눌러 정리
+    MID="demo.cards.filter(c=>c.st==='rest'&&Math.hypot(c.p.x,c.p.z+1.4)<1.1)"
+    def empty(g): # 원 안에서 카드·동전이 없는 화면 자리
+        return fr(g).evaluate("()=>{const V=demo.cam.position.constructor;let b=null,bd=-1;for(let r=.15;r<1;r+=.17)for(let a=0;a<6.28;a+=.35){const x=Math.sin(a)*r,z=-1.4+Math.cos(a)*r,p=new V(x,0,z).project(demo.cam),X=(p.x+1)/2*innerWidth,Y=(1-p.y)/2*innerHeight;let d=9e9;for(const c of [...demo.cards.filter(c=>c.st!=='head').map(c=>c.p),demo.coin.position]){const q=c.clone().project(demo.cam);d=Math.min(d,Math.hypot((q.x+1)/2*innerWidth-X,(1-q.y)/2*innerHeight-Y))}if(d>bd&&Y<innerHeight*.62){bd=d;b=[X,Y]}}return b}")
+    fr(A).evaluate("demo.hostSlide(0,{x:2,z:-2.6,e:1})")
+    for g,w in ((C,2),(A,0)):
+        while fr(g).evaluate("demo.my.length")>1 and fr(A).evaluate(MID+".length")<3:
+            h=at(g,"demo.my[0]");drag(g,(h[0],h[1]-30),(370+fr(A).evaluate(MID+".length")*22,140))
+        k=fr(A).evaluate(MID+".length");ids=fr(A).evaluate(MID+".sort((a,b)=>a.ord-b.ord).map(c=>c.i)");e=empty(g);g.mouse.move(*e);g.mouse.down();g.wait_for_timeout(400);early=fr(A).evaluate("demo.cards.filter(c=>c.st==='move').length");g.wait_for_timeout(1000);g.mouse.up();g.wait_for_timeout(2000)
+        v=fr(A).evaluate("i=>i.map(i=>{const c=demo.cards[i];return [c.st,c.up,Math.hypot(c.p.x,c.p.z+1.4)<.03]})",ids);o=fr(A).evaluate(MID+".sort((a,b)=>a.ord-b.ord).map(c=>c.i)")
+        ok('원 정리',k>1 and early==0 and all(x==['rest',True,True] for x in v) and o==ids,(k,v));ok('정리 뒤 같음',same(G) and order(G) and fr(g).is_hidden('#zoom'));g.screenshot(path=f'ty{w}.png')
+        fr(A).evaluate("demo.cards.length")
     # 동시에 같은 카드
-    i=fr(A).evaluate("demo.cards.filter(c=>c.st=='rest'&&c.up)[0].i");ps2=[at(g,f"demo.cards[{i}]") for g in G]
+    i=fr(A).evaluate("demo.cards.filter(c=>c.st=='rest'&&c.up).sort((a,b)=>b.ord-a.ord)[0].i") # 맨 위 한 장을 떼어 혼자 놓는다
+    h=at(A,f"demo.cards[{i}]");drag(A,h,(h[0]+130,h[1]+30));A.wait_for_timeout(1500)
+    near=fr(A).evaluate("i=>Math.min(...demo.cards.filter(c=>c.i!==i&&c.st==='rest').map(c=>Math.hypot(c.p.x-demo.cards[i].p.x,c.p.z-demo.cards[i].p.z)))",i);ok('한 장 떼어 놓기',near>.35,near)
+    ps2=[at(g,f"demo.cards[{i}]") for g in G]
     for g,a in zip(G,ps2):g.mouse.move(*a);g.mouse.down();g.mouse.move(a[0]+20,a[1]-14)
-    A.wait_for_timeout(1000);n=sum(fr(g).evaluate("demo.cards.filter(c=>c.st==='held').length") for g in G)
-    ok('동시에 잡아도 한 명만',n<=1,n)
+    A.wait_for_timeout(1000);hs=[fr(g).evaluate("demo.cards.filter(c=>c.st==='held').map(c=>c.i)") for g in G]
+    ok('동시에 잡아도 한 명만',sum(map(len,hs))==1 and [i] in hs,(i,hs))
     for g in G:g.mouse.up()
     A.wait_for_timeout(2000);ok('동시 잡기 후 같음',same(G) and order(G))
     for g in G:
