@@ -24,9 +24,8 @@ subprocess.run(['adb','install','-r','CactusTable.apk'],check=True)
 subprocess.run(['adb','logcat','-c'])
 sh('settings','put','secure','immersive_mode_confirmations','confirmed')
 sh('am','start','-n','com.example.cactustable/.MainActivity');time.sleep(12);shot('1-home')
-ok=tap('방 만들기');time.sleep(3);shot('2-make');ok=tap('새 방 열기') and ok;time.sleep(20);shot('3-room')
-rot='mCurrentRotation=ROTATION_90' in sh('dumpsys','window') or 'mCurrentRotation=ROTATION_270' in sh('dumpsys','window')
-# 게임은 계속 움직여서 화면 글자를 못 읽으므로 웹 화면에 직접 물어본다
+
+# 화면 글자 읽기는 가끔 실패해서, 웹 화면에 버튼 위치를 물어보고 그 자리를 진짜로 누른다
 import json,urllib.request,websocket
 pid=sh('pidof','com.example.cactustable').strip();subprocess.run(['adb','forward','tcp:9333',f'localabstract:webview_devtools_remote_{pid}'])
 page=json.load(urllib.request.urlopen('http://127.0.0.1:9333/json'))[0]
@@ -36,6 +35,22 @@ def js(e):
     while True:
         m=json.loads(ws.recv())
         if m.get('id')==1:return m['result']['result'].get('value')
+def tap(q):
+    for _ in range(10):
+        p=js(f"(()=>{{const b=document.querySelector('{q}');if(!b||!b.offsetWidth)return;b.scrollIntoView({{block:'center'}});const r=b.getBoundingClientRect(),d=devicePixelRatio;return [(r.x+r.width/2)*d,(r.y+r.height/2)*d]}})()")
+        if p:sh('input','tap',str(int(p[0])),str(int(p[1]+top)));return True
+        time.sleep(2)
+    print('못 찾음',q);return False
+top=int((re.search(r'mAppBounds=Rect\(\d+, (\d+)',sh('dumpsys','window')) or [0,'0'])[1])
+print('위 여백',top,'대화상자',re.findall(r'mCurrentFocus=.*',sh('dumpsys','window'))[:1])
+def until(q,sel):
+    for _ in range(4):
+        tap(sel);time.sleep(3)
+        if js(q):return True
+    print('안 바뀜',sel);return False
+ok=until("!document.getElementById('make').hidden",'[data-go=make]');shot('2-make')
+ok=until("!document.getElementById('play').hidden",'#start') and ok;time.sleep(20);shot('3-room')
+rot='mCurrentRotation=ROTATION_90' in sh('dumpsys','window') or 'mCurrentRotation=ROTATION_270' in sh('dumpsys','window')
 F="document.querySelector('iframe').contentDocument"
 code=js(F+".getElementById('rt').textContent");toast=js(F+".getElementById('toast').textContent");size=js("innerWidth+'x'+innerHeight")
 print('가로',rot,size,'|',code,'|',toast,'| 카드',js("document.querySelector('iframe').contentWindow.demo.cards.length"))
