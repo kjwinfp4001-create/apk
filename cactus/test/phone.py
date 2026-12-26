@@ -22,6 +22,7 @@ def tap(t,tries=12):
     print('못 찾음',t);return False
 subprocess.run(['adb','install','-r','CactusTable.apk'],check=True)
 subprocess.run(['adb','logcat','-c'])
+sh('settings','put','secure','immersive_mode_confirmations','confirmed')
 sh('am','start','-n','com.example.cactustable/.MainActivity');time.sleep(12);shot('1-home')
 ok=tap('방 만들기');time.sleep(3);shot('2-make');ok=tap('새 방 열기') and ok;time.sleep(20);shot('3-room')
 rot='mCurrentRotation=ROTATION_90' in sh('dumpsys','window') or 'mCurrentRotation=ROTATION_270' in sh('dumpsys','window')
