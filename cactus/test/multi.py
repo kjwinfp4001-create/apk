@@ -78,6 +78,8 @@ try:
     for g,n in zip(G,'ABC'):g.screenshot(path=f's{n}.png')
     # 카드 만들기
     fr(A).click('#cog');fr(A).click('#edit');fr(A).fill('#txt','새 카드:효과 테스트');fr(A).click('#add');fr(A).click('#done');A.wait_for_timeout(2000);ok('추가 카드 전달',fr(C).evaluate("demo.cards.length")==37);ok('추가 후 같음',same(G))
+    fr(A).click('#cog');fr(A).click('#edit');fr(A).fill('#txt','\n'.join(f'카드 {i}:효과 설명 {i}' for i in range(305)));fr(A).click('#add');m=fr(A).inner_text('#msg');fr(A).click('#done');A.wait_for_timeout(4000)
+    ok('300장까지',fr(A).evaluate("demo.cards.length")==336 and fr(C).evaluate("demo.cards.length")==336 and '6장 초과' in m,m);ok('300장 같음',same(G,25))
     # 재접속
     hb=fr(B).evaluate("demo.my.map(c=>c.i).join()");B.reload();A.wait_for_timeout(1500);ok('나감 표시',vis(A)==[2,1] and vis(C)==[2,1]);enter(B);ok('재접속',ready(B));ok('손패 복구',fr(B).evaluate("demo.my.map(c=>c.i).join()")==hb and fr(B).evaluate("demo.ME")==1);ok('재접속 같음',same(G))
     # 방장 껐다 켜기

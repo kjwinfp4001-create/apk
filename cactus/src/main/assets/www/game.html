@@ -338,8 +338,8 @@ addEventListener('message',e=>{if(e.source!==parent||e.data!=='back')return; // 
 addEventListener('keydown',e=>{if(e.key==='Escape'){pop('set',0);pop('ask',0);$('sx').onclick()}});
 $('edit').onclick=()=>{pop('set',0);$('panel').hidden=false;$('nobase').checked=nobase;$('msg').textContent='';swatches();folders()};
 $('add').onclick=()=>{let n=0,over=0;for(const line of $('txt').value.split('\n')){const m=line.trim().match(/^([^:：]*)[:：]?(.*)$/),name=m[1].trim();if(!name)continue;
-    if(my_c.length>=200){over++;continue}my_c.push({c:sel,n:name,e:m[2].trim()});n++}
-  $('msg').textContent=n+'장 추가'+(over?`, ${over}장 초과(최대 200장)`:'');if(!over)$('txt').value='';save();folders()};
+    if(my_c.length>=300){over++;continue}my_c.push({c:sel,n:name,e:m[2].trim()});n++}
+  $('msg').textContent=n+'장 추가'+(over?`, ${over}장 초과(최대 300장)`:'');if(!over)$('txt').value='';save();folders()};
 $('nobase').onchange=e=>{nobase=e.target.checked;save()};
 $('done').onclick=()=>{$('panel').hidden=true;reset()};
 addEventListener('keydown',e=>{const d={ArrowLeft:1,ArrowRight:-1}[e.key];if(d)yawT=cl(yawT+d*.2,-YM,YM);const u={ArrowUp:1,ArrowDown:-1}[e.key];if(u)ptT=cl(ptT+u*.15,PD,PU)});
@@ -452,7 +452,7 @@ function place(c,a){out(c);const [w,x,y,z,yaw,u]=a;c.own=null;c.hid=false;c.v.se
   if(w>=0){c.up=w===ME;if(w===ME){c.st='hand';my.push(c)}else{c.st='npc';c.o=npcs[w];c.o.cards.push(c)}c.p.set(x,Math.max(y,.3),z);return}
   if(c.st==='rest')wake(c.ord);
   const l=Math.hypot(x,z-CZ),m=R0-.45,k=l>m?m/l:1;c.st='rest';c.last='rest';c.up=!!u;c.yaw=yaw;c.ord=a[6];c.t=1.1;c.sl=c.done=false;c.p.set(x*k,Math.max(TH/2,y),CZ+(z-CZ)*k)}
-function load(f){my_c=(Array.isArray(f.def&&f.def.c)?f.def.c:[]).filter(d=>d&&COL[d.c]).slice(0,200).map(d=>({c:d.c,n:String(d.n).slice(0,200),e:String(d.e||'').slice(0,1000)}));nobase=!!(f.def&&f.def.n);
+function load(f){my_c=(Array.isArray(f.def&&f.def.c)?f.def.c:[]).filter(d=>d&&COL[d.c]).slice(0,300).map(d=>({c:d.c,n:String(d.n).slice(0,200),e:String(d.e||'').slice(0,1000)}));nobase=!!(f.def&&f.def.n);
   if(Array.isArray(f.seats)&&f.seats.slice().sort().join()==='0,1,2,3,4')seats=f.seats.slice();
   putDeck(...f.dk);clearAll();const L=cards.map((c,i)=>[c,f.cards[i]]).filter(([c,a])=>Array.isArray(a)&&fin(...a)).sort((a,b)=>a[1][7]-b[1][7]);
   L.forEach(([c,a])=>{place(c,a);flat(c.up,c.yaw,c.q);if(a[0]<0)seq=Math.max(seq,a[6])});sit();mv.t=9}

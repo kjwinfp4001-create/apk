@@ -150,8 +150,8 @@ function fold(){const box=$('fold'),was=new Set([...box.querySelectorAll('detail
 $('name').oninput=()=>{cur.name=$('name').value.trim()||'이름 없음';save()};
 $('base').onchange=()=>{cur.base=$('base').checked;save()};
 $('add').onclick=()=>{let n=0;const left=[];for(const l of $('txt').value.split('\n')){const m=l.trim().match(/^([^:：]*)[:：]?(.*)$/),name=m[1].trim();if(!name)continue;
-    if(cur.cards.length>=200){left.push(l);continue}cur.cards.push({c:color,n:name,e:m[2].trim()});n++}
-  $('txt').value=left.join('\n');$('em').textContent=(n?n+'장 추가했어':'카드이름:카드효과로 써 줘')+(left.length?`. 200장이 넘어 ${left.length}장은 남겼어`:'')+(n&&!save()?'. 이 브라우저에는 저장이 안 돼':'');fold()};
+    if(cur.cards.length>=300){left.push(l);continue}cur.cards.push({c:color,n:name,e:m[2].trim()});n++}
+  $('txt').value=left.join('\n');$('em').textContent=(n?n+'장 추가했어':'카드이름:카드효과로 써 줘')+(left.length?`. 300장이 넘어 ${left.length}장은 남겼어`:'')+(n&&!save()?'. 이 브라우저에는 저장이 안 돼':'');fold()};
 $('dup').onclick=()=>{const d=JSON.parse(JSON.stringify(cur));d.id=Date.now().toString(36);d.name=(cur.name+' 복사').slice(0,20);decks.push(d);save();open(d);$('em').textContent='복사본을 열었어'};
 $('del').onclick=()=>{if(!armed){armed=1;$('del').textContent='한 번 더 누르면 삭제';return}decks.splice(decks.indexOf(cur),1);save();go('files')};
 
