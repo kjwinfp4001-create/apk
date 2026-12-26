@@ -48,3 +48,21 @@ function avatar(x,s,m,im,mood=0,fx=0,fy=0,face=true){
 function cleanMe(m){m=m&&typeof m==='object'?m:{};const n=(v,k)=>Number.isInteger(v)&&v>=0&&v<k?v:0;
   return {bd:n(m.bd,BD.length),fl:n(m.fl,FL.length),hat:n(m.hat,HAT.length),gl:n(m.gl,GL.length),nick:String(m.nick||'').slice(0,10),
     photo:typeof m.photo==='string'&&/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.photo)&&m.photo.length<250000?m.photo:''}}
+
+// 사각형 목록으로 그리는 픽셀 그림 (외곽선 자동)
+function pixArt(n,rects){const g=Array.from({length:n},()=>Array(n).fill(null));for(const [x,y,w,h,c] of rects)for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)if(g[j]&&i>=0&&i<n)g[j][i]=c;
+  const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d');for(let j=0;j<n;j++)for(let i=0;i<n;i++){const v=g[j][i]||([[1,0],[-1,0],[0,1],[0,-1]].some(([p,q])=>g[j+q]&&g[j+q][i+p])?K:null);if(v){x.fillStyle=v;x.fillRect(i,j,1,1)}}return c}
+// 가위 바위 보 손
+const HANDS=((G,D,L,cuff)=>[
+  [[6,12,12,7,G],[7,9,4,4,L],[6,6,4,4,L],[5,3,4,4,L],[4,1,4,3,L],[13,9,4,4,G],[14,6,4,4,G],[15,3,4,4,G],[16,1,4,3,G],[17,13,2,6,D],[5,14,8,3,D],[13,13,1,3,K],[16,13,1,2,K],...cuff],
+  [[5,8,14,11,G],[5,8,3,6,L],[9,8,3,6,L],[13,8,3,6,L],[17,8,2,6,D],[8,8,1,5,K],[12,8,1,5,K],[16,8,1,5,K],[4,13,9,3,D],[17,14,2,5,D],...cuff],
+  [[5,10,14,9,G],[5,2,3,9,L],[9,1,3,10,G],[13,2,3,9,G],[17,4,2,8,D],[7,3,1,7,D],[11,2,1,8,D],[15,3,1,7,D],[1,10,4,3,L],[2,12,4,3,G],[17,12,2,7,D],...cuff]])('#5fae5b','#3f8450','#7cc47a',[[7,19,10,3,'#ff7fa8']]);
+const handArt=v=>pixArt(24,HANDS[v]);
+// 동전 앞: 금색 따끔이 / 뒤: 은색 꽃
+function coinArt(f){const G='#5fae5b',D='#3f8450';const c=document.createElement('canvas');c.width=c.height=32;const x=c.getContext('2d'),p=f?['#8a5f12','#d99a1f','#ffd95a','#fff3bf']:['#4d5678','#8f9bbd','#cdd2e0','#ffffff'];
+ for(let j=0;j<32;j++)for(let i=0;i<32;i++){const d=Math.hypot(i-15.5,j-15.5);if(d>15.6)continue;x.fillStyle=d>14.4?K:d>12.6?p[1]:d>11.6?p[0]:p[2];x.fillRect(i,j,1,1)}
+ x.fillStyle=p[3];x.fillRect(8,8,2,5);x.fillRect(10,7,3,1);
+ const r=(a,b,w,h,q)=>{x.fillStyle=q;x.fillRect(a,b,w,h)};
+ if(f){r(13,8,6,12,D);r(9,12,4,2,D);r(9,10,2,3,D);r(19,13,4,2,D);r(21,11,2,3,D);r(14,9,2,10,G);r(14,12,1,2,K);r(17,12,1,2,K);r(15,16,2,1,K);r(14,6,4,2,'#e8697a');r(12,20,8,2,'#b5694a');r(13,22,6,3,'#8f4c36')}
+ else{const q='#e8697a';r(13,7,6,5,q);r(13,20,6,5,q);r(7,13,5,6,q);r(20,13,5,6,q);r(10,10,4,4,'#c24a6a');r(18,10,4,4,'#c24a6a');r(10,18,4,4,'#c24a6a');r(18,18,4,4,'#c24a6a');r(12,12,8,8,'#ffd95a');r(14,14,4,4,'#d99a1f')}
+ return c}

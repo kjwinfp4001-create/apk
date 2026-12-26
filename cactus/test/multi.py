@@ -49,6 +49,7 @@ try:
     fr(A).click('#cog');fr(A).click('#reset');A.wait_for_timeout(1500);ok('다시 놓기 후 3장씩',[fr(g).evaluate("demo.my.length") for g in G]==[3,3,3]);ok('같음',same(G))
     at=lambda g,s:fr(g).evaluate("s=>{const c=eval(s);const v=c.p.clone().project(demo.cam);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}",s)
     top="demo.cards.filter(c=>c.st=='rest').sort((a,b)=>b.ord-a.ord)[0]"
+    at2=lambda g,s:fr(g).evaluate("s=>{const v=eval(s).clone().project(demo.cam);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}",s)
     def drag(g,a,t,mid=None,hold=500):
         g.mouse.move(*a);g.mouse.down();g.mouse.move((a[0]+t[0])/2,(a[1]+t[1])/2,steps=6);g.wait_for_timeout(200);g.mouse.move(*t,steps=8);g.wait_for_timeout(hold)
         if mid:mid()
@@ -89,16 +90,43 @@ try:
     # 하나 더 붙여 두고 재접속·저장까지 본다
     C.mouse.click(*at(C,U),button='right');C.wait_for_timeout(300);fr(C).click('#stick');C.wait_for_timeout(1500);ok('민수도 붙임',fr(A).evaluate("demo.npcs[2].head.length")==1 and same(G))
     h=at(C,"demo.my[0]");drag(C,(h[0],h[1]-30),(350,160))
+    # 동전
+    for g in G:g.mouse.move(350,20)
+    seen=set()
+    for k in range(5):
+        g=G[k%3];p=at2(g,"demo.coin.position");g.mouse.click(*p);g.wait_for_timeout(500);fly=fr(A).evaluate("!!demo.cn.g")
+        if not fly:fr(g).evaluate("demo.HOST?demo.hostCoin(demo.ME):demo.send({t:'c'})");g.wait_for_timeout(500)
+        if k==0:ok('동전 누르면 던져짐',fly)
+        g.wait_for_timeout(2200);v=[fr(q).evaluate("[demo.cn.x,demo.cn.z,demo.cn.f]") for q in G];seen.add(v[0][2]);ok('동전 결과 같음',v[0]==v[1]==v[2],v[0])
+    ok('동전 글자',all('던진 동전' in fr(q).inner_text('#toast') for q in G),[fr(q).inner_text('#toast') for q in G])
+    # 사람 2초 누르기
+    def person(g,w,ms):
+        g.mouse.move(*at2(g,f"demo.npcs[{w}].home"));g.mouse.down();g.wait_for_timeout(ms);g.mouse.up();g.wait_for_timeout(300)
+    person(A,1,900);ok('짧게 누르면 메뉴 안 뜸',fr(A).is_hidden('#pm'));person(A,1,2400);ok('2초 누르면 메뉴',fr(A).is_visible('#pm') and fr(A).inner_text('#pn')=='지원');A.screenshot(path='p1.png')
+    # 가위바위보: 방장 보, 지원 바위
+    fr(A).click('#prps');B.wait_for_timeout(700);ok('둘에게만 창',fr(A).is_visible('#du') and fr(B).is_visible('#du') and fr(C).is_hidden('#du'));fr(A).click('.rps button:nth-child(3)');A.wait_for_timeout(500);ok('먼저 고른 건 안 보임','고르는 중' in fr(A).inner_text('#dub') and 'show' not in fr(B).inner_text('#dub') and fr(B).evaluate("document.querySelectorAll('.vs').length")==0)
+    A.screenshot(path='p2.png');fr(B).click('.rps button:nth-child(2)');C.wait_for_timeout(700);T=[fr(g).inner_text('#dub p') for g in G];ok('승부 모두에게',T==['내가 이겼어!','방장이 이겼어!','방장이 이겼어!'],T);C.screenshot(path='p3.png');C.wait_for_timeout(3200);ok('3초 뒤 닫힘',all(fr(g).is_hidden('#du') for g in G))
+    # 참가자끼리 비기기, 그만두기
+    person(B,2,2400);fr(B).click('#prps');C.wait_for_timeout(600);fr(B).click('.rps button:nth-child(1)');fr(C).click('.rps button:nth-child(1)');C.wait_for_timeout(600);ok('비김',fr(A).inner_text('#dub p')=='비겼어!');A.wait_for_timeout(3200)
+    person(B,2,2400);fr(B).click('#prps');C.wait_for_timeout(600);fr(C).click('#dub .tag');C.wait_for_timeout(600);ok('안 할래',fr(B).is_hidden('#du') and fr(C).is_hidden('#du'))
+    # 카드 뺏기: 거절, 허용
+    n=lambda g:fr(g).evaluate("demo.my.length");nb,nc=n(B),n(C);person(C,1,2400);fr(C).click('#psteal');B.wait_for_timeout(600);ok('허용 거절 창',fr(B).is_visible('#du') and '민수' in fr(B).inner_text('#dub') and fr(A).is_hidden('#du'),fr(B).inner_text('#dub'));B.screenshot(path='p4.png')
+    fr(B).click('#dub .two button:nth-child(2)');C.wait_for_timeout(500);ok('거절',(n(B),n(C))==(nb,nc) and '거절' in fr(C).inner_text('#toast') and fr(A).evaluate("document.querySelectorAll('.say').length")==1);A.screenshot(path='p5.png')
+    C.wait_for_timeout(2000);person(C,1,2400);fr(C).click('#psteal');B.wait_for_timeout(600);fr(B).click('#dub .two button:nth-child(1)');C.wait_for_timeout(600);ok('뒷면 고르기',fr(C).evaluate("document.querySelectorAll('.pickr button').length")==nb);C.screenshot(path='p6.png')
+    fr(C).click('.pickr button:nth-child(1)');C.wait_for_timeout(1500);ok('뺏음',(n(B),n(C))==(nb-1,nc+1),(n(B),n(C)));ok('뺏은 뒤 같음',same(G) and order(G))
+    person(A,1,2400);fr(A).click('#psteal');A.wait_for_timeout(11800);ok('답 없으면 거절',fr(B).is_hidden('#du') and n(B)==nb-1 and fr(A).evaluate("demo.duels.size")==0)
     # 동시에 같은 카드
     i=fr(A).evaluate("demo.cards.filter(c=>c.st=='rest'&&c.up)[0].i");ps2=[at(g,f"demo.cards[{i}]") for g in G]
-    for g,a in zip(G,ps2):g.mouse.move(*a);g.mouse.down()
-    for g,a in zip(G,ps2):g.mouse.move(a[0]+20,a[1]-14,steps=3)
+    for g,a in zip(G,ps2):g.mouse.move(*a);g.mouse.down();g.mouse.move(a[0]+20,a[1]-14)
     A.wait_for_timeout(1000);n=sum(fr(g).evaluate("demo.cards.filter(c=>c.st==='held').length") for g in G)
     ok('동시에 잡아도 한 명만',n<=1,n)
     for g in G:g.mouse.up()
     A.wait_for_timeout(2000);ok('동시 잡기 후 같음',same(G) and order(G))
+    for g in G:
+        if fr(g).is_visible('#zoom'):g.mouse.click(12,200);g.wait_for_timeout(400)
     # 고개
-    B.mouse.move(100,120);B.mouse.down();B.mouse.move(300,90,steps=8);B.mouse.up();B.wait_for_timeout(800);l=fr(A).evaluate("demo.npcs[1].lt");ok('고개 전달',abs(l[0])>.2,l)
+    B.mouse.move(350,30);B.mouse.down();B.mouse.move(550,20,steps=8);B.mouse.up();B.wait_for_timeout(800);l=fr(A).evaluate("demo.npcs[1].lt");ok('고개 전달',abs(l[0])>.2,l)
+    y0=fr(C).evaluate("demo.yaw");p=at2(C,"demo.npcs[0].home");C.mouse.move(*p);C.mouse.down();C.mouse.move(p[0]+120,p[1],steps=8);C.mouse.up();C.wait_for_timeout(800);ok('사람 위에서 밀어도 둘러보기',abs(fr(C).evaluate("demo.yaw")-y0)>.1)
     # 자리
     fr(A).click('#cog');fr(A).click('#seat');fr(A).click('#spin');A.wait_for_timeout(6500);fr(A).click('#sx');ok('랜덤 자리 같음',len({str(fr(g).evaluate("demo.seats")) for g in G})==1,fr(C).evaluate("demo.seats"));A.wait_for_timeout(1500)
     for g,n in zip(G,'ABC'):g.screenshot(path=f's{n}.png')
