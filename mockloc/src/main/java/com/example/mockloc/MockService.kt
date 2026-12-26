@@ -15,6 +15,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.util.Log
+import com.google.android.gms.location.LocationServices
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -35,11 +37,19 @@ class MockService : Service() {
         fun clean(c: Context) {
             val lm = c.getSystemService(Context.LOCATION_SERVICE) as LocationManager
             for (p in PROVIDERS) try { lm.removeTestProvider(p) } catch (_: Exception) {}
+            google(c, false)
         }
+        /** 구글 위치 서비스가 Wi-Fi·기지국으로 찾은 진짜 위치를 섞지 않게 (위치 튐 방지) */
+        fun google(c: Context, on: Boolean) = try {
+            LocationServices.getFusedLocationProviderClient(c.applicationContext).setMockMode(on)
+                .addOnSuccessListener { Log.i("MockLoc", "google mock=$on ok") }.addOnFailureListener { Log.w("MockLoc", "google mock=$on fail $it") }; Unit
+        } catch (e: Exception) { Log.w("MockLoc", "google mock=$on fail $e"); Unit }
     }
     private val h = Handler(Looper.getMainLooper())
     private lateinit var lm: LocationManager
     private val live = ArrayList<String>()
+    private val gms by lazy { LocationServices.getFusedLocationProviderClient(applicationContext) }
+    private var beats = 0
     private val beat = object : Runnable { override fun run() { push(); h.postDelayed(this, 200) } }
 
     override fun onBind(i: Intent?): IBinder? = null
@@ -60,17 +70,21 @@ class MockService : Service() {
             lm.setTestProviderEnabled(p, true); live += p
         } catch (_: Exception) {}
         if (LocationManager.GPS_PROVIDER !in live) { stopSelf(); return START_NOT_STICKY }
+        google(this, true)
         Spot.on = true; h.removeCallbacks(beat); h.post(beat); overlay(); Spot.tell()
         return START_NOT_STICKY
     }
     private fun push() {
         val v = hypot(Spot.ve, Spot.vn)
-        for (p in live) try {
-            lm.setTestProviderLocation(p, Location(p).apply {
+        fun here(p: String) = Location(p).apply {
                 latitude = Spot.lat; longitude = Spot.lng; altitude = 40.0; accuracy = 1f; speed = v.toFloat()
                 if (v > 0) bearing = ((Math.toDegrees(atan2(Spot.ve, Spot.vn)) + 360) % 360).toFloat()
                 time = System.currentTimeMillis(); elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
-            })
+        }
+        if (beats++ % 50 == 49) google(this, true) // 구글 서비스가 다시 켜져도 10초 안에 복구
+        try { gms.setMockLocation(here("fused")) } catch (_: Exception) {}
+        for (p in live) try {
+            lm.setTestProviderLocation(p, here(p))
         } catch (_: SecurityException) { h.post { stopSelf() }; return } catch (_: IllegalArgumentException) {}
     }
     override fun onTaskRemoved(i: Intent?) { if (Spot.autoBack) stopSelf() }

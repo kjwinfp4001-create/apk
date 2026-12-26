@@ -35,6 +35,12 @@ sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(10); adb('emu', 'geo', 'fi
 tap('이 위치로 바꾸기'); ok('허락 전엔 설정으로', find('처음 한 번만 하면 돼요') is not None); shot('2-설정'); tap('뒤로')
 sh(f'appops set {PKG} android:mock_location allow; appops set {PKG} SYSTEM_ALERT_WINDOW allow')
 tap('이 위치로 바꾸기'); time.sleep(2); ok('폰 위치가 청주로', far(loc(), (36.6424, 127.489)) < 5, loc()); shot('3-켜짐')
+g = adb('logcat', '-d', '-s', 'MockLoc'); ok('구글 위치에도 적용', 'mock=true ok' in g, g[-400:])
+w = []
+for _ in range(12): adb('emu', 'geo', 'fix', '126.9245', '37.5572'); time.sleep(.7); w.append(far(loc(), (36.6424, 127.489)))
+ok('진짜 GPS가 들어와도 안 튐', max(w) < 1, f'최대 {max(w):.2f}m')
+def fused(): return re.findall(r'last location=Location\[fused ([-\d.]+),([-\d.]+)', sh('dumpsys location'))
+f = fused(); ok('fused 위치도 청주', bool(f) and all(far((float(a), float(b)), (36.6424, 127.489)) < 5 for a, b in f), f)
 tap('조이스틱'); time.sleep(4); tap('1cm'); a = shown(); tap('동쪽'); b = shown(); d = far(a, b)
 ok('십자 한 칸 = 1cm', .005 < d < .016, f'{d*100:.2f}cm'); shot('4-조이스틱')
 tap('1m'); s = find('조이스틱'); cx, cy = (s[0]+s[2])//2, (s[1]+s[3])//2
@@ -85,5 +91,6 @@ tap('적용하기'); time.sleep(3); shot('A4-홈에추가'); ok('다시 계산�
 b = find('Add to home screen') or find('Add automatically') or find('ADD AUTOMATICALLY'); ok('홈 화면에 추가 창', b is not None)
 if b: sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3)
 d = sh('dumpsys shortcut'); ok('바로가기 이름', 'Pro' in d and 'id=look' in d); sh('input keyevent 3'); time.sleep(3); shot('A5-홈')
+g = adb('logcat', '-d', '-s', 'MockLoc'); ok('끄면 구글 위치도 복귀', 'mock=false ok' in g.strip().split('\n')[-1], g[-300:])
 c = adb('logcat', '-d', '-b', 'crash'); ok('튕김 없음', PKG not in c, c[-3000:] if PKG in c else '')
 raise SystemExit(1 if bad else 0)

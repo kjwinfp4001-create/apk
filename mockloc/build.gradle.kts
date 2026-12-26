@@ -28,5 +28,6 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation("com.google.android.gms:play-services-location:21.3.0") // 구글 위치 서비스에도 모의 위치 (위치 튐 방지)
     testImplementation("junit:junit:4.13.2")
 }
