@@ -76,7 +76,7 @@ try:
     ok('내 화면 오른쪽 위에 보임',fr(B).evaluate("document.querySelectorAll('#heads button').length")==1 and fr(A).evaluate("document.querySelectorAll('#heads button').length")==0)
     B.mouse.click(*at(B,U),button='right');B.wait_for_timeout(400);fr(B).click('#stick');B.wait_for_timeout(1000);fr(B).evaluate("demo.send({t:'h',i:demo.cards.find(c=>c.st==='rest'&&c.up).i})");B.wait_for_timeout(1000);ok('머리에 한 장만',all(fr(g).evaluate("demo.npcs[1].head.length")==1 for g in G) and same(G))
     A.screenshot(path='h2.png');B.screenshot(path='h3.png');fr(B).click('#heads button');B.wait_for_timeout(400);B.screenshot(path='h4.png');ok('떼기 버튼',fr(B).is_visible('#peel') and fr(B).is_hidden('#stick'))
-    a=at(A,"demo.npcs[1].head[0]");A.mouse.click(*a);A.wait_for_timeout(400);ok('남이 눌러 보기, 버튼 없음',fr(A).is_visible('#zoom') and fr(A).is_hidden('#peel') and fr(A).is_hidden('#stick'));A.mouse.click(20,200)
+    a=at(A,"demo.npcs[1].head[0]");A.mouse.click(*a);A.wait_for_timeout(400);ok('남의 이마 카드는 뒷면, 눌러도 안 열림',fr(A).is_hidden('#zoom') and fr(A).evaluate("(c=>!c.f||!c.f.visible)(demo.npcs[1].head[0])"))
     fr(B).click('#peel');B.wait_for_timeout(1500);ok('떼면 손패로',fr(B).evaluate("demo.my.length")==n0+1 and fr(A).evaluate("demo.npcs[1].cards.length")==n0+1 and same(G))
     # 손패 자세히 보기: 우클릭, 꾹 누르기, 손패에서 바로 붙이기
     h=at(B,"demo.my[0]");B.mouse.click(h[0],h[1]-30,button='right');B.wait_for_timeout(300);ok('손패 우클릭 자세히',fr(B).is_visible('#zoom'));B.mouse.click(20,200);B.wait_for_timeout(400);ok('닫힘',fr(B).is_hidden('#zoom'))
@@ -84,6 +84,8 @@ try:
     fr(B).click('#stick');B.wait_for_timeout(1500);ok('손패에서 붙이기',fr(B).evaluate("demo.my.length")==k-1 and fr(A).evaluate("demo.npcs[1].head.length")==1 and same(G))
     fr(B).click('#heads button');fr(B).click('#peel');B.wait_for_timeout(1500);ok('다시 떼기',fr(B).evaluate("demo.my.length")==k and same(G))
     B.mouse.click(h[0],h[1]-30);B.wait_for_timeout(700);ok('짧게 누르면 안 뜸',fr(B).is_hidden('#zoom'));B.mouse.click(h[0],h[1]-60)
+    fr(B).click('#cnt');B.wait_for_timeout(300);n=fr(B).evaluate("demo.my.length");ok('손패 목록',fr(B).evaluate("document.querySelectorAll('#hg canvas').length")==n and fr(B).inner_text('#cn')==f'손패 {n}장',fr(B).inner_text('#cn'))
+    fr(B).click('#hg button');ok('목록에서 자세히',fr(B).is_visible('#zoom'));B.mouse.click(15,200);B.wait_for_timeout(300);fr(B).click('#hx');ok('목록 닫힘',fr(B).is_hidden('#hl') and fr(B).is_hidden('#zoom'))
     # 하나 더 붙여 두고 재접속·저장까지 본다
     C.mouse.click(*at(C,U),button='right');C.wait_for_timeout(300);fr(C).click('#stick');C.wait_for_timeout(1500);ok('민수도 붙임',fr(A).evaluate("demo.npcs[2].head.length")==1 and same(G))
     h=at(C,"demo.my[0]");drag(C,(h[0],h[1]-30),(350,160))
