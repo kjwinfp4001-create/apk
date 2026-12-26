@@ -1,0 +1,37 @@
+name: 키보드 소리 마이크 exe
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["keysound/**", ".github/workflows/keysound.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends g++-mingw-w64-x86-64-posix
+      - run: cd keysound && bash build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: KeySound, path: keysound/KeySound.exe }
+  release:
+    needs: build
+    runs-on: windows-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: KeySound }
+      - name: 윈도우에서 켜지는지 시험
+        shell: pwsh
+        run: |
+          $p = Start-Process .\KeySound.exe -PassThru
+          Start-Sleep 8
+          $p.Refresh()
+          if ($p.HasExited) { Write-Error "바로 꺼짐: $($p.ExitCode)"; exit 1 }
+          "창 제목: $($p.MainWindowTitle) / 응답: $($p.Responding)"
+          if ($p.MainWindowTitle -ne "KeySound" -or -not $p.Responding) { exit 1 }
+          $p.CloseMainWindow() | Out-Null
+          if (-not $p.WaitForExit(8000)) { Write-Error "닫히지 않음"; exit 1 }
+          Get-Content "$env:APPDATA\KeySound\settings.txt"
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "keysound-${{ github.run_number }}", name: "키보드 소리 마이크 ${{ github.run_number }}", files: "KeySound.exe" }
