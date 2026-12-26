@@ -20,7 +20,7 @@ try:
         x.add_init_script("if(!localStorage.me){localStorage.setItem('me',JSON.stringify(%s))};%s"%(json.dumps({'bd':0,'fl':1,'hat':0,'gl':0,'nick':nick,**extra}),opt))
         g.goto('http://localhost:8124/');return g
     fr=lambda g:g.frames[1]
-    S="()=>demo.cards.map(c=>[c.st==='hand'?demo.ME:c.st==='npc'?c.o.w:-1,+c.p.x.toFixed(2),+c.p.z.toFixed(2),c.up&&c.st==='rest'?1:0])"
+    S="()=>demo.cards.map(c=>[c.st==='hand'?demo.ME:c.st==='npc'?c.o.w:c.st==='head'?10+c.o.w:-1,+c.p.x.toFixed(2),+c.p.z.toFixed(2),c.up&&c.st==='rest'?1:0])"
     def same(gs,t=12):
         for _ in range(t*2):
             v=[]
@@ -63,6 +63,23 @@ try:
     q(B,1);B.wait_for_timeout(2500);ok('더미 이동 같음',same(G) and order(G))
     # B가 더미에서 뽑기
     B.wait_for_timeout(500);a=at(B,top);drag(B,a,(350,315));ok('뽑기',fr(B).evaluate("demo.my.length")==3,fr(B).evaluate("demo.my.length"));ok('뽑기 같음',same(G))
+    # 꾹 눌러 섞기
+    Q="()=>demo.cards.filter(c=>c.st==='rest'&&!c.up).sort((a,b)=>a.ord-b.ord).map(c=>c.i).join()"
+    for g,n in ((A,'방장'),(C,'참가자')):
+        fr(A).evaluate("demo.ask(demo.seats.indexOf(0))") if g is A else fr(C).evaluate("demo.ask(demo.seats.indexOf(2))");g.wait_for_timeout(2500)
+        b0=fr(g).evaluate(Q);a=at(g,top);g.mouse.move(*a);g.mouse.down();g.wait_for_timeout(1300);still=fr(g).evaluate(Q)==b0;g.wait_for_timeout(2600);g.screenshot(path='mix'+n[0]+'.png');mv=fr(g).evaluate("demo.cards.filter(c=>c.st==='move').length");g.wait_for_timeout(700);g.mouse.up();g.wait_for_timeout(2000)
+        b1=fr(g).evaluate(Q);g.wait_for_timeout(1500);b2=fr(g).evaluate(Q)
+        ok(n+' 2초 전에는 안 섞임',still);ok(n+' 꾹 누르면 섞임',b0!=b1 and sorted(b0.split(','))==sorted(b1.split(',')) and mv>0,mv);ok(n+' 떼면 멈춤',b1==b2);ok(n+' 섞은 뒤 같음',same(G) and order(G))
+    # 머리에 붙이기 (참가자 B)
+    U="demo.cards.filter(c=>c.st==='rest'&&c.up).sort((a,b)=>b.ord-a.ord)[0]";n0=fr(B).evaluate("demo.my.length");B.mouse.click(*at(B,U),button='right');B.wait_for_timeout(500);B.screenshot(path='h1.png')
+    fr(B).click('#stick');B.wait_for_timeout(2000);ok('머리에 붙음',all(fr(g).evaluate("demo.npcs[1].head.length")==1 for g in G) and same(G))
+    ok('내 화면 오른쪽 위에 보임',fr(B).evaluate("document.querySelectorAll('#heads button').length")==1 and fr(A).evaluate("document.querySelectorAll('#heads button').length")==0)
+    A.screenshot(path='h2.png');B.screenshot(path='h3.png');fr(B).click('#heads button');B.wait_for_timeout(400);B.screenshot(path='h4.png');ok('떼기 버튼',fr(B).is_visible('#peel') and fr(B).is_hidden('#stick'))
+    a=at(A,"demo.npcs[1].head[0]");A.mouse.click(*a);A.wait_for_timeout(400);ok('남이 눌러 보기, 버튼 없음',fr(A).is_visible('#zoom') and fr(A).is_hidden('#peel') and fr(A).is_hidden('#stick'));A.mouse.click(20,200)
+    fr(B).click('#peel');B.wait_for_timeout(1500);ok('떼면 손패로',fr(B).evaluate("demo.my.length")==n0+1 and fr(A).evaluate("demo.npcs[1].cards.length")==n0+1 and same(G))
+    # 하나 더 붙여 두고 재접속·저장까지 본다
+    C.mouse.click(*at(C,U),button='right');C.wait_for_timeout(300);fr(C).click('#stick');C.wait_for_timeout(1500);ok('민수도 붙임',fr(A).evaluate("demo.npcs[2].head.length")==1 and same(G))
+    h=at(C,"demo.my[0]");drag(C,(h[0],h[1]-30),(350,160))
     # 동시에 같은 카드
     i=fr(A).evaluate("demo.cards.filter(c=>c.st=='rest'&&c.up)[0].i");ps2=[at(g,f"demo.cards[{i}]") for g in G]
     for g,a in zip(G,ps2):g.mouse.move(*a);g.mouse.down()
