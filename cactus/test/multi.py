@@ -108,6 +108,15 @@ try:
         b0=fr(g).evaluate(CN);p=at2(g,"demo.coin.position");g.mouse.move(*p);g.mouse.down();g.mouse.move(p[0]+dx,p[1]+dy,steps=10);g.wait_for_timeout(300);mid=fr(C).evaluate("demo.cn.by");g.mouse.up();g.wait_for_timeout(1200)
         v=[fr(q).evaluate(CN) for q in G];ok('동전 옮김',v[0]==v[1]==v[2] and abs(v[0][0]-b0[0])+abs(v[0][1]-b0[1])>.2 and v[0][2]==b0[2] and mid==fr(g).evaluate("demo.ME") and not fr(A).evaluate("!!demo.cn.g"),(b0,v))
     b0=fr(C).evaluate(CN);C.mouse.click(*at2(C,"demo.coin.position"));C.wait_for_timeout(500);fly=fr(B).evaluate("!!demo.cn.g");C.wait_for_timeout(2000);v=[fr(q).evaluate(CN) for q in G];ok('누르면 제자리에서 돎',fly and v[0]==v[1]==v[2] and v[0][:2]==b0[:2],v[0])
+    # 동전 던지기: 끌다가 휙 놓기
+    for g,(dx,dy) in ((B,(70,-25)),(A,(-80,-15)),(C,(60,20))):
+        for tr in range(4): # 시험 컴퓨터가 느리면 던진 속도가 낮게 잡혀서 몇 번 해 본다
+            fr(A).evaluate("demo.hostSlide(0,{x:0,z:-1.4,e:1})");g.wait_for_timeout(900)
+            b0=fr(g).evaluate(CN);p=at2(g,"demo.coin.position")
+            fr(g).evaluate("([x,y,dx,dy])=>new Promise(r=>{const c=document.getElementById('c'),f=(t,k)=>c.dispatchEvent(new PointerEvent(t,{pointerId:77,pointerType:'mouse',button:0,buttons:1,clientX:x+dx*k,clientY:y+dy*k,bubbles:true}));f('pointerdown',0);let i=0;const s=()=>{i++;f('pointermove',i/3);i<3?setTimeout(s,16):(f('pointerup',1),r())};setTimeout(s,16)})",[*p,dx,dy])
+            g.wait_for_timeout(400);fly=all(fr(q).evaluate("!!demo.cn.g") for q in G);g.screenshot(path='th.png');g.wait_for_timeout(2200);v=[fr(q).evaluate(CN) for q in G];d=abs(v[0][0]-b0[0])+abs(v[0][1]-b0[1])
+            if fly:break
+        ok('동전 던지기',fly and v[0]==v[1]==v[2] and d>.8 and v[0][:2]!=[0,-1.4] and ((v[0][0])**2+(v[0][1]+1.4)**2)**.5<3.2,(b0,v[0],round(d,2),fly))
     # 사람 2초 누르기
     def person(g,w,ms):
         g.mouse.move(*at2(g,f"demo.npcs[{w}].home"));g.mouse.down();g.wait_for_timeout(ms);g.mouse.up();g.wait_for_timeout(300)

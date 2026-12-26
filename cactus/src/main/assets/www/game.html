@@ -560,7 +560,7 @@ function gone(conn){const w=conn.w;if(!w||links.get(w)!==conn)return;links.delet
 function fromGuest(conn,m){if(!m||typeof m!=='object')return;if(m.t==='hi')return conn.w?0:join(conn,m);
   const w=conn.w;if(!w||links.get(w)!==conn)return;conn.seen=Date.now();
   if(m.t==='d'){if(Number.isInteger(m.s)&&m.s>=0&&m.s<5&&on(seats[m.s]))hostDeck(m.s);return}
-  if(m.t==='c'){hostCoin(w);return}
+  if(m.t==='c'){hostCoin(w,m);return}
   if(m.t==='l'){hostSlide(w,m);return}
   if(m.t==='z'){hostDuel(w,m);return}
   if(m.t==='h'||m.t==='j'){if(Number.isInteger(m.i))(m.t==='h'?hostStick:hostPeel)(w,m.i);return}
@@ -628,7 +628,10 @@ const subj=w=>w===ME?'내가':josa(nameOf(w),'이','가');
 function setCoin(a){if(Array.isArray(a)&&fin(...a)){cn.x=cn.tx=a[0];cn.z=cn.tz=a[1];cn.f=a[2]?1:0;cn.g=null;cn.by=null}}
 const coinSnap=()=>cn.g?[cn.g.x,cn.g.z,cn.g.f]:[cn.tx,cn.tz,cn.f];
 const coinBusy=w=>cn.by!==null&&cn.by!==w&&performance.now()-cn.at<1500; // 다른 사람이 끌고 있는 중
-function hostCoin(w){if(cn.g||coinBusy(w))return;const m={t:'c',w,x:r4(cn.tx),z:r4(cn.tz),f:Math.random()<.5?1:0};flipCoin(m);cast(m)} // 놓인 자리에서 돈다
+// 누르면 놓인 자리에서 돌고, 휙 던지면(q: 놓은 곳과 속도) 그쪽으로 날아간다. 테두리에 닿으면 튕겨 돌아온다
+function hostCoin(w,q){if(cn.g||coinBusy(w))return;let x=cn.tx,z=cn.tz-CZ;
+  if(q&&fin(q.x,q.z,q.vx,q.vz)){const s=Math.hypot(q.vx,q.vz),k=Math.min(1,9/(s||1))*.42;x=q.x+q.vx*k;z=q.z-CZ+q.vz*k;const l=Math.hypot(x,z),m=R0-.5;if(l>m){const n=Math.max(.3,2*m-l)/l;x*=n;z*=n}}
+  const m={t:'c',w,x:r4(x),z:r4(z+CZ),f:Math.random()<.5?1:0};flipCoin(m);cast(m)}
 // 끌어서 옮기기. e: 놓음
 function hostSlide(w,m){if(!fin(m.x,m.z))return;if(cn.g||coinBusy(w)){if(m.e)post(links.get(w),{t:'l',w:-1,x:cn.tx,z:cn.tz,e:1});return}
   const l=Math.hypot(m.x,m.z-CZ),k=Math.min(1,(R0-.45)/(l||1)),o={t:'l',w,x:r4(m.x*k),z:r4(CZ+(m.z-CZ)*k),e:m.e?1:0};slide(o);cast(o,o.e?undefined:w)}
@@ -636,10 +639,13 @@ function slide({w,x,z,e}){cn.tx=x;cn.tz=z;cn.by=e?null:w;cn.at=performance.now()
 let cd=null; // 내가 누른 동전
 function coinTo(px,py){nd.set(px/W_*2-1,1-py/H_*2);ray.setFromCamera(nd,cam);const {origin:a,direction:d}=ray.ray;if(d.y>-.03)return;const s=(.2-a.y)/d.y;let x=a.x+d.x*s,z=a.z+d.z*s-CZ;const k=Math.min(1,(R0-.45)/(Math.hypot(x,z)||1));cn.tx=x*k;cn.tz=CZ+z*k}
 const slideOut=e=>{const m={t:'l',x:r4(cn.tx),z:r4(cn.tz),e};HOST?hostSlide(ME,m):(slide({...m,w:ME}),send(m))};
-function coinDown(e){if(cn.g||cd||coinBusy(ME))return;cd={id:e.pointerId,x:e.clientX,y:e.clientY,move:false,at:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+function coinDown(e){if(cn.g||cd||coinBusy(ME))return;cd={id:e.pointerId,x:e.clientX,y:e.clientY,move:false,at:0,vx:0,vz:0,t:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
 function coinMove(e){if(!cd.move){if(Math.hypot(e.clientX-cd.x,e.clientY-cd.y)<8)return;if(cn.g||coinBusy(ME)){cd=null;return}cd.move=true;snd(4600,.05,.4)}
-  coinTo(e.clientX,e.clientY);cn.by=ME;cn.at=performance.now();const n=performance.now();if(n-cd.at>66){cd.at=n;slideOut(0)}}
-function coinUp(e){const c=cd;cd=null;if(c.move)slideOut(1);else if(e.type==='pointerup')HOST?hostCoin(ME):send({t:'c'})}
+  const ox=cn.tx,oz=cn.tz,n=performance.now(),T=e.timeStamp,dt=Math.max(.008,(T-cd.t)/1000);coinTo(e.clientX,e.clientY);cn.by=ME;cn.at=n;
+  if(cd.t){const k=Math.min(1,dt*18);cd.vx+=((cn.tx-ox)/dt-cd.vx)*k;cd.vz+=((cn.tz-oz)/dt-cd.vz)*k}cd.t=T;
+  if(n-cd.at>66){cd.at=n;slideOut(0)}}
+function coinUp(e){const c=cd;cd=null;if(c.move&&e.type==='pointerup'&&e.timeStamp-c.t<90&&Math.hypot(c.vx,c.vz)>1.6){const q={t:'c',x:r4(cn.tx),z:r4(cn.tz),vx:r4(c.vx),vz:r4(c.vz)};HOST?hostCoin(ME,q):send(q)}
+  else if(c.move)slideOut(1);else if(e.type==='pointerup')HOST?hostCoin(ME):send({t:'c'})}
 function flipCoin({w,x,z,f}){if(cd){cd=null}cn.by=null;cn.tx=x;cn.tz=z;cn.g={w,x,z,f,t:0,x0:cn.x,z0:cn.z,f0:cn.f};dirty=true;snd(5200,.12,.6)}
 function coinTick(dt){const g=cn.g,q=1-Math.exp(-20*dt);if(!g){cn.x+=(cn.tx-cn.x)*q;cn.z+=(cn.tz-cn.z)*q}
   const held=cn.by!==null&&performance.now()-cn.at<1500;let x=cn.x,z=cn.z,a=cn.f?0:Math.PI,y=0,h=0;
@@ -723,7 +729,7 @@ if(NET){setInterval(stream,66);$('room').hidden=false;count();$('room').onclick=
   npcs[ME].set(mine);HOST?startHost():startGuest()}
 else{npcs[ME].set(mine);placeBtns();reset()}
 
-window.demo={cards,get ME(){return ME},get links(){return links},ask:askDeck,send,coin,cn,duels,hostCoin,HOST,btns,get ready(){return ready},get my(){return my},npcs,cam,R,get seats(){return seats},get yaw(){return yaw}};
+window.demo={cards,get ME(){return ME},get links(){return links},ask:askDeck,send,coin,cn,duels,hostCoin,hostSlide,HOST,btns,get ready(){return ready},get my(){return my},npcs,cam,R,get seats(){return seats},get yaw(){return yaw}};
 }
 </script>
 </body></html>
