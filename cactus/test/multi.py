@@ -86,7 +86,10 @@ try:
     fr(B).click('#heads button');fr(B).click('#peel');B.wait_for_timeout(1500);ok('다시 떼기',fr(B).evaluate("demo.my.length")==k and same(G))
     B.mouse.click(h[0],h[1]-30);B.wait_for_timeout(700);ok('짧게 누르면 안 뜸',fr(B).is_hidden('#zoom'));B.mouse.click(h[0],h[1]-60)
     fr(B).click('#cnt');B.wait_for_timeout(300);n=fr(B).evaluate("demo.my.length");ok('손패 목록',fr(B).evaluate("document.querySelectorAll('#hg canvas').length")==n and fr(B).inner_text('#cn')==f'손패 {n}장',fr(B).inner_text('#cn'))
-    fr(B).click('#hg button');ok('목록에서 자세히',fr(B).is_visible('#zoom'));B.mouse.click(15,200);B.wait_for_timeout(300);fr(B).click('#hx');ok('목록 닫힘',fr(B).is_hidden('#hl') and fr(B).is_hidden('#zoom'))
+    c0=fr(B).evaluate("demo.my[0].i");fr(B).click('#hg button',button='right');B.wait_for_timeout(300);ok('목록 우클릭 자세히',fr(B).is_visible('#zoom'));B.mouse.click(15,200);B.wait_for_timeout(400);ok('목록은 그대로',fr(B).is_visible('#hl') and fr(B).is_hidden('#zoom'))
+    bb=fr(B).locator('#hg button').first.bounding_box();B.mouse.move(bb['x']+20,bb['y']+20);B.mouse.down();B.wait_for_timeout(700);B.mouse.up();B.wait_for_timeout(200);ok('목록 꾹 누르기 자세히',fr(B).is_visible('#zoom') and fr(B).is_visible('#hl'));B.mouse.click(15,200);B.wait_for_timeout(400)
+    fr(B).click('#hg button:last-child');B.wait_for_timeout(900);m=fr(B).evaluate("[demo.my.length,demo.my.findIndex(c=>c.look),demo.my.filter(c=>c.look).length]");ok('목록에서 고르면 가운데로 올라옴',fr(B).is_hidden('#hl') and m==[n,(n-1)//2 if n%2 else m[1],1] and abs(m[1]-(n-1)/2)<=.5,m);B.screenshot(path='l9.png');ok('꺼낸 뒤 같음',same(G))
+    B.mouse.click(*at(B,"demo.my.find(c=>c.look)"));B.wait_for_timeout(500);ok('누르면 다시 내려감',fr(B).evaluate("demo.my.filter(c=>c.look).length")==0)
     # 하나 더 붙여 두고 재접속·저장까지 본다
     C.mouse.click(*at(C,U),button='right');C.wait_for_timeout(300);fr(C).click('#stick');C.wait_for_timeout(1500);ok('민수도 붙임',fr(A).evaluate("demo.npcs[2].head.length")==1 and same(G))
     h=at(C,"demo.my[0]");drag(C,(h[0],h[1]-30),(350,160))
@@ -99,6 +102,12 @@ try:
         if k==0:ok('동전 누르면 던져짐',fly)
         g.wait_for_timeout(2200);v=[fr(q).evaluate("[demo.cn.x,demo.cn.z,demo.cn.f]") for q in G];seen.add(v[0][2]);ok('동전 결과 같음',v[0]==v[1]==v[2],v[0])
     ok('동전 글자',all('던진 동전' in fr(q).inner_text('#toast') for q in G),[fr(q).inner_text('#toast') for q in G])
+    # 동전 옮기기: 끌면 이동만, 누르면 그 자리에서 돈다
+    CN="[demo.cn.tx,demo.cn.tz,demo.cn.f]"
+    for g,(dx,dy) in ((B,(70,-20)),(A,(-60,10))):
+        b0=fr(g).evaluate(CN);p=at2(g,"demo.coin.position");g.mouse.move(*p);g.mouse.down();g.mouse.move(p[0]+dx,p[1]+dy,steps=10);g.wait_for_timeout(300);mid=fr(C).evaluate("demo.cn.by");g.mouse.up();g.wait_for_timeout(1200)
+        v=[fr(q).evaluate(CN) for q in G];ok('동전 옮김',v[0]==v[1]==v[2] and abs(v[0][0]-b0[0])+abs(v[0][1]-b0[1])>.2 and v[0][2]==b0[2] and mid==fr(g).evaluate("demo.ME") and not fr(A).evaluate("!!demo.cn.g"),(b0,v))
+    b0=fr(C).evaluate(CN);C.mouse.click(*at2(C,"demo.coin.position"));C.wait_for_timeout(500);fly=fr(B).evaluate("!!demo.cn.g");C.wait_for_timeout(2000);v=[fr(q).evaluate(CN) for q in G];ok('누르면 제자리에서 돎',fly and v[0]==v[1]==v[2] and v[0][:2]==b0[:2],v[0])
     # 사람 2초 누르기
     def person(g,w,ms):
         g.mouse.move(*at2(g,f"demo.npcs[{w}].home"));g.mouse.down();g.wait_for_timeout(ms);g.mouse.up();g.wait_for_timeout(300)

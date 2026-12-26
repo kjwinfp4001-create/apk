@@ -329,8 +329,13 @@ const kindOf=c=>c.i<my_c.length?[COL[my_c[c.i].c][0],COL[my_c[c.i].c][1],my_c[c.
 function handList(){const G=new Map();for(const c of my){const [n,col,o]=kindOf(c);if(!G.has(o))G.set(o,{n,col,L:[]});G.get(o).L.push(c)}
   $('hn').textContent=`내 손패 ${my.length}장`;const B=$('hg'),y=B.scrollTop;B.textContent=my.length?'':'손패가 없어';
   [...G].sort((a,b)=>a[0]-b[0]).forEach(([,q])=>{const s=document.createElement('section'),h=document.createElement('h3'),d=document.createElement('div');h.style.background=q.col;h.append(Object.assign(document.createElement('span'),{textContent:q.n}),Object.assign(document.createElement('span'),{textContent:q.L.length+'장'}));
-    q.L.forEach(c=>{const b=document.createElement('button'),k=document.createElement('canvas');k.width=240;k.height=360;const x=k.getContext('2d');x.scale(.75,.75);x.imageSmoothingEnabled=false;c.face().map.paint(x);b.append(k);b.setAttribute('aria-label','자세히 보기');b.onclick=()=>{zoomT=0;view(c)};d.append(b)});
+    q.L.forEach(c=>{const b=document.createElement('button'),k=document.createElement('canvas');k.width=240;k.height=360;const x=k.getContext('2d');x.scale(.75,.75);x.imageSmoothingEnabled=false;c.face().map.paint(x);b.append(k);b.setAttribute('aria-label','손패 가운데로 꺼내기');
+      let t=0,big=false;const stop=()=>clearTimeout(t),zoom=()=>{big=true;zoomT=performance.now();view(c)}; // 꾹 누르기·우클릭은 자세히 보기
+      b.onpointerdown=e=>{big=false;stop();if(e.button===0)t=setTimeout(zoom,420)};b.onpointerup=b.onpointercancel=b.onpointerleave=stop;b.oncontextmenu=e=>{e.preventDefault();stop();if(!big)zoom()};
+      b.onclick=()=>{stop();if(!big)pull(c)};d.append(b)});
     s.append(h,d);B.append(s)});B.scrollTop=y}
+// 고른 카드를 손패 가운데로 옮기고 위로 올린다
+function pull(c){const i=my.indexOf(c);if(i<0)return;my.splice(i,1);my.splice(my.length>>1,0,c);my.forEach(o=>o.look=o===c);$('hl').hidden=true;snd(2600,.08,.5)}
 let shown='';
 function hudHand(){const k=my.map(c=>c.i).join();if(k===shown)return;shown=k;$('cn').textContent=`손패 ${my.length}장`;if(!$('hl').hidden)handList()}
 $('cnt').onclick=()=>{$('hl').hidden=false;handList();$('hg').scrollTop=0};$('hx').onclick=()=>$('hl').hidden=true;$('hl').onclick=e=>{if(e.target===$('hl'))$('hl').hidden=true};
@@ -345,7 +350,7 @@ cv.addEventListener('pointerdown',e=>{PT.x=e.clientX;PT.y=e.clientY;PT.on=true;
   if(e.button===2){const h=ray.intersectObjects(cards.map(c=>c.m))[0],c=h&&h.object.userData;if(canView(c)){zoomT=performance.now();view(c)}return}
   if(e.button>0)return;
   const bh=ray.intersectObjects([coin,...btns.filter(b=>b.visible),...cards.filter(c=>c.st!=='head'||!ghost(c)).map(c=>c.m)])[0];
-  if(bh&&bh.object===coin){if(!cn.g)HOST?hostCoin(ME):send({t:'c'});return}
+  if(bh&&bh.object===coin){coinDown(e);return}
   if(bh&&bh.object.userData.deck){askDeck(bh.object.userData.s);return}
   let c=(ray.intersectObjects(cards.filter(free).map(c=>c.m))[0]||{object:{}}).object.userData;
   const who=!c&&ray.intersectObjects(npcs.filter(p=>p.live&&p.w!==ME).map(p=>p.m))[0]; // 사람을 2초 누르면 메뉴
@@ -364,9 +369,9 @@ const free=c=>c.st!=='held'&&c.st!=='head'&&c.st!=='npc'&&c.st!=='far'&&(c.own==
 function take(c){if(c.own!==ME){c.own=ME;c.hid=false;net({t:'g',i:c.i})}}
 function lift(g){const c=g.c;g.move=true;take(c);if(c.st==='hand'){my.splice(my.indexOf(c),1);c.up=true;hud()}
   c.st='held';c.g=g;c.v.set(0,0,0);snd(2600,.07,.5);if(navigator.vibrate)try{navigator.vibrate(8)}catch(_){}step(1)}
-cv.addEventListener('pointermove',e=>{if(ph&&ph.id===e.pointerId&&Math.hypot(e.clientX-ph.x,e.clientY-ph.y)>10)endPh();PT.x=e.clientX;PT.y=e.clientY;PT.on=true;if(hold&&hold.id===e.pointerId&&!hold.on&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10)endHold();if(looks.has(e.pointerId)){const [x,y]=looks.get(e.pointerId);looks.set(e.pointerId,[e.clientX,e.clientY]);yawT=cl(yawT+(e.clientX-x)/W_*hf*1.5,-YM,YM);ptT=cl(ptT+(e.clientY-y)/H_*cam.fov/57.3*1.5,PD,PU);return}const g=grabs.get(e.pointerId);if(!g)return;g.x=e.clientX;g.y=e.clientY;
+cv.addEventListener('pointermove',e=>{if(cd&&cd.id===e.pointerId){PT.x=e.clientX;PT.y=e.clientY;coinMove(e);return}if(ph&&ph.id===e.pointerId&&Math.hypot(e.clientX-ph.x,e.clientY-ph.y)>10)endPh();PT.x=e.clientX;PT.y=e.clientY;PT.on=true;if(hold&&hold.id===e.pointerId&&!hold.on&&Math.hypot(e.clientX-hold.x,e.clientY-hold.y)>10)endHold();if(looks.has(e.pointerId)){const [x,y]=looks.get(e.pointerId);looks.set(e.pointerId,[e.clientX,e.clientY]);yawT=cl(yawT+(e.clientX-x)/W_*hf*1.5,-YM,YM);ptT=cl(ptT+(e.clientY-y)/H_*cam.fov/57.3*1.5,PD,PU);return}const g=grabs.get(e.pointerId);if(!g)return;g.x=e.clientX;g.y=e.clientY;
   if(!g.move&&Math.hypot(g.x-g.x0,g.y-g.y0)>7){if(!free(g.c)){grabs.delete(e.pointerId);return}lift(g)}});
-const drop=e=>{if(ph&&ph.id===e.pointerId)endPh();if(hold&&hold.id===e.pointerId)endHold();if(e.pointerType!=='mouse')PT.on=false;if(looks.delete(e.pointerId))return;const g=grabs.get(e.pointerId);if(!g)return;grabs.delete(e.pointerId);cv.style.cursor='grab';const c=g.c;
+const drop=e=>{if(cd&&cd.id===e.pointerId){if(e.pointerType!=='mouse')PT.on=false;coinUp(e);return}if(ph&&ph.id===e.pointerId)endPh();if(hold&&hold.id===e.pointerId)endHold();if(e.pointerType!=='mouse')PT.on=false;if(looks.delete(e.pointerId))return;const g=grabs.get(e.pointerId);if(!g)return;grabs.delete(e.pointerId);cv.style.cursor='grab';const c=g.c;
   if(!g.move){if(e.type==='pointerup'&&performance.now()-g.t0<450){
       if(c.st==='hand')c.look=!c.look;
       else if(c.st==='rest'&&c.own===null){take(c);c.up=!c.up;c.v.set(0,2.3,0);c.st='flip';c.t=0;snd(1800,.08,.5)}
@@ -556,6 +561,7 @@ function fromGuest(conn,m){if(!m||typeof m!=='object')return;if(m.t==='hi')retur
   const w=conn.w;if(!w||links.get(w)!==conn)return;conn.seen=Date.now();
   if(m.t==='d'){if(Number.isInteger(m.s)&&m.s>=0&&m.s<5&&on(seats[m.s]))hostDeck(m.s);return}
   if(m.t==='c'){hostCoin(w);return}
+  if(m.t==='l'){hostSlide(w,m);return}
   if(m.t==='z'){hostDuel(w,m);return}
   if(m.t==='h'||m.t==='j'){if(Number.isInteger(m.i))(m.t==='h'?hostStick:hostPeel)(w,m.i);return}
   if(m.t==='m'){const n=Date.now();if(Number.isInteger(m.i)&&n-(conn.mx||0)>110){conn.mx=n;hostMix(m.i)}return}
@@ -588,6 +594,7 @@ function fromHost(m){if(!m||typeof m!=='object')return;
   if(m.t==='u'){who(m.u);sit();count();return}
   if(m.t==='d'){moveDeck(m);seq=Math.max(seq,m.o+m.ids.length);return}
   if(m.t==='c'){flipCoin(m);return}
+  if(m.t==='l'){if(m.w!==ME||!cd)slide(m);return}
   if(m.t==='z'){onDuel(m);return}
   if(m.t==='h'){stickOn(m.w,m.i);return}
   if(m.t==='j'){peelOff(m.w,m.i);return}
@@ -615,20 +622,32 @@ function stopNet(){keep();stopped=true;if(peer){const p=peer;setTimeout(()=>p.de
 /* ---------- 동전 ---------- */
 const coinTex=f=>{const t=new THREE.CanvasTexture(coinArt(f));t.magFilter=THREE.NearestFilter;t.center.set(.5,.5);t.rotation=Math.PI/2;return new THREE.MeshLambertMaterial({map:t})};
 const coin=new THREE.Mesh(new THREE.CylinderGeometry(.27,.27,.05,20),[new THREE.MeshLambertMaterial({color:'#b07a1a'}),coinTex(1),coinTex(0)]);coin.castShadow=true;S.add(coin);
-const cn={x:.75,z:CZ,f:1,g:null,y:0}; // f: 1 앞면 0 뒷면, g: 던지는 중
+const cn={x:.75,z:CZ,tx:.75,tz:CZ,f:1,g:null,y:0,by:null,at:0}; // f: 1 앞면 0 뒷면, g: 도는 중, tx·tz: 옮겨 갈 곳, by: 끌고 있는 사람
 const josa=(s,a,b)=>{const c=s.charCodeAt(s.length-1);return s+(c>=0xac00&&c<=0xd7a3&&(c-0xac00)%28?a:b)};
 const subj=w=>w===ME?'내가':josa(nameOf(w),'이','가');
-function setCoin(a){if(Array.isArray(a)&&fin(...a)){cn.x=a[0];cn.z=a[1];cn.f=a[2]?1:0;cn.g=null}}
-const coinSnap=()=>cn.g?[cn.g.x,cn.g.z,cn.g.f]:[cn.x,cn.z,cn.f];
-function hostCoin(w){if(cn.g)return;let x,z;for(let k=0;k<30;k++){const a=Math.random()*Math.PI*2,r=.1+Math.random()*.95;x=Math.sin(a)*r;z=CZ+Math.cos(a)*r; // 누구 손패에도 안 가리게 가운데 쪽, 되도록 카드 없는 곳
-    if(!cards.some(c=>c.st==='rest'&&Math.hypot(c.p.x-x,c.p.z-z)<.75))break}
-  const m={t:'c',w,x:r4(x),z:r4(z),f:Math.random()<.5?1:0};flipCoin(m);cast(m)}
-function flipCoin({w,x,z,f}){cn.g={w,x,z,f,t:0,x0:cn.x,z0:cn.z,f0:cn.f};dirty=true;snd(5200,.12,.6)}
-function coinTick(dt){const g=cn.g;let x=cn.x,z=cn.z,a=cn.f?0:Math.PI,y=0,h=0;
+function setCoin(a){if(Array.isArray(a)&&fin(...a)){cn.x=cn.tx=a[0];cn.z=cn.tz=a[1];cn.f=a[2]?1:0;cn.g=null;cn.by=null}}
+const coinSnap=()=>cn.g?[cn.g.x,cn.g.z,cn.g.f]:[cn.tx,cn.tz,cn.f];
+const coinBusy=w=>cn.by!==null&&cn.by!==w&&performance.now()-cn.at<1500; // 다른 사람이 끌고 있는 중
+function hostCoin(w){if(cn.g||coinBusy(w))return;const m={t:'c',w,x:r4(cn.tx),z:r4(cn.tz),f:Math.random()<.5?1:0};flipCoin(m);cast(m)} // 놓인 자리에서 돈다
+// 끌어서 옮기기. e: 놓음
+function hostSlide(w,m){if(!fin(m.x,m.z))return;if(cn.g||coinBusy(w)){if(m.e)post(links.get(w),{t:'l',w:-1,x:cn.tx,z:cn.tz,e:1});return}
+  const l=Math.hypot(m.x,m.z-CZ),k=Math.min(1,(R0-.45)/(l||1)),o={t:'l',w,x:r4(m.x*k),z:r4(CZ+(m.z-CZ)*k),e:m.e?1:0};slide(o);cast(o,o.e?undefined:w)}
+function slide({w,x,z,e}){cn.tx=x;cn.tz=z;cn.by=e?null:w;cn.at=performance.now();dirty=true;if(e)snd(3900,.06,.45)}
+let cd=null; // 내가 누른 동전
+function coinTo(px,py){nd.set(px/W_*2-1,1-py/H_*2);ray.setFromCamera(nd,cam);const {origin:a,direction:d}=ray.ray;if(d.y>-.03)return;const s=(.2-a.y)/d.y;let x=a.x+d.x*s,z=a.z+d.z*s-CZ;const k=Math.min(1,(R0-.45)/(Math.hypot(x,z)||1));cn.tx=x*k;cn.tz=CZ+z*k}
+const slideOut=e=>{const m={t:'l',x:r4(cn.tx),z:r4(cn.tz),e};HOST?hostSlide(ME,m):(slide({...m,w:ME}),send(m))};
+function coinDown(e){if(cn.g||cd||coinBusy(ME))return;cd={id:e.pointerId,x:e.clientX,y:e.clientY,move:false,at:0};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+function coinMove(e){if(!cd.move){if(Math.hypot(e.clientX-cd.x,e.clientY-cd.y)<8)return;if(cn.g||coinBusy(ME)){cd=null;return}cd.move=true;snd(4600,.05,.4)}
+  coinTo(e.clientX,e.clientY);cn.by=ME;cn.at=performance.now();const n=performance.now();if(n-cd.at>66){cd.at=n;slideOut(0)}}
+function coinUp(e){const c=cd;cd=null;if(c.move)slideOut(1);else if(e.type==='pointerup')HOST?hostCoin(ME):send({t:'c'})}
+function flipCoin({w,x,z,f}){if(cd){cd=null}cn.by=null;cn.tx=x;cn.tz=z;cn.g={w,x,z,f,t:0,x0:cn.x,z0:cn.z,f0:cn.f};dirty=true;snd(5200,.12,.6)}
+function coinTick(dt){const g=cn.g,q=1-Math.exp(-20*dt);if(!g){cn.x+=(cn.tx-cn.x)*q;cn.z+=(cn.tz-cn.z)*q}
+  const held=cn.by!==null&&performance.now()-cn.at<1500;let x=cn.x,z=cn.z,a=cn.f?0:Math.PI,y=0,h=0;
   if(g){g.t+=dt;const u=Math.min(1,g.t/1.25);x=g.x0+(g.x-g.x0)*u;z=g.z0+(g.z-g.z0)*u;h=4*u*(1-u)*1.9;a=(g.f0?0:Math.PI)+u*(Math.PI*12+(g.f===g.f0?0:Math.PI));
     if(u>=1){cn.x=g.x;cn.z=g.z;cn.f=g.f;cn.g=null;a=cn.f?0:Math.PI;snd(4300,.16,.6);toast(`${subj(g.w)} 던진 동전: ${g.f?'앞':'뒷'}면!`,3000)}}
   for(const c of cards)if(c.st==='rest'&&Math.hypot(c.p.x-x,c.p.z-z)<.52)y=Math.max(y,c.p.y+TH); // 카드 위에 얹힌다
-  cn.y+=(y-cn.y)*(1-Math.exp(-14*dt));coin.position.set(x,Math.max(h,cn.y)+.026,z);coin.rotation.set(a,yb,0,'YXZ');return !!g}
+  if(held)y+=.22;
+  cn.y+=(y-cn.y)*(1-Math.exp(-14*dt));coin.position.set(x,Math.max(h,cn.y)+.026,z);coin.rotation.set(a,yb,0,'YXZ');return !!g||held||Math.abs(cn.tx-cn.x)+Math.abs(cn.tz-cn.z)>.001||Math.abs(y-cn.y)>.002}
 
 /* ---------- 플레이어 메뉴: 2초 누르고 있기 ---------- */
 let ph=null,pmW=-1;const endPh=()=>{if(ph){clearTimeout(ph.t);ph=null}};
