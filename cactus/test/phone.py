@@ -25,7 +25,24 @@ subprocess.run(['adb','logcat','-c'])
 sh('am','start','-n','com.example.cactustable/.MainActivity');time.sleep(12);shot('1-home')
 ok=tap('방 만들기');time.sleep(3);shot('2-make');ok=tap('새 방 열기') and ok;time.sleep(20);shot('3-room')
 rot='mCurrentRotation=ROTATION_90' in sh('dumpsys','window') or 'mCurrentRotation=ROTATION_270' in sh('dumpsys','window')
-x=ui();code=re.search(r'방 [A-Z0-9]{6} · \d명',x);print('가로',rot,'방',code and code.group(0));print('열림 알림' , '방 열림' in x)
-log=subprocess.run(['adb','logcat','-d','-s','chromium:*','AndroidRuntime:E'],capture_output=True,text=True).stdout;open('phone/log.txt','w').write(log);print(log[-2500:])
-sh('input','keyevent','4');time.sleep(3);shot('4-back');ask='정말 나가겠습니까' in ui();print('뒤로 확인창',ask)
-sys.exit(0 if ok and rot and code and ask and 'FATAL' not in log else 1)
+# 게임은 계속 움직여서 화면 글자를 못 읽으므로 웹 화면에 직접 물어본다
+import json,urllib.request,websocket
+pid=sh('pidof','com.example.cactustable').strip();subprocess.run(['adb','forward','tcp:9333',f'localabstract:webview_devtools_remote_{pid}'])
+page=json.load(urllib.request.urlopen('http://127.0.0.1:9333/json'))[0]
+ws=websocket.create_connection(page['webSocketDebuggerUrl'],suppress_origin=True,timeout=20)
+def js(e):
+    ws.send(json.dumps({'id':1,'method':'Runtime.evaluate','params':{'expression':e,'returnByValue':True}}))
+    while True:
+        m=json.loads(ws.recv())
+        if m.get('id')==1:return m['result']['result'].get('value')
+F="document.querySelector('iframe').contentDocument"
+code=js(F+".getElementById('rt').textContent");toast=js(F+".getElementById('toast').textContent");size=js("innerWidth+'x'+innerHeight")
+print('가로',rot,size,'|',code,'|',toast,'| 카드',js("document.querySelector('iframe').contentWindow.demo.cards.length"))
+sh('input','keyevent','4');time.sleep(3);shot('4-back');ask=js(F+".getElementById('ask').hidden")is False;print('뒤로 확인창',ask)
+js(F+".getElementById('yes').click()");time.sleep(4);shot('5-out');back='mCurrentRotation=ROTATION_0' in sh('dumpsys','window');print('나오면 세로',back)
+log=subprocess.run(['adb','logcat','-d','-s','chromium:*','AndroidRuntime:E'],capture_output=True,text=True).stdout;print(log[-2000:])
+import base64,io
+from PIL import Image
+for n in ('1-home','3-room','4-back'):
+    m=Image.open(f'phone/{n}.png').convert('RGB');m.thumbnail((620,620));o=io.BytesIO();m.save(o,'JPEG',quality=45);print('IMG',n,base64.b64encode(o.getvalue()).decode())
+sys.exit(0 if ok and rot and code and '방 열림' in (toast or '') and ask and back and 'FATAL' not in log else 1)

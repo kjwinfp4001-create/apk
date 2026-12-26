@@ -35,6 +35,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: apk }
       - run: |
+          pip install -q pillow websocket-client
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -58,6 +59,7 @@ jobs:
           ./dist/CactusTable.exe || true
           for i in $(seq 1 60); do [ -f out/result.json ] && break; sleep 2; done
           cat out/result.json && grep -q '"cards":36' out/result.json && grep -q '방 열림' out/result.json
+          python -m pip install -q pillow && python -c "from PIL import Image;import io,base64;m=Image.open('out/room.png').convert('RGB');m.thumbnail((640,640));o=io.BytesIO();m.save(o,'JPEG',quality=45);print('IMG exe',base64.b64encode(o.getvalue()).decode())"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: exe-test, path: "cactus/pc/out/*.*" }
