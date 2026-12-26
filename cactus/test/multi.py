@@ -40,8 +40,11 @@ try:
             if len(g.frames)>1 and fr(g).evaluate("()=>!!(window.demo&&demo.ready)"):return True
             time.sleep(.5)
         print('wait',fr(g).inner_text('#wm'));return False
-    B=mk('지원',{'gl':2,'bd':2});enter(B);ok('참가1',ready(B));C=mk('민수',{'bd':1});enter(C);ok('참가2',ready(C))
-    G=[A,B,C];ok('처음 상태 같음',same(G));ok('번호',[fr(g).evaluate("demo.ME") for g in G]==[0,1,2])
+    vis=lambda g:fr(g).evaluate("()=>[demo.btns.filter(b=>b.visible).length,demo.npcs.filter(p=>p.m.visible).length]")
+    where=lambda g:fr(g).evaluate("()=>demo.btns.filter(b=>b.visible).map(b=>[+b.position.x.toFixed(1),+b.position.z.toFixed(1)]).join('/')")
+    ok('혼자면 버튼 1개, 인형 없음',vis(A)==[1,0],vis(A));A.screenshot(path='n1.png')
+    B=mk('지원',{'gl':2,'bd':2});enter(B);ok('참가1',ready(B));A.wait_for_timeout(1500);ok('둘이면 버튼 2개',vis(A)==[2,1] and vis(B)==[2,1]);A.screenshot(path='n2.png');C=mk('민수',{'bd':1});enter(C);ok('참가2',ready(C))
+    G=[A,B,C];A.wait_for_timeout(1500);ok('셋이면 버튼 3개, 위치 같음',all(vis(g)==[3,2] for g in G) and len({where(g) for g in G})==1,[where(g) for g in G]);A.screenshot(path='n3.png');ok('처음 상태 같음',same(G));ok('번호',[fr(g).evaluate("demo.ME") for g in G]==[0,1,2])
     ok('방장 버튼 숨김',fr(B).is_hidden('#edit') and fr(B).is_hidden('#reset') and fr(B).is_hidden('#seat'))
     fr(A).click('#cog');fr(A).click('#reset');A.wait_for_timeout(1500);ok('다시 놓기 후 3장씩',[fr(g).evaluate("demo.my.length") for g in G]==[3,3,3]);ok('같음',same(G))
     at=lambda g,s:fr(g).evaluate("s=>{const c=eval(s);const v=c.p.clone().project(demo.cam);return [(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]}",s)
@@ -76,7 +79,7 @@ try:
     # 카드 만들기
     fr(A).click('#cog');fr(A).click('#edit');fr(A).fill('#txt','새 카드:효과 테스트');fr(A).click('#add');fr(A).click('#done');A.wait_for_timeout(2000);ok('추가 카드 전달',fr(C).evaluate("demo.cards.length")==37);ok('추가 후 같음',same(G))
     # 재접속
-    hb=fr(B).evaluate("demo.my.map(c=>c.i).join()");B.reload();A.wait_for_timeout(1500);ok('나감 표시',fr(A).evaluate("!demo.npcs[1].live"));enter(B);ok('재접속',ready(B));ok('손패 복구',fr(B).evaluate("demo.my.map(c=>c.i).join()")==hb and fr(B).evaluate("demo.ME")==1);ok('재접속 같음',same(G))
+    hb=fr(B).evaluate("demo.my.map(c=>c.i).join()");B.reload();A.wait_for_timeout(1500);ok('나감 표시',vis(A)==[2,1] and vis(C)==[2,1]);enter(B);ok('재접속',ready(B));ok('손패 복구',fr(B).evaluate("demo.my.map(c=>c.i).join()")==hb and fr(B).evaluate("demo.ME")==1);ok('재접속 같음',same(G))
     # 방장 껐다 켜기
     before=fr(A).evaluate(S);se=fr(A).evaluate("demo.seats");A.wait_for_timeout(2000);A.reload();A.click('[data-go=make]');A.wait_for_timeout(300);A.screenshot(path='rooms.png');A.click('#rooms .y');A.wait_for_timeout(4000)
     ok('방 저장 복구',[a[0] for a in fr(A).evaluate(S)]==[a[0] for a in before] and fr(A).evaluate("demo.seats")==se)
