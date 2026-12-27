@@ -128,7 +128,8 @@ object Dsp {
     fun writeWav(f: java.io.File, ch: List<FloatArray>, sr: Int) {
         val n = ch[0].size; val c = ch.size
         java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(f), 1 shl 16)).use { o ->
-            fun i4(v: Int) = o.writeInt(Integer.reverseBytes(v)); fun i2(v: Int) { o.writeByte(v and 255); o.writeByte(v shr 8 and 255) }
+            fun i4(v: Int) { o.writeInt(Integer.reverseBytes(v)) }
+            fun i2(v: Int) { o.writeByte(v and 255); o.writeByte(v shr 8 and 255) }
             o.writeBytes("RIFF"); i4(36 + n * c * 2); o.writeBytes("WAVEfmt "); i4(16); i2(1); i2(c); i4(sr); i4(sr * c * 2); i2(c * 2); i2(16); o.writeBytes("data"); i4(n * c * 2)
             for (i in 0 until n) for (q in ch) i2((q[i].coerceIn(-1f, 1f) * 32767).toInt())
         }

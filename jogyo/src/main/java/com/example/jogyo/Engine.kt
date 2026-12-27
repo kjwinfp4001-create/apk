@@ -54,7 +54,8 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
         val pk = v.maxOf { abs(it) }.coerceAtLeast(1e-3f); for (i in v.indices) v[i] *= .7f / pk
         open("se.onnx").use { s -> val a = FloatArray(256); var n = 0; val len = SR * 10; var p = 0
             while (p < v.size) { check(); var e = min(v.size, p + len); if (v.size - e < SR * 3) e = v.size; t(v.copyOfRange(p, e), 1, (e - p).toLong()).use { i -> s.run(mapOf("y" to i)).use { q -> val b = (q[0] as OnnxTensor).floatBuffer; for (k in a.indices) a[k] += b.get(k) } }; n++; p = e }
-            for (k in a.indices) a[k] /= n; return a }
+            for (k in a.indices) { a[k] = a[k] / n }
+            return a }
     }
     /** 22050Hz 소리를 tgt 목소리로. 음높이·박자·발음은 그대로 */
     fun convert(x: FloatArray, src: FloatArray, tgt: FloatArray, tau: Float, prog: (Float) -> Unit): FloatArray {
