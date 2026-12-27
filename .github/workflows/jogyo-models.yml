@@ -1,0 +1,34 @@
+name: 자동 조교 AI 모델 준비
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/export.py", ".github/workflows/jogyo-models.yml"]
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q onnx onnxruntime numpy scipy librosa
+          git clone -q https://github.com/myshell-ai/OpenVoice && git -C OpenVoice checkout -q 74a1d147b17a8c3092dd5430504bd83ef6c7eb23
+          B=https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/main/converter
+          curl -fsSL -o checkpoint.pth $B/checkpoint.pth; curl -fsSL -o config.json $B/config.json
+          python jogyo/tools/export.py
+          curl -fsSL -o sep.onnx https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx
+          python -c "import onnx;m=onnx.load('sep.onnx');print(m.metadata_props,m.graph.input,m.graph.output)"
+          ls -l *.onnx; sha256sum *.onnx
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jogyo-models
+          name: "자동 조교 AI 모델"
+          prerelease: true
+          make_latest: "false"
+          body: "음색 변환: OpenVoice V2 (MyShell, MIT). 반주 분리: UVR MDX-Net 9482 (Ultimate Vocal Remover)."
+          files: |
+            se.onnx
+            conv.onnx
+            sep.onnx
