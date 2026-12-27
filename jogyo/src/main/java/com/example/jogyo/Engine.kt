@@ -84,12 +84,17 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
     fun song(l: FloatArray, r: FloatArray, voice22: FloatArray, acapella: Boolean, oct: Int, tau: Float, say: (String, Float) -> Unit): List<FloatArray> {
         say("내 목소리 배우는 중", 0f); val me = feature(voice22)
         val vo = if (acapella) listOf(l.copyOf(), r.copyOf()) else separate(l, r) { say("반주와 목소리 나누는 중", it) }
-        var m = Dsp.resample(FloatArray(l.size) { (vo[0][it] + vo[1][it]) / 2 }, 44100, SR)
-        val up = when (oct) { 2 -> .5f; 3 -> 2f; 1 -> 1f; else -> { val a = Dsp.median(Dsp.pitch(voice22.copyOf(min(voice22.size, SR * 20)), SR, 220)); val b = Dsp.median(Dsp.pitch(m, SR, 220) { say("음높이 맞추는 중", it) }); check(); if (a > 0 && b > 0) 2f.pow(((12 * log2(a / b) + 4) / 12).roundToInt().coerceIn(-1, 1)) else 1f } }
-        val src0 = m; if (up != 1f) { say("한 옥타브 옮기는 중", 0f); m = Dsp.shift(m, SR, Dsp.pitch(m, SR, 110) { say("한 옥타브 옮기는 중", it) }, 110, up) }
-        check(); val src = feature(m); check()
-        val c = Dsp.resample(convert(m, src, me, tau) { say("내 목소리로 바꾸는 중", it) }, SR, 44100); say("합치는 중", 1f)
-        val fix = run { var a = 0.0; var b = 0.0; for (v in src0) a += v * v; for (v in m) b += v * v; sqrt((a + 1e-9) / (b + 1e-9)).toFloat().coerceIn(.3f, 3f) }
+        val m = Dsp.resample(FloatArray(l.size) { (vo[0][it] + vo[1][it]) / 2 }, 44100, SR); val hop = 110
+        val mine = Dsp.median(Dsp.pitch(voice22.copyOf(min(voice22.size, SR * 20)), SR, 220)); check()
+        val f = Dsp.pitch(m, SR, hop) { say("멜로디 읽는 중", it) }; check(); val b = Dsp.median(f)
+        val up = when (oct) { 1 -> 1f; 2 -> .5f; 3 -> 2f; else -> if (mine > 0 && b > 0) 2f.pow(((12 * log2(mine / b) + 4) / 12).roundToInt().coerceIn(-1, 1)) else 1f }
+        val src = feature(m); check()
+        val y = convert(m, src, me, tau) { say("내 목소리로 바꾸는 중", it) }; check()
+        // AI가 음높이를 내 평소 목소리 쪽으로 끌고 가므로, 원래 멜로디로 다시 맞춤
+        val fy = Dsp.pitch(y, SR, hop) { say("음정 맞추는 중", it) }; check()
+        val z = Dsp.shift(y, SR, fy, hop, FloatArray(f.size) { f[it] * up })
+        val c = Dsp.resample(z, SR, 44100); say("합치는 중", 1f)
+        val fix = run { var q = 0.0; var w = 0.0; for (v in m) q += v * v; for (v in z) w += v * v; sqrt((q + 1e-9) / (w + 1e-9)).toFloat().coerceIn(.3f, 3f) }
         val out = List(2) { ch -> val x = if (ch == 0) l else r; FloatArray(l.size) { i -> (if (acapella) 0f else x[i] - vo[ch][i]) + (if (i < c.size) c[i] * fix else 0f) } }
         val pk = out.maxOf { q -> q.maxOf { abs(it) } }; if (pk > .98f) for (q in out) for (i in q.indices) q[i] *= .98f / pk
         return out

@@ -26,7 +26,7 @@ jobs:
           export M=$PWD/m OUT=$PWD/out
           for k in "s1 r1" "s1 r2" "s2 r3" "s2 r4"; do set -- $k; echo "== $k"; ../jogyo/tools/enginetest/build/install/t/bin/t $1.wav $2.wav 0 _$1$2; done 2>&1 | tee log.txt
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q resemblyzer librosa matplotlib "setuptools<81"
-          python ../jogyo/tools/enginetest/sim.py 2>&1 | tee -a log.txt
+          TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 python ../jogyo/tools/enginetest/sim.py 2>&1 | tee -a log.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: jogyo-test, path: "w/log.txt\nw/spec.png", retention-days: 3 }

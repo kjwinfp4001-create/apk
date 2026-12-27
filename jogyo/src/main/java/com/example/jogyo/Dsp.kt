@@ -105,13 +105,18 @@ object Dsp {
     }
     fun median(f0: FloatArray): Float { val v = f0.filter { it > 0 }.toFloatArray(); return if (v.isEmpty()) 0f else pct(v, .5) }
 
-    /** 박자·목소리 색은 두고 음높이만 ratio 배 (PSOLA) */
-    fun shift(x: FloatArray, sr: Int, f0: FloatArray, hop: Int, ratio: Float): FloatArray {
+    /** 박자·목소리 색은 두고 음높이만 바꿈 (PSOLA). want = 원하는 음높이, 0 이면 바로 앞 비율 유지 */
+    fun shift(x: FloatArray, sr: Int, f0: FloatArray, hop: Int, want: FloatArray): FloatArray {
         val n = x.size; val T = f0.size; val y = FloatArray(n); val k = (1 - exp(-2 * PI * 900 / sr)).toFloat(); var a = 0f; var b = 0f
         for (i in 0 until n) { a += k * (x[i] - a); b += k * (a - b); y[i] = b }
         val out = FloatArray(n)
         fun add(P: Double, c: Double, half: Double, w: Float) { var i = ceil(P - half).toInt(); while (i < P + half) { val s = c + (i - P); val q = floor(s).toInt(); if (i in 0 until n && q >= 0 && q + 1 < n) { val fr = (s - q).toFloat(); out[i] += w * (.5 + .5 * cos(PI * (i - P) / half)).toFloat() * (x[q] * (1 - fr) + x[q + 1] * fr) }; i++ } }
         val g = sr * .005; var P = 0.0; var t = 0
+        // 프레임마다 비율을 구해 부드럽게
+        val raw = FloatArray(T) { i -> if (f0[i] > 0 && i < want.size && want[i] > 0) ln(want[i] / f0[i]).coerceIn(-1.1f, 1.1f) else Float.NaN }
+        val md = raw.filter { !it.isNaN() }.toFloatArray().let { if (it.isEmpty()) 0f else pct(it, .5) }; var last = md
+        for (i in 0 until T) if (raw[i].isNaN()) raw[i] = last else last = raw[i]
+        val rat = FloatArray(T) { i -> var q = 0f; var c = 0; for (z in max(0, i - 2)..min(T - 1, i + 2)) { q += raw[z]; c++ }; exp(q / c) }
         while (t < T) {
             if (f0[t] <= 0f) { val e = (t + 1) * hop; while (P < e) { add(P, P, g, 1f); P += g }; t++; continue }
             var u = t; while (u < T && f0[u] > 0f) u++
@@ -119,7 +124,7 @@ object Dsp {
             var c = s; for (i in s until min(e, s + (sr / f0[t]).toInt())) if (y[i] > y[c]) c = i
             while (c < e) { val p = sr / f0[min(u - 1, c / hop)].toDouble(); pos.add(c); per.add(p); val q = c + p; var bi = q.toInt(); var bv = -9f; for (i in (q - p * .18).toInt()..(q + p * .18).toInt()) if (i < n) { val v = y[i] - (abs(i - q) / p * .02).toFloat(); if (v > bv) { bv = v; bi = i } }; c = max(bi, c + 1) }
             var j = 0
-            while (P < e && pos.isNotEmpty()) { while (j + 1 < pos.size && abs(pos[j + 1] - P) <= abs(pos[j] - P)) j++; val ps = per[j]; val po = ps / ratio; add(P, pos[j].toDouble(), ps, sqrt(min(2.0, po / ps)).toFloat()); P += po }
+            while (P < e && pos.isNotEmpty()) { while (j + 1 < pos.size && abs(pos[j + 1] - P) <= abs(pos[j] - P)) j++; val ps = per[j]; val po = ps / rat[min(T - 1, (P / hop).toInt())]; add(P, pos[j].toDouble(), ps, sqrt(min(2.0, po / ps)).toFloat()); P += po }
             t = u
         }
         return out
