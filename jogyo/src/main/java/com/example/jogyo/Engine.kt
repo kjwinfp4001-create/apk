@@ -6,7 +6,7 @@ import java.util.Random
 import kotlin.math.*
 
 /** 폰 안에서 도는 AI: 반주 분리(MDX-Net) + 음색 변환(OpenVoice V2) */
-class Engine(private val model: (String) -> String, private val threads: Int = 4) {
+class Engine(private val model: (String) -> java.nio.ByteBuffer, private val threads: Int = 4) {
     var stop = false
     class Stopped : Exception("멈춤")
     private val env = OrtEnvironment.getEnvironment()
@@ -50,7 +50,7 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
     private val N = 1024; private val H = 256; private val P = (N - H) / 2
     /** 22050Hz 목소리 → 목소리 특징 256개 */
     fun feature(x22: FloatArray): FloatArray {
-        val v = Dsp.voicedOnly(x22, SR, 40); require(v.size > SR * 2) { "목소리가 너무 짧아. 3초 넘게 필요해." }
+        val o = Dsp.voicedOnly(x22, SR, 40); require(o.size > SR / 4) { "목소리를 못 찾았어." }; val v = if (o.size >= SR * 3) o else FloatArray(SR * 3) { o[it % o.size] }
         val pk = v.maxOf { abs(it) }.coerceAtLeast(1e-3f); for (i in v.indices) v[i] *= .7f / pk
         open("se.onnx").use { s -> val a = FloatArray(256); var n = 0; val len = SR * 10; var p = 0
             while (p < v.size) { check(); var e = min(v.size, p + len); if (v.size - e < SR * 3) e = v.size; t(v.copyOfRange(p, e), 1, (e - p).toLong()).use { i -> s.run(mapOf("y" to i)).use { q -> val b = (q[0] as OnnxTensor).floatBuffer; for (k in a.indices) a[k] += b.get(k) } }; n++; p = e }
@@ -80,7 +80,7 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
         prog(1f); return out
     }
 
-    var push = .5f; var passes = 1; var eq = .7f
+    var push = .6f; var passes = 2; var eq = .8f
     /** 더 닮게: 원래 가수에서 나 쪽으로 조금 더 밀고, 필요하면 두 번 돌리고, 평균 음색을 맞춤 */
     fun toMe(x: FloatArray, voice22: FloatArray, me: FloatArray, tau: Float, say: (Float) -> Unit): FloatArray {
         var y = x
@@ -88,10 +88,10 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
         return if (eq > 0) Dsp.matchTone(y, SR, Dsp.tone(voice22, SR), eq) else y
     }
 
-    /** 노래 전체. oct: 0 자동, 1 그대로, 2 한 옥타브 내림, 3 한 옥타브 올림 */
+    /** 노래 전체. 결과는 l, r 자리에 그대로 씀(메모리 아끼기). oct: 0 자동, 1 그대로, 2 한 옥타브 내림, 3 한 옥타브 올림 */
     fun song(l: FloatArray, r: FloatArray, voice22: FloatArray, acapella: Boolean, oct: Int, tau: Float, say: (String, Float) -> Unit): List<FloatArray> {
         say("내 목소리 배우는 중", 0f); val me = feature(voice22)
-        val vo = if (acapella) listOf(l.copyOf(), r.copyOf()) else separate(l, r) { say("반주와 목소리 나누는 중", it) }
+        val vo = if (acapella) listOf(l, r) else separate(l, r) { say("반주와 목소리 나누는 중", it) }
         val m = Dsp.resample(FloatArray(l.size) { (vo[0][it] + vo[1][it]) / 2 }, 44100, SR); val hop = 110
         val mine = Dsp.median(Dsp.pitch(voice22.copyOf(min(voice22.size, SR * 20)), SR, 220)); check()
         val f = Dsp.pitch(m, SR, hop) { say("멜로디 읽는 중", it) }; check(); val b = Dsp.median(f)
@@ -102,9 +102,16 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
         val z = Dsp.shift(y, SR, fy, hop, FloatArray(f.size) { f[it] * up })
         val c = Dsp.resample(z, SR, 44100); say("합치는 중", 1f)
         val fix = run { var q = 0.0; var w = 0.0; for (v in m) q += v * v; for (v in z) w += v * v; sqrt((q + 1e-9) / (w + 1e-9)).toFloat().coerceIn(.3f, 3f) }
-        val out = List(2) { ch -> val x = if (ch == 0) l else r; FloatArray(l.size) { i -> (if (acapella) 0f else x[i] - vo[ch][i]) + (if (i < c.size) c[i] * fix else 0f) } }
+        val out = listOf(l, r); for (ch in 0..1) { val x = out[ch]; for (i in x.indices) x[i] = (if (acapella) 0f else x[i] - vo[ch][i]) + (if (i < c.size) c[i] * fix else 0f) }
         val pk = out.maxOf { q -> q.maxOf { abs(it) } }; if (pk > .98f) for (q in out) for (i in q.indices) q[i] *= .98f / pk
         return out
+    }
+    /** 읽어 준 소리(22050Hz)를 내 목소리로 */
+    fun talk(x: FloatArray, voice22: FloatArray, tau: Float, say: (String, Float) -> Unit): FloatArray {
+        say("내 목소리 배우는 중", 0f); val me = feature(voice22); val hop = 110
+        val f = Dsp.pitch(x, SR, hop); val b = Dsp.median(f); val mine = Dsp.median(Dsp.pitch(voice22.copyOf(min(voice22.size, SR * 20)), SR, 220)); check()
+        val y = toMe(x, voice22, me, tau) { say("내 목소리로 바꾸는 중", it) }; val k = if (b > 0 && mine > 0) mine / b else 1f
+        val z = Dsp.shift(y, SR, Dsp.pitch(y, SR, hop), hop, FloatArray(f.size) { f[it] * k }); val pk = z.maxOf { abs(it) }.coerceAtLeast(1e-3f); for (i in z.indices) z[i] *= .85f / pk; return z
     }
     companion object { const val SR = 22050 }
 }

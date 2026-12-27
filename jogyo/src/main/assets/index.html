@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>자동 조교</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15131c);--ink:light-dark(#17141f,#f3f0fa);--sub:light-dark(#625d70,#aaa4ba);--note:light-dark(#2b3fe0,#7d8cff);--row:light-dark(#ecebfb,#211e30);--line:light-dark(#cfcce6,#3a3552);--hot:light-dark(#e2500b,#ff8a4c);--on:light-dark(#fff,#0f0d18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;border-radius:0}[hidden]{display:none!important}
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Gothic A1","Noto Sans KR",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+main{flex:1;overflow-y:auto}section{max-width:900px;margin:auto;padding:16px 16px 32px}
+h1{font-size:20px;margin:0}h2{font-size:19px;line-height:1.25;margin:26px 0 8px}h2:first-child{margin-top:0}p{margin:6px 0}small,.s{font-size:14px;color:var(--sub)}
+button,.file{font-family:inherit;font-weight:700;font-size:16px;line-height:1.2;min-height:46px;padding:0 14px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation}
+button.p,.file.p{background:var(--note);border-color:var(--note);color:var(--on)}button:disabled{opacity:.38}
+button:focus-visible,input:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid var(--hot);outline-offset:2px}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+textarea,input[type=text]{width:100%;font-family:inherit;font-size:16px;line-height:1.5;color:var(--ink);background:var(--row);border:2px solid var(--line);padding:9px 11px}
+input[type=range]{appearance:none;width:100%;height:36px;margin:0;background:linear-gradient(var(--line),var(--line)) center/100% 6px no-repeat}input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:28px;background:var(--note)}input[type=range]::-moz-range-thumb{width:18px;height:28px;border:0;background:var(--note)}
+.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.r>.g{flex:1 1 0}
+.st{display:grid;grid-template-columns:46px 1fr 46px;text-align:center;align-items:center;border:2px solid var(--ink)}.st button{border:0;padding:0;font-size:22px}.st b{font-size:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label.f{display:block;font-size:14px;color:var(--sub)}
+nav{display:grid;grid-template-columns:repeat(2,1fr);border-top:2px solid var(--ink);flex:none}nav button{border:0;min-height:56px}nav button[aria-selected=true]{background:var(--note);color:var(--on)}
+header{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:12px 16px;border-bottom:2px solid var(--ink);flex:none}
+#job{position:relative;background:var(--row);padding:9px 16px;font-size:14px;font-weight:700;flex:none}#job i{position:absolute;left:0;bottom:0;height:5px;background:var(--hot);width:0}
+#msg{background:var(--ink);color:var(--bg);padding:10px 16px;flex:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<style>.box{border:2px solid var(--ink);padding:14px;margin:0 0 14px}.box h2{margin:0 0 4px}.nm{font-weight:700;overflow-wrap:anywhere}.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:2px solid var(--ink);margin:6px 0 12px}.seg button{border:0;padding:0 4px;font-size:15px}.seg button[aria-pressed=true]{background:var(--note);color:var(--on)}#work{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;gap:16px;padding:28px;grid-template-columns:minmax(0,1fr);text-align:center}#pc{font-size:64px;font-weight:800;line-height:1}#bar{height:14px;background:var(--row)}#bar i{display:block;height:100%;width:0;background:var(--note)}.big{width:100%;min-height:58px;font-size:18px}section{padding-bottom:20px}</style></head><body>
+<header><h1>자동 조교</h1><span class="s">폰 안에서만 처리</span></header><div id="msg" role="status" hidden></div>
+<main><section style="padding-bottom:0"><div class="box"><h2>내 목소리</h2><p class="nm" id="men">아직 없음</p><p class="s">조용한 데서 10~30초. 노래하듯 높낮이 있게 말하면 더 좋아.</p><div class="r"><button id="rec" class="p g">녹음</button><button id="pv">파일 고르기</button></div></div></section>
+<section id="t-song" style="padding-top:0"><div class="box"><h2>노래</h2><p class="nm" id="sn">아직 없음</p><div class="r"><button id="ps" class="g">노래 mp3 고르기</button></div>
+<small>반주</small><div class="seg" data-k="acap"><button data-v="0">반주 있음</button><button data-v="1">목소리만 있음</button></div>
+<small>목소리 높이</small><div class="seg" data-k="oct"><button data-v="0">자동</button><button data-v="1">그대로</button><button data-v="2">옥타브 ↓</button><button data-v="3">옥타브 ↑</button></div>
+<small>내 목소리 세기 (셀수록 닮고 발음은 흐려짐)</small><div class="seg" data-k="lv"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">강</button></div>
+<button id="go" class="p big">내 목소리로 만들기</button><div class="r" id="ro" hidden><button class="g" data-play="song">듣기</button><button class="g" data-save="song">wav 저장</button></div></div></section>
+<section id="t-talk" style="padding-top:0" hidden><div class="box"><h2>할 말</h2><textarea id="say" rows="5"></textarea><label class="f" style="margin-top:8px">빠르기 <b id="spv"></b><input type="range" id="sp" min=".5" max="1.8" step=".05"></label>
+<button id="tg" class="p big">내 목소리로 말하기</button><div class="r" id="rt" hidden><button class="g" data-play="talk">듣기</button><button class="g" data-save="talk">wav 저장</button></div></div></section></main>
+<nav role="tablist"><button role="tab" data-t="song">노래</button><button role="tab" data-t="talk">말하기</button></nav>
+<div id="work" hidden><div id="pc">0%</div><b id="pm"></b><div id="bar"><i></i></div><p class="s">다른 앱을 써도 계속 만들어.</p><button id="stop">멈추기</button></div>
+<script>{
+const $=i=>document.getElementById(i);let S={acap:0,oct:0,lv:1,say:'안녕하세요. 오늘 뭐 먹을까?',sp:1,tab:'song'},st={},mt;try{Object.assign(S,JSON.parse(localStorage.s||'{}'))}catch(e){}
+const keep=()=>{try{localStorage.s=JSON.stringify(S)}catch(e){}},say=t=>{clearTimeout(mt);$('msg').hidden=!t;$('msg').textContent=t||'';if(t)mt=setTimeout(()=>say(),7000)};
+const LV=[{push:0,passes:1},{push:.6,passes:2},{push:1.2,passes:2}];
+function ui(){document.querySelectorAll('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S[g.dataset.k])));for(const k of['song','talk'])$('t-'+k).hidden=k!==S.tab;document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));$('men').textContent=st.me||'아직 없음';$('sn').textContent=st.song||'아직 없음';$('go').disabled=!st.me||!st.song;$('tg').disabled=!st.me||!S.say.trim();$('ro').hidden=!st.hasSong;$('rt').hidden=!st.hasTalk;$('spv').textContent=(+S.sp).toFixed(2)+'배';$('work').hidden=!st.busy;keep()}
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{S[b.parentNode.dataset.k]=+b.dataset.v;ui()});document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;ui()});
+$('say').value=S.say;$('sp').value=S.sp;$('say').oninput=e=>{S.say=e.target.value;ui()};$('sp').oninput=e=>{S.sp=+e.target.value;ui()};
+$('rec').onclick=()=>A.rec();$('pv').onclick=()=>A.pick(1);$('ps').onclick=()=>A.pick(2);$('stop').onclick=()=>{A.cancel();$('pm').textContent='멈추는 중'};
+const begin=()=>{say();st.busy=true;prog('준비 중',0);ui()};$('go').onclick=()=>{begin();A.song(JSON.stringify({...LV[S.lv],acap:!!S.acap,oct:S.oct}))};$('tg').onclick=()=>{begin();A.talk(S.say.trim(),S.sp,JSON.stringify(LV[S.lv]))};
+document.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>A.play(b.dataset.play));document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>A.save(b.dataset.save));
+function prog(m,p){$('pm').textContent=m;$('pc').textContent=Math.round(p*100)+'%';$('bar').firstChild.style.width=p*100+'%'}
+window.ev=e=>{if(e.n==='state'){st=e;ui()}if(e.n==='prog'){st.busy=true;$('work').hidden=false;prog(e.m,e.p)}if(e.n==='msg')say(e.t);if(e.n==='done')say(e.err||(e.k==='me'?'내 목소리를 넣었어.':'완성! '+e.s+'초 걸렸어. 듣기를 눌러 봐.'));if(e.n==='rec'){$('rec').textContent=e.on?'녹음 끝내기 '+e.s+'초':'녹음';if(e.err)say(e.err)}if(e.n==='play')document.querySelectorAll('[data-play]').forEach(b=>b.textContent=e.on?'멈추기':'듣기')};
+ui();if(window.A)A.ready();
+}</script></body></html>
