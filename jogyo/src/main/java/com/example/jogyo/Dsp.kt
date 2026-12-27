@@ -1,0 +1,146 @@
+package com.example.jogyo
+
+import kotlin.math.*
+
+/** 소리 계산 모음 (안드로이드 없이도 시험할 수 있게 순수 코틀린) */
+object Dsp {
+    /** 크기가 2^k 또는 3·2^k 인 복소 FFT */
+    class Fft(val n: Int) {
+        private val m = if (n % 3 == 0) n / 3 else n
+        private val c = FloatArray(m / 2) { cos(2 * PI * it / m).toFloat() }
+        private val s = FloatArray(m / 2) { -sin(2 * PI * it / m).toFloat() }
+        private val rev = IntArray(m).also { r -> val b = Integer.numberOfTrailingZeros(m); for (i in 0 until m) r[i] = if (b == 0) 0 else Integer.reverse(i) ushr (32 - b) }
+        private val c3 = if (m != n) FloatArray(n) { cos(2 * PI * it / n).toFloat() } else FloatArray(0)
+        private val s3 = if (m != n) FloatArray(n) { -sin(2 * PI * it / n).toFloat() } else FloatArray(0)
+        private val tr = Array(3) { FloatArray(if (m != n) m else 0) }
+        private val ti = Array(3) { FloatArray(if (m != n) m else 0) }
+        init { require(Integer.bitCount(m) == 1) }
+        private fun r2(re: FloatArray, im: FloatArray) {
+            for (i in 0 until m) { val j = rev[i]; if (i < j) { var t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t } }
+            var len = 2
+            while (len <= m) {
+                val h = len / 2; val st = m / len; var i = 0
+                while (i < m) {
+                    var w = 0
+                    for (k in i until i + h) { val q = k + h; val xr = re[q] * c[w] - im[q] * s[w]; val xi = re[q] * s[w] + im[q] * c[w]; re[q] = re[k] - xr; im[q] = im[k] - xi; re[k] += xr; im[k] += xi; w += st }
+                    i += len
+                }
+                len = len shl 1
+            }
+        }
+        fun forward(re: FloatArray, im: FloatArray) {
+            if (m == n) { r2(re, im); return }
+            for (k in 0 until m) for (a in 0..2) { tr[a][k] = re[3 * k + a]; ti[a][k] = im[3 * k + a] }
+            for (a in 0..2) r2(tr[a], ti[a])
+            for (k in 0 until n) {
+                val j = k % m; val k2 = (2 * k) % n
+                re[k] = tr[0][j] + tr[1][j] * c3[k] - ti[1][j] * s3[k] + tr[2][j] * c3[k2] - ti[2][j] * s3[k2]
+                im[k] = ti[0][j] + tr[1][j] * s3[k] + ti[1][j] * c3[k] + tr[2][j] * s3[k2] + ti[2][j] * c3[k2]
+            }
+        }
+    }
+
+    fun hann(n: Int) = FloatArray(n) { (.5 - .5 * cos(2 * PI * it / n)).toFloat() }
+
+    fun resample(x: FloatArray, from: Int, to: Int): FloatArray {
+        if (from == to || x.isEmpty()) return x
+        var a = from; var b = to; while (b != 0) { val t = a % b; a = b; b = t }
+        val up = to / a; val dn = from / a; val fc = min(1.0, to.toDouble() / from) * .95; val half = ceil(16 / fc).toInt()
+        val tab = arrayOfNulls<FloatArray>(up)
+        val out = FloatArray((x.size.toLong() * up / dn).toInt())
+        for (i in out.indices) {
+            val p = i.toLong() * dn; val c = (p / up).toInt(); val ph = (p % up).toInt()
+            val h = tab[ph] ?: FloatArray(2 * half + 1).also { t ->
+                var s = 0.0
+                for (k in -half..half) { val d = k - ph.toDouble() / up; val z = PI * d * fc; val v = (if (abs(z) < 1e-9) 1.0 else sin(z) / z) * (if (abs(d) > half) 0.0 else .5 + .5 * cos(PI * d / half)); t[k + half] = v.toFloat(); s += v }
+                for (k in t.indices) t[k] = (t[k] / s).toFloat(); tab[ph] = t
+            }
+            var s = 0f; val lo = max(0, c - half); val hi = min(x.size - 1, c + half); for (j in lo..hi) s += x[j] * h[j - c + half]; out[i] = s
+        }
+        return out
+    }
+
+    fun rms(x: FloatArray, hop: Int): FloatArray = FloatArray(x.size / hop + 1) { t ->
+        var s = 0.0; val a = max(0, t * hop - hop / 2); val b = min(x.size, t * hop + hop * 3 / 2); for (i in a until b) s += x[i] * x[i]; sqrt(s / max(1, b - a)).toFloat()
+    }
+    fun pct(a: FloatArray, p: Double): Float { if (a.isEmpty()) return 0f; val s = a.copyOf(); s.sort(); return s[min(s.size - 1, (s.size * p).toInt())] }
+
+    /** 소리 있는 곳만 이어 붙임 (목소리 특징 뽑기용) */
+    fun voicedOnly(x: FloatArray, sr: Int, maxSec: Int): FloatArray {
+        val hop = sr / 100; val e = rms(x, hop); val th = max(pct(e, .95) * .08f, 1e-4f); val keep = BooleanArray(e.size)
+        for (t in e.indices) if (e[t] > th) for (k in max(0, t - 5)..min(e.size - 1, t + 5)) keep[k] = true
+        val out = FloatArray(min(x.size, sr * maxSec)); var n = 0
+        for (t in e.indices) if (keep[t]) for (i in t * hop until min(x.size, (t + 1) * hop)) if (n < out.size) out[n++] = x[i]
+        return out.copyOf(n)
+    }
+
+    /** YIN + 비터비 음높이. 0 = 무성음 */
+    fun pitch(x: FloatArray, sr: Int, hop: Int, fmin: Double = 70.0, fmax: Double = 900.0, prog: (Float) -> Unit = {}): FloatArray {
+        val T = x.size / hop; if (T == 0) return FloatArray(0)
+        val a = (sr / fmax).toInt(); val b = ceil(sr / fmin).toInt(); val W = sr / 40; val K = 4; val S = K + 1
+        val e = rms(x, hop); val gate = max(pct(e, .95) * .03f, 2e-4f)
+        val cf = FloatArray(T * K); val cc = FloatArray(T * K) { 9f }; val d = FloatArray(b + 2)
+        for (t in 0 until T) {
+            if (t % 200 == 0) prog(t.toFloat() / T)
+            if (e[t] < gate) continue
+            val s = max(0, t * hop + hop / 2 - (W + b) / 2); if (s + W + b + 2 >= x.size) continue
+            var run = 0f; d[0] = 1f
+            for (L in 1..b + 1) { var v = 0f; for (i in s until s + W) { val q = x[i] - x[i + L]; v += q * q }; run += v; d[L] = if (run > 0) v * L / run else 1f }
+            val c = ArrayList<FloatArray>()
+            for (L in a..b) if (d[L] < d[L - 1] && d[L] <= d[L + 1] && d[L] < .6f) { val q = d[L - 1] - 2 * d[L] + d[L + 1]; val o = if (q != 0f) .5f * (d[L - 1] - d[L + 1]) / q else 0f; c.add(floatArrayOf(sr / (L + o), d[L] + .08f * L / b)) }
+            c.sortBy { it[1] }; for (k in 0 until min(K, c.size)) { cf[t * K + k] = c[k][0]; cc[t * K + k] = c[k][1] }
+        }
+        val bp = ByteArray(T * S); var p = DoubleArray(S); var u = DoubleArray(S)
+        for (t in 0 until T) {
+            for (k in 0 until S) {
+                var best = 0.0; var bi = K
+                if (t > 0) { best = 1e18; for (j in 0 until S) { val tr = if (k == K) (if (j == K) 0.0 else .35) else if (j == K) .35 else if (cf[t * K + k] <= 0 || cf[(t - 1) * K + j] <= 0) 3.0 else min(3.0, abs(ln(cf[t * K + k] / cf[(t - 1) * K + j].toDouble())) * 8.6); if (p[j] + tr < best) { best = p[j] + tr; bi = j } } }
+                u[k] = best + if (k == K) .3 else if (cc[t * K + k] > 8f) 50.0 else cc[t * K + k].toDouble(); bp[t * S + k] = bi.toByte()
+            }
+            val z = p; p = u; u = z
+        }
+        var k = 0; for (j in 0 until S) if (p[j] < p[k]) k = j
+        val f = FloatArray(T); for (t in T - 1 downTo 0) { f[t] = if (k == K) 0f else cf[t * K + k]; k = bp[t * S + k].toInt() }
+        return f
+    }
+    fun median(f0: FloatArray): Float { val v = f0.filter { it > 0 }.toFloatArray(); return if (v.isEmpty()) 0f else pct(v, .5) }
+
+    /** 박자·목소리 색은 두고 음높이만 ratio 배 (PSOLA) */
+    fun shift(x: FloatArray, sr: Int, f0: FloatArray, hop: Int, ratio: Float): FloatArray {
+        val n = x.size; val T = f0.size; val y = FloatArray(n); val k = (1 - exp(-2 * PI * 900 / sr)).toFloat(); var a = 0f; var b = 0f
+        for (i in 0 until n) { a += k * (x[i] - a); b += k * (a - b); y[i] = b }
+        val out = FloatArray(n)
+        fun add(P: Double, c: Double, half: Double, w: Float) { var i = ceil(P - half).toInt(); while (i < P + half) { val s = c + (i - P); val q = floor(s).toInt(); if (i in 0 until n && q >= 0 && q + 1 < n) { val fr = (s - q).toFloat(); out[i] += w * (.5 + .5 * cos(PI * (i - P) / half)).toFloat() * (x[q] * (1 - fr) + x[q + 1] * fr) }; i++ } }
+        val g = sr * .005; var P = 0.0; var t = 0
+        while (t < T) {
+            if (f0[t] <= 0f) { val e = (t + 1) * hop; while (P < e) { add(P, P, g, 1f); P += g }; t++; continue }
+            var u = t; while (u < T && f0[u] > 0f) u++
+            val s = t * hop; val e = min(n, u * hop); val pos = ArrayList<Int>(); val per = ArrayList<Double>()
+            var c = s; for (i in s until min(e, s + (sr / f0[t]).toInt())) if (y[i] > y[c]) c = i
+            while (c < e) { val p = sr / f0[min(u - 1, c / hop)].toDouble(); pos.add(c); per.add(p); val q = c + p; var bi = q.toInt(); var bv = -9f; for (i in (q - p * .18).toInt()..(q + p * .18).toInt()) if (i < n) { val v = y[i] - (abs(i - q) / p * .02).toFloat(); if (v > bv) { bv = v; bi = i } }; c = max(bi, c + 1) }
+            var j = 0
+            while (P < e && pos.isNotEmpty()) { while (j + 1 < pos.size && abs(pos[j + 1] - P) <= abs(pos[j] - P)) j++; val ps = per[j]; val po = ps / ratio; add(P, pos[j].toDouble(), ps, sqrt(min(2.0, po / ps)).toFloat()); P += po }
+            t = u
+        }
+        return out
+    }
+
+    fun writeWav(f: java.io.File, ch: List<FloatArray>, sr: Int) {
+        val n = ch[0].size; val c = ch.size
+        java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(f), 1 shl 16)).use { o ->
+            fun i4(v: Int) = o.writeInt(Integer.reverseBytes(v)); fun i2(v: Int) { o.writeByte(v and 255); o.writeByte(v shr 8 and 255) }
+            o.writeBytes("RIFF"); i4(36 + n * c * 2); o.writeBytes("WAVEfmt "); i4(16); i2(1); i2(c); i4(sr); i4(sr * c * 2); i2(c * 2); i2(16); o.writeBytes("data"); i4(n * c * 2)
+            for (i in 0 until n) for (q in ch) i2((q[i].coerceIn(-1f, 1f) * 32767).toInt())
+        }
+    }
+    fun readWav(f: java.io.File): Pair<List<FloatArray>, Int> {
+        val b = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN); var p = 12; var c = 1; var sr = 44100
+        while (p + 8 <= b.capacity()) {
+            val id = String(ByteArray(4) { b.get(p + it) }); var len = b.getInt(p + 4); if (len < 0 || p + 8 + len > b.capacity()) len = b.capacity() - p - 8
+            if (id == "fmt ") { c = b.getShort(p + 10).toInt(); sr = b.getInt(p + 12) }
+            if (id == "data") { val n = len / 2 / c; val q = p; return List(c) { k -> FloatArray(n) { b.getShort(q + 8 + (it * c + k) * 2) / 32768f } } to sr }
+            p += 8 + len + (len and 1)
+        }
+        error("wav 아님")
+    }
+}

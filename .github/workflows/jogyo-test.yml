@@ -1,0 +1,32 @@
+name: 자동 조교 AI 시험
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/enginetest/**", "jogyo/src/main/java/com/example/jogyo/Dsp.kt", "jogyo/src/main/java/com/example/jogyo/Engine.kt", ".github/workflows/jogyo-test.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          set -o pipefail
+          mkdir -p w/m w/out; cd w
+          for f in se conv sep; do curl -fsSL -o m/$f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
+          git clone -q --depth 1 https://github.com/Plachtaa/seed-vc
+          sudo apt-get -qq install -y ffmpeg >/dev/null
+          ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/TECHNO*)" -c:a pcm_s16le s1.wav; ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/Wiz*)" -c:a pcm_s16le s2.wav
+          for i in 1 2 3 4; do ffmpeg -loglevel error -i seed-vc/examples/reference/s${i}p1.wav -c:a pcm_s16le r$i.wav; done
+          gradle -q -p ../jogyo/tools/enginetest installDist
+          export M=$PWD/m OUT=$PWD/out
+          for k in "s1 r1" "s1 r2" "s2 r3" "s2 r4"; do set -- $k; echo "== $k"; ../jogyo/tools/enginetest/build/install/t/bin/t $1.wav $2.wav 0 _$1$2; done 2>&1 | tee log.txt
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q resemblyzer librosa matplotlib "setuptools<81"
+          python ../jogyo/tools/enginetest/sim.py 2>&1 | tee -a log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: jogyo-test, path: "w/log.txt\nw/spec.png", retention-days: 3 }
