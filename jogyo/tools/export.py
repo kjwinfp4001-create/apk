@@ -5,7 +5,7 @@ from openvoice.models import SynthesizerTrn
 from openvoice import modules, commons
 h = json.load(open('config.json')); d = h['data']; print(h)
 m = SynthesizerTrn(0, d['filter_length'] // 2 + 1, n_speakers=d['n_speakers'], **h['model'])
-print(m.load_state_dict(torch.load('checkpoint.pth', map_location='cpu')['model'], strict=False)); m.eval()
+print(m.load_state_dict(torch.load('checkpoint.pth', map_location='cpu')['model'], strict=False)); m.eval().requires_grad_(False)
 m.dec.remove_weight_norm()
 for x in m.modules():
     if isinstance(x, modules.WN): x.remove_weight_norm()
@@ -20,7 +20,7 @@ class Se(torch.nn.Module):
     def __init__(s): super().__init__(); s.sp = Spec(); s.r = m.ref_enc
     def forward(s, y): return s.r(s.sp(y).transpose(1, 2)).unsqueeze(-1)
 class Conv(torch.nn.Module):
-    def __init__(s): super().__init__(); s.sp = Spec()
+    def __init__(s): super().__init__(); s.sp = Spec(); s.m = m
     def forward(s, y, noise, src, tgt):
         x = s.sp(y); mask = torch.ones_like(x[:, :1]); z0 = torch.zeros_like(src) if m.zero_g else src
         q = m.enc_q; t = q.proj(q.enc(q.pre(x) * mask, mask, g=z0)); mu, lg = torch.split(t, q.out_channels, 1)
