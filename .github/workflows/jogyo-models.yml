@@ -12,8 +12,8 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: |
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q onnx onnxruntime numpy scipy librosa
+          pip install -q "torch==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "onnx==1.17.0" "onnxruntime==1.20.1" "numpy<2" scipy "librosa==0.10.2"
           git clone -q https://github.com/myshell-ai/OpenVoice && git -C OpenVoice checkout -q 74a1d147b17a8c3092dd5430504bd83ef6c7eb23
           B=https://huggingface.co/myshell-ai/OpenVoiceV2/resolve/main/converter
           curl -fsSL -o checkpoint.pth $B/checkpoint.pth; curl -fsSL -o config.json $B/config.json
