@@ -80,6 +80,14 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
         prog(1f); return out
     }
 
+    var push = .5f; var passes = 1; var eq = .7f
+    /** 더 닮게: 원래 가수에서 나 쪽으로 조금 더 밀고, 필요하면 두 번 돌리고, 평균 음색을 맞춤 */
+    fun toMe(x: FloatArray, voice22: FloatArray, me: FloatArray, tau: Float, say: (Float) -> Unit): FloatArray {
+        var y = x
+        for (p in 0 until passes) { val src = feature(y); val t = FloatArray(256) { me[it] + push * (me[it] - src[it]) }; y = convert(y, src, t, tau) { say((p + it) / passes) }; check() }
+        return if (eq > 0) Dsp.matchTone(y, SR, Dsp.tone(voice22, SR), eq) else y
+    }
+
     /** 노래 전체. oct: 0 자동, 1 그대로, 2 한 옥타브 내림, 3 한 옥타브 올림 */
     fun song(l: FloatArray, r: FloatArray, voice22: FloatArray, acapella: Boolean, oct: Int, tau: Float, say: (String, Float) -> Unit): List<FloatArray> {
         say("내 목소리 배우는 중", 0f); val me = feature(voice22)
@@ -88,8 +96,7 @@ class Engine(private val model: (String) -> String, private val threads: Int = 4
         val mine = Dsp.median(Dsp.pitch(voice22.copyOf(min(voice22.size, SR * 20)), SR, 220)); check()
         val f = Dsp.pitch(m, SR, hop) { say("멜로디 읽는 중", it) }; check(); val b = Dsp.median(f)
         val up = when (oct) { 1 -> 1f; 2 -> .5f; 3 -> 2f; else -> if (mine > 0 && b > 0) 2f.pow(((12 * log2(mine / b) + 4) / 12).roundToInt().coerceIn(-1, 1)) else 1f }
-        val src = feature(m); check()
-        val y = convert(m, src, me, tau) { say("내 목소리로 바꾸는 중", it) }; check()
+        val y = toMe(m, voice22, me, tau) { say("내 목소리로 바꾸는 중", it) }; check()
         // AI가 음높이를 내 평소 목소리 쪽으로 끌고 가므로, 원래 멜로디로 다시 맞춤
         val fy = Dsp.pitch(y, SR, hop) { say("음정 맞추는 중", it) }; check()
         val z = Dsp.shift(y, SR, fy, hop, FloatArray(f.size) { f[it] * up })

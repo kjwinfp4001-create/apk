@@ -1,10 +1,11 @@
-# 다른 AI(resemblyzer)로 닮은 정도 확인 + 소리 그림
-import sys, glob, numpy as np, librosa, matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as p
+# 다른 AI로 닮은 정도(resemblyzer)와 발음 유지(whisper, 비율만) 확인
+import glob, difflib, collections, numpy as np, whisper
 from resemblyzer import VoiceEncoder, preprocess_wav
-v = VoiceEncoder('cpu'); e = lambda f: v.embed_utterance(preprocess_wav(f)); R = {k: e(f'r{k}.wav') for k in '1234'}
-fs = sorted(glob.glob('out/acap*.wav')); S = {k: e(f'{k}.wav') for k in ('s1', 's2')}
-f, a = p.subplots(len(fs), 2, figsize=(18, 4 * len(fs)), squeeze=False)
-for i, o in enumerate(fs):
-    s, r = o[8:].split('.')[0].split('r'); s = s.strip('_'); x = e(o); print(o, '결과-목표 %.3f' % (x @ R[r]), '원곡-목표 %.3f' % (S[s] @ R[r]), '결과-원곡 %.3f' % (x @ S[s]), '결과-다른사람', ['%.2f' % (x @ R[k]) for k in R if k != r])
-    for j, q in enumerate((f'{s}.wav', o)): y, sr = librosa.load(q, sr=22050, duration=8); a[i][j].specgram(y + 1e-9, NFFT=1024, Fs=sr, noverlap=768, vmin=-120); a[i][j].set_ylim(0, 8000); a[i][j].set_title(q)
-p.tight_layout(); p.savefig('spec.png', dpi=70)
+v = VoiceEncoder('cpu'); w = whisper.load_model('small'); e = lambda f: v.embed_utterance(preprocess_wav(f))
+tx = lambda f, l: ''.join(c for c in w.transcribe(f, language=l, fp16=False)['text'].lower() if c.isalnum())
+R = {k: e(f'r{k}.wav') for k in '1234'}; S = {k: e(f'{k}.wav') for k in ('s1', 's2')}; L = {'s1': None, 's2': 'en'}; L['s1'] = w.transcribe('s1.wav', fp16=False)['language']
+T = {k: tx(f'{k}.wav', L[k]) for k in S}; A = collections.defaultdict(list)
+for o in sorted(glob.glob('out/acap*.wav')):
+    s, r = o.split('_')[1].split('.')[0].split('r'); c = o.split('_')[2].split('.')[0] if o.count('_') > 1 else '-'
+    x = e(o); q = (x @ R[r], x @ S[s], difflib.SequenceMatcher(None, T[s], tx(o, L[s])).ratio()); A[c].append(q); print(o, '결과-목표 %.3f 결과-원곡 %.3f 발음 %.2f' % q)
+for c, q in A.items(): print('결과 평균', c, '목표 %.3f 원곡 %.3f 발음 %.2f' % tuple(np.mean(q, 0)))

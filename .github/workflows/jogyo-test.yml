@@ -23,10 +23,10 @@ jobs:
           ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/TECHNO*)" -c:a pcm_s16le s1.wav; ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/Wiz*)" -c:a pcm_s16le s2.wav
           for i in 1 2 3 4; do ffmpeg -loglevel error -i seed-vc/examples/reference/s${i}p1.wav -c:a pcm_s16le r$i.wav; done
           gradle -q -p ../jogyo/tools/enginetest installDist
-          export M=$PWD/m OUT=$PWD/out
+          export GRID=1 M=$PWD/m OUT=$PWD/out
           for k in "s1 r1" "s1 r2" "s2 r3" "s2 r4"; do set -- $k; echo "== $k"; ../jogyo/tools/enginetest/build/install/t/bin/t $1.wav $2.wav 0 _$1$2; done 2>&1 | tee log.txt
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q resemblyzer librosa matplotlib "setuptools<81"
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q resemblyzer librosa openai-whisper "setuptools<81"
           TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1 python ../jogyo/tools/enginetest/sim.py 2>&1 | tee -a log.txt
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: jogyo-test, path: "w/log.txt\nw/spec.png", retention-days: 3 }
+        with: { name: jogyo-test, path: "w/log.txt", retention-days: 3 }

@@ -130,6 +130,23 @@ object Dsp {
         return out
     }
 
+    /** 소리 있는 곳의 평균 음색(대역별 세기, dB) */
+    fun tone(x: FloatArray, sr: Int): FloatArray {
+        val n = 1024; val f = Fft(n); val w = hann(n); val re = FloatArray(n); val im = FloatArray(n); val e = rms(x, 512); val th = pct(e, .95) * .15f; val s = DoubleArray(n / 2 + 1); var c = 0
+        for (t in 0 until (x.size - n) / 512) if (e[t] > th) { for (i in 0 until n) { re[i] = x[t * 512 + i] * w[i] / e[t]; im[i] = 0f }; f.forward(re, im); for (k in s.indices) s[k] += (re[k] * re[k] + im[k] * im[k]).toDouble(); c++ }
+        return FloatArray(s.size) { k -> val r = max(2, k / 5); var q = 0.0; var z = 0; for (i in max(1, k - r)..min(n / 2, k + r)) { q += s[i]; z++ }; (10 * log10(q / z / max(1, c) + 1e-9)).toFloat() }
+    }
+    /** 평균 음색을 want 쪽으로 amt 만큼 */
+    fun matchTone(x: FloatArray, sr: Int, want: FloatArray, amt: Float): FloatArray {
+        val have = tone(x, sr); var m = 0f; for (k in 5..200) m += (want[k] - have[k]) / 196
+        val g = FloatArray(have.size) { 10f.pow(((want[it] - have[it] - m) * amt).coerceIn(-10f, 10f) / 20) }
+        val n = 1024; val h = 256; val f = Fft(n); val w = hann(n); val re = FloatArray(n); val im = FloatArray(n); val o = FloatArray(x.size); var p = -n + h
+        while (p < x.size) { for (i in 0 until n) { val q = p + i; re[i] = if (q in x.indices) x[q] * w[i] else 0f; im[i] = 0f }; f.forward(re, im)
+            for (k in 0 until n) { val a = g[if (k <= n / 2) k else n - k]; re[k] *= a; im[k] *= -a }; f.forward(re, im)
+            for (i in 0 until n) { val q = p + i; if (q in o.indices) o[q] += re[i] / n * w[i] / 1.5f }; p += h }
+        return o
+    }
+
     fun writeWav(f: java.io.File, ch: List<FloatArray>, sr: Int) {
         val n = ch[0].size; val c = ch.size
         java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(f), 1 shl 16)).use { o ->
