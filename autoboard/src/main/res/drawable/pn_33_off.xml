@@ -1,0 +1,6 @@
+<!-- 33 금지 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4 1V23M12 1V23M20 1V23M1 4H23M1 12H23M1 20H23" android:strokeColor="#FFA8B3AD" android:strokeWidth="1"/>
+    <path android:pathData="M1.1,4a2.9,2.9 0 1,0 5.8,0a2.9,2.9 0 1,0 -5.8,0ZM1.1,12a2.9,2.9 0 1,0 5.8,0a2.9,2.9 0 1,0 -5.8,0ZM9.1,20a2.9,2.9 0 1,0 5.8,0a2.9,2.9 0 1,0 -5.8,0ZM17.1,20a2.9,2.9 0 1,0 5.8,0a2.9,2.9 0 1,0 -5.8,0Z" android:fillColor="#FF18211E"/>
+    <path android:pathData="M0.8 16.8L7.2 23.2M7.2 16.8L0.8 23.2" android:strokeColor="#FFA3231B" android:strokeWidth="2.6"/>
+</vector>

@@ -116,7 +116,7 @@ class AutoService : AccessibilityService() {
             if (label.isNotEmpty()) { p.textSize = z * .38f; c.drawText(label, width / 2f, y + z * 13 / 24 + p.textSize * .36f, p) } }
     }
     private var mini: Dot? = null; private lateinit var gameBtn: Icon; private lateinit var lvBtn: Icon; private var askRow: View? = null; private var colorRow: View? = null; private lateinit var colorBtn: Icon; private lateinit var fitBtn: Icon
-    private lateinit var secBtn: Icon; private lateinit var okBtn: Icon; private lateinit var okPos: Icon
+    private lateinit var secBtn: Icon; private lateinit var okBtn: Icon; private lateinit var okPos: Icon; private lateinit var banBtn: Icon; private var row2: LinearLayout? = null; private var row3: LinearLayout? = null
     private val PW get() = dp(216)
     // ───────── 체스 챌린지 ─────────
     private lateinit var chBtn: Icon; private var chGrid: LinearLayout? = null; private var chIcons = emptyList<Icon>(); private var chOff: Icon? = null; private var chRows = emptyList<View>(); private var plusBtn: Plus? = null; private var chOpen = false
@@ -204,7 +204,9 @@ class AutoService : AccessibilityService() {
             colorBtn = Icon("색 고르기", R.drawable.pn_color) { st.askColor = !st.askColor; if (!st.askColor) choosing = false; Log.i(TAG, "색 고르기 ${st.askColor}"); refresh() }
             okBtn = Icon("두기 버튼", R.drawable.pn_ok) { if (st.useOk) { st.useOk = false; Log.i(TAG, "두기 버튼 끔"); refresh() } else { st.useOk = true; Log.i(TAG, "두기 버튼 켬"); if (st.ok == null) { stop(""); editOk() } else refresh() } }
             okPos = Icon("버튼 위치", R.drawable.pn_okpos) { stop(""); editOk() }
-            put(line(40, listOf(colorBtn, secBtn, okBtn, okPos, chBtn), (PW - dp(12) - 4 * dp(5)) / 5))
+            banBtn = Icon("33", R.drawable.pn_33_off) { st.ban = !st.ban; Log.i(TAG, "33 ${if (st.ban) "금지" else "허용"}"); refresh() }      // 두는 중에도 됨 (다음 수부터)
+            val w5 = (PW - dp(12) - 4 * dp(5)) / 5; row2 = line(40, listOf(colorBtn, secBtn, okBtn, okPos, chBtn, banBtn), w5) as LinearLayout; row3 = line(40, listOf(View(this@AutoService)), w5) as LinearLayout; row3!!.removeAllViews()
+            put(row2!!); put(row3!!)
             askRow = line(40, listOf(Triple("이겼어", R.drawable.pn_win, 1), Triple("졌어", R.drawable.pn_lose, 0), Triple("비겼어", R.drawable.pn_draw, 2)).map { (t, d, v) -> Icon(t, d) { msg = ""; finish(v, "직접 알려 줌") } })
             root.addView(askRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
@@ -290,7 +292,10 @@ class AutoService : AccessibilityService() {
         lvBtn.set("실력: ${Store.LEVELS[st.level]}", if (st.level == 3) R.drawable.pn_god else R.drawable.pn_strong)
         val sec = st.limit; secBtn.visibility = if (st.level == 3 || ch > 0) View.VISIBLE else View.GONE; secBtn.set("한 수 시간: 최대 ${sec}초", R.drawable.pn_sec, l = "$sec")
         if (st.askColor) colorBtn.set("색 고르기: 켬", R.drawable.pn_color) else colorBtn.set("색 고르기: 끔", R.drawable.pn_color_off)
+        if (st.ban) banBtn.set("33 금지", R.drawable.pn_33_off) else banBtn.set("33 허용", R.drawable.pn_33); banBtn.visibility = if (st.game == 2) View.VISIBLE else View.GONE
         okBtn.visibility = if (st.game != 0) View.VISIBLE else View.GONE; okPos.visibility = if (st.game != 0 && st.useOk) View.VISIBLE else View.GONE
+        // 둘째 줄이 다섯 개로 꽉 차면 33은 셋째 줄로
+        seat33()
         if (st.useOk) okBtn.set("두기 버튼: 켬", R.drawable.pn_ok) else okBtn.set("두기 버튼: 끔", R.drawable.pn_ok_off)
     }
 
@@ -596,6 +601,11 @@ class AutoService : AccessibilityService() {
         val f = Track(w.toCharArray()).fen(me != 1); pool.execute { val x = runCatching { eng.chess(f, emptyList(), 0) }.getOrNull() ?: return@execute
             if (x.move == null) h.post { if (g == gen && want == w && bad > 0) { val won = x.win == 0.0; stop(if (won) "이겼다! 체크메이트" else "비겼다"); finish(if (won) 1 else 2, if (won) "체크메이트" else "스테일메이트") } } } }
 
+    private fun seat33() {
+        val a = row2 ?: return; val c = row3 ?: return; val full = listOf(colorBtn, secBtn, okBtn, okPos, chBtn).count { it.visibility == View.VISIBLE } >= 5; val to = if (full) c else a
+        if (banBtn.parent !== to) { (banBtn.parent as? android.view.ViewGroup)?.removeView(banBtn); to.addView(banBtn, LinearLayout.LayoutParams((PW - dp(12) - 4 * dp(5)) / 5, dp(40)).apply { marginStart = if (full) 0 else dp(5) }) }
+        c.visibility = if (full && st.game == 2) View.VISIBLE else View.GONE
+    }
     private var fell = false
     /** 처음 배치부터 지금까지 둔 수 (같은 모양이 세 번 나와 비기는 것을 엔진이 알게). 빠진 수가 있으면 null */
     private fun history(b: String): List<String>? { val r = rec ?: return null; if (r.start != Track.START || r.last != b || r.plies.any { it.m.length !in 4..5 }) return null
@@ -611,7 +621,7 @@ class AutoService : AccessibilityService() {
                     0 -> { val t = track ?: Track(b.toCharArray()).also { track = it }; t.see(b.toCharArray()); val f = t.fen(me == 1); val k = if (god || ch > 0) null else mem.get(0, 8, b, me, Analyzer.castle(f)); if (k != null) { m = k; win = -1.0; known = true } else { val t0 = if (god || (ch > 0 && !dead)) ms else null; val r = if (past == null) eng.chess(f, emptyList(), lv, t0, rule) else try { eng.chess(START_FEN, past, lv, t0, rule) } catch (e: Exception) { Log.e(TAG, "지난 수", e); eng.chess(f, emptyList(), lv, t0, rule) }; m = r.move; win = r.win; odds = m != null && !Challenge.allowed(b, m, ch, pw, me == 1, ice) } }
                     1 -> { val k = if (ps || god || fast) null else mem.get(1, n, b, me, "$n")?.takeIf { it != "pass" && Track.goPlay(b, n, it.toInt(), '0' + me) != prev }
                         if (k != null) { i = k.toInt(); m = Engines.vertex(i, n); win = -1.0; known = true } else { val r = eng.go(n, goCmds(b, prev, n) + (if (ps) listOf("play ${if (me == 1) "w" else "b"} pass") else emptyList()), if (me == 1) 'b' else 'w', lv, null, sec, if (fast) b else null, ps); win = r.win; val z = Engines.index(r.move!!, n); if (z < 0) pass = true else { i = z; m = r.move } } }
-                    else -> { val k = if (god || fast) null else mem.get(2, n, b, me, "$n"); if (k != null) { i = k.toInt(); m = "o"; win = -1.0; known = true } else { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; val x = if (god || fast) eng.omok(n, b, me, st.ban, if (st.ban) o.banned(a, me) else emptyList(), ms) else null; if (x != null) { i = x.first; win = x.second } else { i = o.think(a, me, 2, st.ban); win = o.winRate }; if (i >= 0) m = "o" } }
+                    else -> { val ban = st.ban; val k = if (god || fast) null else mem.get(2, n, b, me, "$n")?.takeIf { !ban || it.toInt() !in Omok(n).banned(ByteArray(n * n) { j -> (b[j] - '0').toByte() }, me) }; if (k != null) { i = k.toInt(); m = "o"; win = -1.0; known = true } else { val a = ByteArray(n * n) { (b[it] - '0').toByte() }; val o = omok?.takeIf { it.Z == n } ?: Omok(n).also { omok = it }; val x = if (god || fast) eng.omok(n, b, me, ban, if (ban) o.banned(a, me) else emptyList(), ms) else null; if (x != null) { i = x.first; win = x.second } else { i = o.think(a, me, 2, ban); win = o.winRate }; if (i >= 0) m = "o" } }
                 }
             } catch (e: Exception) { Log.e(TAG, "think", e) ; h.post { if (g == gen) { thinking = false; if (++fail > (if (ch > 0) 1 else 3)) stop(if (ch > 0) "이 폰에서는 챌린지가 안 됨" else "계산 실패 → 자동 정지") else { seen = null; again(g, 700) } } }; return@execute }
             val mv = m; val at = i; val rate0 = win; val kn = known

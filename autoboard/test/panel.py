@@ -39,23 +39,14 @@ def begin():
     sh('shell','am','start','-n','com.example.autoboard/.MainActivity'); time.sleep(4); im=shot(); tap(*red(im,im.height//2)); time.sleep(2); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(3)
 def log(): return sh('logcat','-d','-s','autoboard:*','boardengine:*').decode(errors='replace')
 sh('logcat','-G','4M'); sh('logcat','-c')
-# 체스: 화면에서 스피드런 고르고 끝까지
-prefs(sec=5); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(8); tap(*find('체스*')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin()
-im=shot(); d=im.width/411; p=red(im); L=p[0]-18.4*d; T0=p[1]-20*d; tap(p[0]+41.8*d,p[1]+45*d); S.append(shot())      # 깃발
-im=shot(); tap(L+102*d,T0+44*d+5*d+44*d+5*d+22*d); im=shot(); S.append(im); q=red(im,int(p[1]+90*d)); tap(*q); im=shot(); S.append(im); q=red(im); tap(q[0]+133*d,q[1]-48*d)
-for k in range(24):
-    time.sleep(15)
-    if k in (2,10): S.append(shot())
+# 오목 스피드런 + 33 버튼 (창에서 껐다 켜기, 두는 중에도)
+prefs(sec=5,game=2,fast2=True,askColor=False); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(8); tap(*find('오목*')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin()
+im=shot(); d=im.width/411; p=red(im); S.append(im); bx=p[0]+41.8*4*d; by=p[1]+45*d      # 둘째 줄: 색·시간·두기·깃발·33
+tap(bx,by); im=shot(); S.append(im); tap(p[0]+41.8*2*d,by); time.sleep(1); im=shot(); S.append(im)      # 33 허용, 두기 버튼 켬 → 줄이 넘침
+sh('shell','input','keyevent','4'); time.sleep(1); S.append(shot())
+sh('shell','am','force-stop','com.example.autoboard'); prefs(sec=5,game=2,fast2=True,askColor=False,mini=False); time.sleep(2); begin(); im=shot(); p=red(im); tap(*p); time.sleep(6); S.append(shot())
+for k in range(16):
+    time.sleep(10)
+    if k in (0,3): S.append(shot())
     if '챌린지 성공' in log() or '챌린지 실패' in log(): break
-S.append(shot())
-# 바둑 9줄
-sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame'); prefs(sec=5,game=1,goSize=9,fast1=True,askColor=False); time.sleep(2)
-sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(6); tap(*find('바둑*')); tap(*find('9줄')); tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin()
-im=shot(); S.append(im); tap(*red(im)); n=0
-for k in range(30):
-    time.sleep(12); t=log()
-    if k==4: S.append(shot())
-    m=t.count('통과 누르기')
-    if m>n: n=m; S.append(shot()); tap(*find('통과*')); time.sleep(1); x=shot(); tap(x.width*.29,x.height*.537)
-    if t.count('챌린지 성공')+t.count('챌린지 실패')>=2: break
 S.append(shot())
