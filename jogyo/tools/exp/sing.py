@@ -20,17 +20,16 @@ tx = lambda y, l: ''.join(c for c in w.transcribe(y.astype(np.float32), language
 A = collections.defaultdict(list)
 def rep(n, s, r, y):
     x = E(y); q = (x @ ER[r], x @ ES[s], max(x @ ER[k] for k in ER if k != r), difflib.SequenceMatcher(None, T[s], tx(y, L[s])).ratio()); A[n].append(q); sf.write(f'sing_{n}_{s}{r}.wav', y, 16000)
+import subprocess, os
+B = '../jogyo/tools/enginetest/build/install/t/bin/t'
+def eng(src, k, name, grid): subprocess.run([B, src, f'long{k}.wav', '0', name], env={**os.environ, 'GRID': grid}, check=True, capture_output=True)
 for r in '0123':
-    base = F(R[r]); me = np.median(vals(R[r])[1][vals(R[r])[1] > 0]); pool = {'0': base}
-    for k in (4, 8): pool[str(k)] = F(retune(R[r], lambda t, f: f * 2 ** (k / 12)))
-    big = torch.cat(list(pool.values()))
+    base = F(R[r]); me = np.median(vals(R[r])[1][vals(R[r])[1] > 0])
     for s, y in S.items():
-        t, f = vals(y); md = np.median(f[f > 0]); up = 2. ** np.clip(round((12 * np.log2(me / md) + 4) / 12), -1, 1); tg = f * up
-        fix = lambda o: retune(o, lambda a, b: np.interp(a, t[f > 0], tg[f > 0])); m = lambda q, p, k: M.match(q, p, topk=k).numpy()
-        q0 = F(y); down = retune(y, lambda a, b: b * me / md); q1 = F(down)
-        rep('B_기본', s, r, fix(m(q0, base, 4))); rep('C_평소높이로', s, r, fix(m(q1, base, 4))); rep('D_높은목소리추가', s, r, fix(m(q1, big, 4)))
-        oc = F(retune(y, lambda a, b: b * up)); rep('E_옥타브+추가', s, r, fix(m(oc, big, 4))); rep('F_옥타브+추가k8', s, r, fix(m(oc, big, 8)))
-        try: rep('A_지금앱', s, r, load(f'out/acap_{s}k{r}_0.wav', 14))
-        except Exception as z: print('A 없음', z)
-        print('진행', r, s, round(me), round(md), up, flush=True)
+        t, f = vals(y); md = np.median(f[f > 0]); up = 2. ** np.clip(round((12 * np.log2(me / md) + 4) / 12), -1, 1); tg = f * up; fix = lambda o: retune(o, lambda a, b: np.interp(a, t[f > 0], tg[f > 0]))
+        eng(f'{s}.wav', r, f'_{s}k{r}', '2')
+        for n, i in (('A2_지금앱', 0), ('A3_세번', 1), ('A4_네번', 2), ('A3세게', 3), ('A3약', 4), ('A4약', 5)): rep(n, s, r, load(f'out/acap_{s}k{r}_{i}.wav', 14))
+        b = fix(M.match(F(y), base, topk=4).numpy()); sf.write('tmp.wav', np.repeat(b[:, None], 1, 1) / max(1, abs(b).max()), 16000, 'PCM_16'); eng('tmp.wav', r, f'_x{s}{r}', '1'); rep('G_knn뒤지금앱', s, r, load(f'out/acap_x{s}{r}_0.wav', 14))
+        a = load(f'out/acap_{s}k{r}_0.wav', 14); rep('H_지금앱뒤knn', s, r, fix(M.match(F(a), base, topk=4).numpy())); print('진행', r, s, flush=True)
 for n, q in sorted(A.items()): print('노래 결과 평균 %s: 목표 %.3f 원곡 %.3f 다른사람 %.3f 발음 %.2f' % (n, *np.mean(q, 0)), [round(float(z[0]), 2) for z in q])
+for k in ER: print('노래 결과 참고: 같은 사람 실제 녹음끼리', k, round(float(E(R[k][:16000 * 14]) @ E(R[k][16000 * 30:16000 * 44])), 3))
