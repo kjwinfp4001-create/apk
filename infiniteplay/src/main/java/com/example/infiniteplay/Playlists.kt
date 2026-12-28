@@ -260,16 +260,20 @@ class Playlists(private val a: MainActivity) {
                     row.postDelayed(auto, 200)
                 }
                 MotionEvent.ACTION_MOVE -> move()
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (dragging) {
                     row.removeCallbacks(auto)
                     dragging = false
-                    val p = Store.plist(id)
-                    oneKey = null
-                    if (e.actionMasked == MotionEvent.ACTION_UP && to != from && p != null) {
-                        val l = p.songs.toMutableList()
-                        l.add(to, l.removeAt(from))
-                        Store.putPlist(p.copy(songs = l))
-                    } else refresh()
+                    val moved = e.actionMasked == MotionEvent.ACTION_UP && to != from
+                    // 손을 떼는 처리가 끝난 뒤에 다시 그린다 (처리 중에 줄을 지우면 앱이 꺼진다)
+                    one.post {
+                        oneKey = null
+                        val p = Store.plist(id)
+                        if (moved && p != null) {
+                            val l = p.songs.toMutableList()
+                            l.add(to, l.removeAt(from))
+                            Store.putPlist(p.copy(songs = l))
+                        } else refresh()
+                    }
                 }
             }
             return true
