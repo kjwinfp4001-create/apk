@@ -1,0 +1,30 @@
+name: 자동 조교 속도 재기 (ARM)
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/bench/**", ".github/workflows/jogyo-bench.yml"]
+jobs:
+  bench:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          lscpu | grep -E "Model name|^CPU\(s\)|Flags"
+          mkdir w; cd w; git clone -q --recursive https://github.com/predict-woo/qwen3-tts.cpp old; git -C old checkout -q 134251fbf573036f4aebb0a2283a4fbfe7c31633; cp -r old new; python3 ../jogyo/src/main/cpp/patch.py new
+          mkdir tm; B=https://github.com/${{ github.repository }}/releases/download/jogyo-talk; curl -fsSL -o tm/qwen3-tts-0.6b-q8_0.gguf $B/talk-q8.gguf; curl -fsSL -o tm/qwen3-tts-tokenizer-f16.gguf $B/talk-codec.gguf
+          A="-DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16"
+          S="qwen3_tts text_tokenizer gguf_loader tts_transformer coreml_code_predictor_stub audio_tokenizer_encoder audio_tokenizer_codec_encoder audio_tokenizer_decoder"
+          b() { cmake -S new/ggml -B g$1 $A $2 >/dev/null; cmake --build g$1 -j4 --target ggml >/dev/null 2>&1; }
+          l() { F=; for s in $S; do F="$F $2/src/$s.cpp"; done; g++ -w -O3 -march=armv8.2-a+dotprod+fp16 -std=c++17 $3 -I$2/src -I$2/ggml/include ../jogyo/tools/bench/bench.cpp $F g$4/src/libggml.a g$4/src/libggml-cpu.a g$4/src/libggml-base.a -lpthread -ldl -o $1; }
+          b 0 ""; b 1 "-DGGML_LLAMAFILE=ON"; l old_ old "" 0; l new0 new -DNEWP 0; l new1 new -DNEWP 1
+          g++ -w -O2 -std=c++17 -Inew/ggml/include ../jogyo/tools/bench/quant.cpp g1/src/libggml.a g1/src/libggml-cpu.a g1/src/libggml-base.a -lpthread -ldl -o quant
+          for t in q4 q40 q6; do mkdir -p tm_$t; ln -s ../tm/qwen3-tts-tokenizer-f16.gguf tm_$t/; ./quant tm/qwen3-tts-0.6b-q8_0.gguf tm_$t/qwen3-tts-0.6b-q8_0.gguf $t; done
+          RT="어제 친구랑 밥 먹으러 갔는데 생각보다 맛있어서 깜짝 놀랐어."; T="안녕하세요. 오늘 점심에는 뭐 먹을까요?"
+          r() { rm -f ref.wav*; cp ../jogyo/tools/bench/ref.wav ref.wav; echo "== $1"; shift; timeout 300 env "$@" 2>/dev/null | grep 초; }
+          r "전 (4)" QW_THREADS=4 ./old_ tm ref.wav "$RT" "$T" 4 o.wav
+          r "후 (4)" QW_THREADS=4 ./new0 tm ref.wav "$RT" "$T" 4 o.wav
+          r "후+행렬 (4)" QW_THREADS=4 ./new1 tm ref.wav "$RT" "$T" 4 o.wav
+          r "후+행렬 (3)" QW_THREADS=3 ./new1 tm ref.wav "$RT" "$T" 3 o.wav
+          r "후+행렬 앞부분 짧게 (4)" QWEN3_TTS_STREAM_CONTEXT_FRAMES=12 QW_THREADS=4 ./new1 tm ref.wav "$RT" "$T" 4 o.wav
+          for t in q4 q40 q6; do r "후+행렬 $t (4)" QW_THREADS=4 ./new1 tm_$t ref.wav "$RT" "$T" 4 o.wav; done
