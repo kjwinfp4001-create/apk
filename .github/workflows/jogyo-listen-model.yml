@@ -1,0 +1,21 @@
+name: 자동 조교 받아쓰기 AI 준비
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/jogyo-listen-model.yml"]
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - run: |
+          curl -fsSL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 | tar xj
+          D=$(ls -d sherpa-onnx-sense-voice*); ls -l $D; cat $D/LICENSE 2>/dev/null | head -20 || true; mv $D/model.int8.onnx listen.onnx; mv $D/tokens.txt listen-tokens.txt; ls -l listen*; sha256sum listen*
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jogyo-talk
+          name: "자동 조교 말하기 AI"
+          prerelease: true
+          make_latest: "false"
+          body: "말하기: Qwen3-TTS 0.6B Base (Alibaba Qwen, Apache-2.0)를 qwen3-tts.cpp(MIT)용으로 바꾼 파일. 받아쓰기: SenseVoice Small (FunASR, FunASR Model License), sherpa-onnx 변환본. 앱이 자동으로 받음."
+          files: listen*
