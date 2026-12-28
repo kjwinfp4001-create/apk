@@ -13,11 +13,9 @@ jobs:
         with: { python-version: "3.11" }
       - run: |
           sudo apt-get -qq install -y ffmpeg >/dev/null; mkdir w; cd w; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q huggingface_hub gguf safetensors numpy tqdm datasets soundfile librosa resemblyzer openai-whisper "setuptools<81"
-          git clone -q --recursive --shallow-submodules https://github.com/predict-woo/qwen3-tts.cpp q; cd q; git checkout -q 134251fbf573036f4aebb0a2283a4fbfe7c31633; cmake -S ggml -B ggml/build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build ggml/build -j4 >/dev/null; cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build build -j4 --target qwen3-tts-cli 2>&1 | tail -2
-          python -c "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen3-TTS-12Hz-0.6B-Base', local_dir='hf')"
-          sed -i 's/if any(x in tensor_name for x in \["_embd", "codebook"\]):/if "text_embd" not in tensor_name and any(x in tensor_name for x in ["_embd", "codebook"]):/' scripts/convert_tts_to_gguf.py; grep -c 'text_embd" not in' scripts/convert_tts_to_gguf.py; mkdir -p ../m_q8 ../m_q4; python scripts/convert_tts_to_gguf.py -i hf -o ../m_q8/qwen3-tts-0.6b-q8_0.gguf -t q8_0 2>&1 | tail -2; python scripts/convert_tts_to_gguf.py -i hf -o ../m_q4/qwen3-tts-0.6b-q8_0.gguf -t q4_k 2>&1 | tail -2
-          ls hf hf/speech_tokenizer; python scripts/convert_tokenizer_to_gguf.py -i hf -o ../m_q8/qwen3-tts-tokenizer-f16.gguf 2>&1 | tail -2; cd ..; ln m_q8/qwen3-tts-tokenizer-f16.gguf m_q4/; ls -l m_q8 m_q4; ln -s q/build/qwen3-tts-cli cli; ./cli --help 2>&1 | grep -i lang
-          export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1; python ../jogyo/tools/exp/refs.py; python ../jogyo/tools/exp/talk.py
+          git clone -q --recursive https://github.com/predict-woo/qwen3-tts.cpp q; cd q; git checkout -q 134251fbf573036f4aebb0a2283a4fbfe7c31633; sh ../../jogyo/src/main/cpp/patch.sh .; cmake -S ggml -B ggml/build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build ggml/build -j4 >/dev/null; cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build build -j4 --target qwen3-tts-cli 2>&1 | tail -1; cd ..
+          mkdir m_q8; B=https://github.com/${{ github.repository }}/releases/download/jogyo-talk; curl -fsSL -o m_q8/qwen3-tts-0.6b-q8_0.gguf $B/talk-q8.gguf; curl -fsSL -o m_q8/qwen3-tts-tokenizer-f16.gguf $B/talk-codec.gguf; ln -s q/build/qwen3-tts-cli cli
+          export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1; python ../jogyo/tools/exp/refs.py; python -u ../jogyo/tools/exp/talk.py
   sing:
     if: contains(github.event.head_commit.message, '노래')
     runs-on: ubuntu-latest
