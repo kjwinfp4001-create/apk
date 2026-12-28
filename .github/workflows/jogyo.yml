@@ -67,6 +67,6 @@ jobs:
           tag_name: "jogyo-${{ github.run_number }}"
           target_commitish: ${{ github.sha }}
           make_latest: "false"
-          name: "자동 조교 ${{ github.run_number }}"
+          name: "ai음성변환기 ${{ github.run_number }}"
           body: "노래: SoulX-Singer SVC (Soul AI Lab, Apache-2.0), Whisper (OpenAI, MIT). 말하기: Qwen3-TTS 0.6B (Apache-2.0), qwen3-tts.cpp (MIT). 받아쓰기: SenseVoice Small (FunASR). 반주 분리: UVR MDX-Net 9482 (Ultimate Vocal Remover)."
           files: Jogyo.apk

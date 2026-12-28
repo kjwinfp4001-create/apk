@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>자동 조교</title>
+<title>ai음성변환기</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#15131c);--ink:light-dark(#17141f,#f3f0fa);--sub:light-dark(#625d70,#aaa4ba);--note:light-dark(#2b3fe0,#7d8cff);--row:light-dark(#ecebfb,#211e30);--line:light-dark(#cfcce6,#3a3552);--hot:light-dark(#d94a08,#ff8a4c);--on:light-dark(#fff,#0f0d18)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -20,7 +20,7 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--
 .m{display:grid;grid-template-columns:76px 1fr auto;gap:12px;align-items:center;width:100%;border:0;border-top:2px solid var(--line);padding:10px 0;text-align:start;font-weight:400;background:none}.m .vp{height:38px;color:var(--note)}.m b{display:block;font-size:17px;overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .big+.big{margin-top:8px}.nm{font-weight:700;overflow-wrap:anywhere}.warn{color:var(--hot);font-weight:700}.lb{display:block;font-size:14px;color:var(--sub);margin-top:14px}#work{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;gap:16px;padding:28px;grid-template-columns:minmax(0,1fr);text-align:center}#pc{font-size:64px;font-weight:800;line-height:1}#bar{height:14px;background:var(--row)}#bar i{display:block;height:100%;width:0;background:var(--note)}</style></head><body>
-<header><h1>자동 조교</h1><span class="s">폰 안에서만 처리</span></header><div id="msg" role="status" hidden></div>
+<header><h1>ai음성변환기</h1><span class="s">폰 안에서만 처리</span></header><div id="msg" role="status" hidden></div>
 <main>
 <section id="t-learn">
 <style>#stage{margin:0 -16px;background:var(--note);color:var(--on);height:clamp(200px,34vh,280px);padding:16px;display:flex;flex-direction:column;justify-content:space-between}#stage .vp{height:52%}#stage .vp i{opacity:.35}#stage .vp i.on{opacity:1}#big{font-size:30px;font-weight:800;line-height:1.1}#ex{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#ex button{padding:0;aspect-ratio:1;font-size:28px;font-weight:800}#ex button.on{background:var(--hot);border-color:var(--hot);color:var(--on)}#name{font-size:20px;font-weight:700}</style>
