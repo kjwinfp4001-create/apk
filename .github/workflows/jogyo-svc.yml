@@ -4,11 +4,37 @@ on:
   push:
     paths: ["jogyo/tools/svc/**", ".github/workflows/jogyo-svc.yml"]
 jobs:
-  look:
-    if: contains(github.event.head_commit.message, '살피기')
+  compare:
+    if: contains(github.event.head_commit.message, '비교')
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        ai: [now, "soulx model-svc-mf.pt 2:0 4:0 8:0", "soulx model-svc.pt 32:3", "seed 10,30", "ying 10,30"]
+    env: { TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1" }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: matrix.ai == 'now'
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.ai == 'now'
+        with: { gradle-version: "8.7" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.10" }
-      - run: pip install -q huggingface_hub; python jogyo/tools/svc/look.py
+      - run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null; mkdir w; cd w; S=../jogyo/tools/svc; set -- ${{ matrix.ai }}
+          pip install -q "torch==2.5.1" "torchaudio==2.5.1" "torchvision==0.20.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy<2" "transformers==4.41.2" "accelerate<1.2" omegaconf "huggingface_hub<0.30" librosa==0.10.2 soundfile munch einops pyyaml hydra-core python-dotenv matplotlib tqdm descript-audio-codec pyloudnorm pedalboard pydub scipy s3prl "setuptools<81"
+          python $S/data.py
+          git clone -q https://github.com/Plachtaa/seed-vc; git -C seed-vc checkout -q 51383efd921027683c89e5348211d93ff12ac2a8; git clone -q https://github.com/Soul-AILab/SoulX-Singer soulx; git -C soulx checkout -q e7cb72478bfd7fa67156db53bfc9a691cfcab314; git clone -q https://github.com/GiantAILab/YingMusic-SVC ying; git -C ying checkout -q 4974a80c6044c4557059548409379f6365129f88
+          sed -i 's/torch.device(f"cuda:{args.cuda}")/torch.device("cpu")/' ying/my_inference.py
+          case $1 in
+            soulx) shift; python -u $S/soulx.py "$@";;
+            seed|ying) python -u $S/seed.py $1 $2;;
+            now) mkdir m; for f in se conv sep; do curl -fsSL -o m/$f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
+              gradle -q -p ../jogyo/tools/enginetest installDist; export M=$PWD/m OUT=$PWD/out GRID=1; mkdir o; for f in song*.wav ref*.wav; do ffmpeg -y -loglevel error -i $f -c:a pcm_s16le p_$f; done
+              for s in 0 1 2 3; do for r in 0 1 2 3; do if [ $s != $r ] && [ -f song$s.wav ] && [ -f ref$r.wav ]; then ../jogyo/tools/enginetest/build/install/t/bin/t p_song$s.wav p_ref$r.wav 0 _$s$r >/dev/null; mv out/acap_$s${r}_0.wav o/now_${s}_$r.wav; fi; done; done;;
+          esac
+          pip install -q resemblyzer openai-whisper praat-parselmouth "setuptools<81"
+          python -u $S/score.py
