@@ -29,7 +29,7 @@ class PhoneTest {
     }
     @Test fun b_learn() {
         val a = open(); val (x, sr) = Media.decode(c, Uri.fromFile(put("long.mp3")), 600) {}; a.voices.begin(Dsp.resample(x[0], sr, Talker.SR)); val d = a.voices.draft
-        for (n in 0..1) { val t = System.currentTimeMillis(); a.learn { _, _ -> }; val o = a.voices.meta(d); val e = (0..4).map { (File(d, "ex$it.wav").length() - 44) / 48000f }; log("learn $n ${(System.currentTimeMillis() - t) / 1000}s ${o.getInt("sec")}s part ${o.getInt("nth")}/${o.getInt("parts")} ex $e text ${o.getString("text")}"); check(e.all { it in .08f..2.5f }) }
+        for (n in 0..1) { val t = System.currentTimeMillis(); a.learn { _, _ -> }; val o = a.voices.meta(d); val e = (0..4).map { (File(d, "ex$it.wav").length() - 44) / 48000f }; log("learn $n ${(System.currentTimeMillis() - t) / 1000}s ${o.getInt("sec")}s part ${o.getInt("nth")}/${o.getInt("parts")} ex $e text ${o.getString("text")}"); check(o.getBoolean("ex") && e.all { it in .08f..2.5f }) }
         File(d, "ex.wav").copyTo(dir("talk_test.wav"), true); val m = a.voices.store(" 시험 모델 "); check(a.voices.list()[0] == m && a.voices.meta(m).getString("n") == "시험 모델" && !d.exists() && !a.voices.free("시험 모델"))
         for ((i, s) in listOf("오늘 점심에는 뭐 먹을까요?", "내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.").withIndex()) { val t = System.currentTimeMillis(); val f = File(m, "talk_${t}.wav"); a.makeTalk(s, m, .8f, f) { _, _ -> }; a.voices.addTalk(m, f, s); f.copyTo(dir("talk_test${i + 2}.wav"), true); log("talk $i ${System.currentTimeMillis() - t}ms") }
         check(a.voices.talks(m).size == 2)

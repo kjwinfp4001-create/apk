@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     fun ev(n: String, vararg p: Pair<String, Any?>) { val o = JSONObject(); o.put("n", n); p.forEach { o.put(it.first, it.second) }; runOnUiThread { if (!isDestroyed) web.evaluateJavascript("ev($o)", null) } }
     private fun name(u: Uri) = try { contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (_: Exception) { null } ?: "고른 파일"
     private fun state() { val d = voices.meta(voices.draft); val on = File(voices.draft, "src.wav").exists()
-        ev("state", "busy" to busy, "kind" to kind, "models" to voices.json(), "draft" to if (on) JSONObject().put("ok", d.optBoolean("ok")).put("sec", d.optInt("sec")).put("w", d.optJSONArray("w")).put("parts", d.optInt("parts")).put("nth", d.optInt("nth")) else null,
+        ev("state", "busy" to busy, "kind" to kind, "models" to voices.json(), "draft" to if (on) JSONObject().put("ok", d.optBoolean("ok")).put("ex", d.optBoolean("ex")).put("sec", d.optInt("sec")).put("w", d.optJSONArray("w")).put("parts", d.optInt("parts")).put("nth", d.optInt("nth")) else null,
             "needMb" to (if (pack.ready()) 0 else pack.leftMb()) + (if (ears.ready()) 0 else ears.leftMb()), "song" to song?.let { name(it) }, "hasSong" to File(filesDir, "song.wav").exists(), "take" to if (take.exists()) (take.length() - 44) / 88200 else 0, "takeSong" to prefs.getString("takeSong", "")) }
 
     /** 2.3 까지의 말투 녹음·만든 말·노래용 목소리를 모델로 옮김 (한 번만) */
@@ -84,12 +84,12 @@ class MainActivity : Activity() {
             val err = try { f(say); null } catch (e: Engine.Stopped) { "멈췄어." } catch (e: OutOfMemoryError) { "메모리가 모자라. 더 짧은 노래로 해 줘." } catch (e: Throwable) { android.util.Log.e("jogyo", "실패", e); if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "실패했어." else "실패: ${e.javaClass.simpleName} ${e.message}" }
             engine = null; busy = false
             runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); stopService(Intent(this, WorkService::class.java)) }
-            ev("done", "k" to kind, "err" to err, "note" to if (kind == "talk") note else "", "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
+            ev("done", "k" to kind, "err" to err, "note" to if (kind == "talk" || kind == "learn") note else "", "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
         }
     }
     /** 넣은 목소리로 모델 만들기: 또렷한 10초 고르기 → 받아 적기 → 가나다라마 말해 보기. 다시 부르면 다음으로 좋은 부분으로 */
     fun learn(say: (String, Float) -> Unit) {
-        val d = voices.draft; check(File(d, "src.wav").exists()) { "먼저 목소리를 넣어 줘." }; val o = voices.meta(d); pack.fetch({ halt }, say); ears.fetch({ halt }, say); val m = "학습하는 중"; say(m, .02f)
+        val d = voices.draft; check(File(d, "src.wav").exists()) { "먼저 목소리를 넣어 줘." }; val o = voices.meta(d); note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say); val m = "학습하는 중"; say(m, .02f)
         val y = Dsp.readWav(File(d, "src.wav")).first[0]; val c = Listener.pick(y, Talker.SR); require(c.isNotEmpty()) { "말소리를 못 찾았어. 더 크고 또렷한 걸로 해 줘." }; val nth = o.optInt("nth", -1) + 1
         fun cut(r: IntArray): FloatArray { val z = y.copyOfRange(r[0], r[1]); val p = z.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-3f); val f = Talker.SR / 200; for (i in z.indices) z[i] *= .8f / p * minOf(1f, i / f.toFloat(), (z.size - 1 - i) / f.toFloat()); return z + FloatArray(Talker.SR / 4) }
         Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { l ->
@@ -99,9 +99,9 @@ class MainActivity : Activity() {
             val v = File(d, "new.wav"); File(d, "new.wav.ctx").delete(); Dsp.writeWav(v, listOf(best), Talker.SR); say(m, .3f)
             val x = withTalker { it.example(v, t, { halt }, { q -> l.text(q, Talker.SR) }) { p -> say(m, .35f + .6f * p) } }
             // 다 된 다음에 한꺼번에 바꿔 끼움
-            File(d, "voice.wav.ctx").delete(); v.renameTo(File(d, "voice.wav")); File(d, "new.wav.ctx").renameTo(File(d, "voice.wav.ctx")); Dsp.writeWav(File(d, "ex.wav"), listOf(x), Talker.SR); Voices.five(x, Talker.SR).first.forEachIndexed { i, r -> Dsp.writeWav(File(d, "ex$i.wav"), listOf(x.copyOfRange(r[0], maxOf(r[1], r[0] + 240))), Talker.SR) }
+            File(d, "voice.wav.ctx").delete(); v.renameTo(File(d, "voice.wav")); File(d, "new.wav.ctx").renameTo(File(d, "voice.wav.ctx")); if (x != null) { Dsp.writeWav(File(d, "ex.wav"), listOf(x), Talker.SR); Voices.five(x, Talker.SR).first.forEachIndexed { i, r -> Dsp.writeWav(File(d, "ex$i.wav"), listOf(x.copyOfRange(r[0], maxOf(r[1], r[0] + 240))), Talker.SR) } } else note = " 가나다라마 예시는 또렷하게 못 만들었어. 저장해서 써도 되고, 다시 녹음하면 더 좋아질 수 있어."
             val full = Dsp.voicedOnly(Dsp.resample(y, Talker.SR, Engine.SR), Engine.SR, 60); Dsp.writeWav(File(d, "full.wav"), listOf(full), Engine.SR)
-            voices.put(d, o.put("ok", true).put("text", t).put("sec", (best.size + Talker.SR / 4) / Talker.SR).put("w", Voices.wave(best)).put("nth", at).put("parts", c.size)); say(m, 1f)
+            voices.put(d, o.put("ok", true).put("ex", x != null).put("text", t).put("sec", (best.size + Talker.SR / 4) / Talker.SR).put("w", Voices.wave(best)).put("nth", at).put("parts", c.size)); say(m, 1f)
         }
     }
     private fun <T> withTalker(f: (Talker) -> T): T { val t = talker ?: Talker(pack.dir, threads).also { talker = it }; try { return f(t) } finally { ui.removeCallbacks(rest); ui.postDelayed(rest, 180_000) } }
