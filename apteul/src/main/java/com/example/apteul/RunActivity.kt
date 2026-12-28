@@ -32,6 +32,7 @@ class RunActivity : Activity() {
     private var on = false; private var loaded = false; private var bare = false; private var asking = false; private var counted = false
     private var busy = 0; private var failed = false
     private var pick: ValueCallback<Array<Uri>>? = null
+    private var tint = Color.WHITE
     private var video: View? = null; private var videoEnd: WebChromeClient.CustomViewCallback? = null
     private val url get() = a.getString("url"); private val full get() = a.optBoolean("full", true); private val vpn get() = a.optBoolean("vpn") && !bare
 
@@ -90,14 +91,14 @@ class RunActivity : Activity() {
         Vpn.up(this, url) { if (!on || !vpn) return@up; if (it == null) open() else fail(it) }
     }
     private fun open() {
-        web.settings.blockNetworkLoads = false; web.onResume(); cover.visibility = View.GONE
+        web.settings.blockNetworkLoads = false; web.onResume(); clear()
         if (!loaded) { loaded = true; web.loadUrl(url) } else if (failed) { failed = false; web.reload() }
     }
     private fun fail(t: String) = show(t, false, "다시" to { connect() }, "VPN 없이 열기" to {
         bare = true; if (counted) { counted = false; Vpn.users-- }; quiet(); open() })
 
     private fun show(t: String, wait: Boolean, vararg btn: Pair<String, () -> Unit>) {
-        cover.removeAllViews(); cover.visibility = View.VISIBLE
+        cover.removeAllViews(); cover.visibility = View.VISIBLE; edge(Icons.INK)
         val lp = { w: Int, h: Int, top: Int -> LinearLayout.LayoutParams(w, h).apply { topMargin = dp(top) } }
         cover.addView(TextView(this).apply { text = t; textSize = 22f; setTextColor(Color.WHITE); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER })
         if (wait) cover.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate = true; indeterminateTintList = android.content.res.ColorStateList.valueOf(YEL) }, lp(dp(200), dp(10), 18))
@@ -122,7 +123,7 @@ class RunActivity : Activity() {
                 return true
             }
             override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                if (r.isForMainFrame && on && cover.visibility != View.VISIBLE) { failed = true; show("연결 안 됨", false, "다시" to { cover.visibility = View.GONE; failed = false; web.reload() }) }
+                if (r.isForMainFrame && on && cover.visibility != View.VISIBLE) { failed = true; show("연결 안 됨", false, "다시" to { clear(); failed = false; web.reload() }) }
             }
             override fun onPageFinished(v: WebView, u: String) = v.evaluateJavascript(TINT) { paint(it) }
             override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean { recreate(); return true }
@@ -145,6 +146,11 @@ class RunActivity : Activity() {
     private fun paint(rgb: String?) {
         val m = Regex("(\\d+), (\\d+), (\\d+)(?:, ([\\d.]+))?").find(rgb ?: "")?.groupValues ?: return
         val c = if (m[4].isNotEmpty() && m[4].toFloat() < .5f) Color.WHITE else Color.rgb(m[1].toInt(), m[2].toInt(), m[3].toInt())
+        tint = c; if (cover.visibility != View.VISIBLE) edge(c)
+    }
+    private fun clear() { cover.visibility = View.GONE; edge(tint) }
+    /** 화면 맨 위아래 빈 자리 색 */
+    private fun edge(c: Int) {
         root.setBackgroundColor(c)
         if (Build.VERSION.SDK_INT >= 30) { val l = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS; window.decorView.windowInsetsController?.setSystemBarsAppearance(if (Color.luminance(c) > .5f) l else 0, l) }
     }

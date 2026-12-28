@@ -54,7 +54,10 @@ sh('input keyevent 3'); adb('push', 'wg.conf', '/sdcard/Download/wg.conf'); sh('
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); tap('gset'); tap('파일 넣기'); time.sleep(3); shot('파일고르기'); tap('wg.conf'); time.sleep(3); shot('VPN허락')
 tap('OK'); ok('설정 파일 들어감', find('빼기') is not None and find('wg.conf') is not None); shot('VPN설정'); tap('뒤로')
 put('http://10.66.0.1:8080/'); tap('열면 VPN 켜기'); tap('ic-letter'); tap('nm'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('cut'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); shot('목록'); n = len(hits()); tap('시험 가게X'); shot('앱메뉴'); tap('열기'); time.sleep(8); shot('VPN열림'); x = ui(); ok('VPN 켜짐', tun()); ok('VPN 주소로 접속', 'IP 10.66.0.2' in x, [h for h in hits()[n-1:]]); ok('쪽 뜸', '시험 가게' in x)
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); shot('목록'); n = len(hits()); tap('시험 가게X'); shot('앱메뉴'); tap('열기'); find('IP 10.66.0.2', 25); shot('VPN열림'); x = ui(); ok('VPN 켜짐', tun()); ok('VPN 주소로 접속', 'IP 10.66.0.2' in x, [h for h in hits()[n-1:]]); ok('쪽 뜸', '시험 가게' in x)
+if 'IP 10.66.0.2' not in x:
+    print(subprocess.run('sudo wg show; sudo ss -lun; ip -br a; sudo dmesg | grep -i wireguard | tail -5', shell=True, capture_output=True, text=True).stdout)
+    print(sh('ip rule; ip route show table all | grep tun; dumpsys connectivity | grep -i "vpn" | head -8')); print('\n'.join(l for l in adb('logcat', '-d').split('\n') if re.search('WireGuard|Apteul|GoBackend', l))[-5000:])
 sh('input keyevent 3'); time.sleep(4); ok('닫으면 VPN 꺼짐', not tun())
 sh('input keyevent 187'); time.sleep(3); shot('최근앱'); sh('input keyevent 3'); time.sleep(1)
 # 서버가 죽었을 때 진짜 IP로 새면 안 됨
