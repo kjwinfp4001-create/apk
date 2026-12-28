@@ -22,7 +22,8 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
                 var got = 0; say(if (k == 0) label else "다시 말하는 중", past / total.toFloat())
                 val x = speak(h, t.toByteArray(), ref.path.toByteArray(), rt.toByteArray(), threads, temp, 1500) { c -> got += c.size; say(label, ((past + n * minOf(.97f, got / SR.toFloat() / want)) / total)); !stop() } ?: FloatArray(0)
                 if (stop()) throw Engine.Stopped(); val y = trim(x); val d = y.size / SR.toFloat()
-                fun far(q: Float) = abs(kotlin.math.ln(maxOf(q, .05f) / want)); if (best == null || far(d) < far(best.size / SR.toFloat())) best = y
+                fun far(q: Float) = abs(kotlin.math.ln(maxOf(q, .05f) / want))
+                if (best == null || far(d) < far(best.size / SR.toFloat())) best = y
                 if (d in want * .5f..want * 1.6f) break
             }
             check(best!!.size > SR * .3f && best.size / SR.toFloat() < want * 2.5f) { "\"$t\" 이 문장을 제대로 못 말했어. 다시 누르거나, 녹음한 말과 글이 똑같은지 확인해 줘." }; out.add(best); live(best); out.add(FloatArray((SR * if (t.last() in ".!?…") .22f else .12f).toInt())); past += n

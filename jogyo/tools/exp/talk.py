@@ -20,13 +20,13 @@ A = []; F = []
 for i, rt in meta.items():
     rt = rt.strip() + '.'; ref = librosa.effects.trim(librosa.load(f'k{i}.wav', sr=None)[0], top_db=30)[0].size / 24000; pc = np.clip(ref / num(rt), .08, .35)
     for k, t in enumerate(T):
-        for rep in range(2):
+        for rep in range(3):
             want = num(t) * pc + .3; o = f'talk_{i}_{k}_{rep}.wav'; ds = []; t0 = time.time()
-            for z in range(4):
+            for z in range(1):
                 d = once('q8', t, i, rt, f'try{z}.wav'); ds.append(d)
                 if want * .5 < d < want * 1.6: break
             b = min(range(len(ds)), key=lambda j: abs(np.log(max(ds[j], .05) / want))); dt = time.time() - t0
-            if not os.path.exists(f'try{b}.wav') or ds[b] < .3: print('말하기 결과 실패', i, k, ds, want); F.append(1); continue
+            if not os.path.exists(f'try{b}.wav') or ds[b] < .02: print('말하기 결과 실패', i, k, ds, want); F.append(1); continue
             os.rename(f'try{b}.wav', o); tx = w.transcribe(o, language='ko', fp16=False)['text']; m = [e(o) @ e(f'long{i}.wav'), max(e(o) @ e(f'long{x}.wav') for x in meta if x != i), cer(n(t), n(tx)), dt, len(ds)]; A.append(m)
             print('말하기 결과', i, k, '닮음 %.3f 다른사람 %.3f 오류 %.2f 걸림 %.0f초 시도 %d' % tuple(m), '예상 %.1f' % want, [round(x, 1) for x in ds], tx)
-print('말하기 결과 평균', np.round(np.mean(A, 0), 3), '실패', len(F), '/', len(A) + len(F))
+print('말하기 결과 평균 방식', os.environ.get('QW_MODE'), np.round(np.mean(A, 0), 3), '실패', len(F), '/', len(A) + len(F), '정확히 말함', sum(m[2] < .15 for m in A))
