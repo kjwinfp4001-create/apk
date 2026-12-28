@@ -2,7 +2,7 @@ name: 자동 조교 노래 AI 준비
 on:
   workflow_dispatch:
   push:
-    paths: ["jogyo/tools/svc/**", "jogyo/tools/enginetest/**", ".github/workflows/jogyo-svc.yml"]
+    paths: ["jogyo/src/main/java/com/example/jogyo/Dsp.kt", "jogyo/src/main/java/com/example/jogyo/Engine.kt", "jogyo/src/main/java/com/example/jogyo/Singer.kt", "jogyo/tools/svc/**", "jogyo/tools/enginetest/**", ".github/workflows/jogyo-svc.yml"]
 env: { TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1" }
 jobs:
   models:
