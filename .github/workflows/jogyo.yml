@@ -32,6 +32,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           git clone -q --depth 1 https://github.com/Plachtaa/seed-vc /tmp/s; sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg >/dev/null
           A=jogyo/src/androidTest/assets; mkdir -p $A; ffmpeg -loglevel error -t 12 -i "$(ls /tmp/s/examples/source/Wiz*)" -ac 2 -b:a 192k $A/song.mp3; ffmpeg -loglevel error -i /tmp/s/examples/reference/s4p1.wav $A/me.mp3
+          curl -fsSL -o /tmp/en.zip https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2; mkdir -p /tmp/en; tar xjf /tmp/en.zip -C /tmp/en --wildcards '*/test_wavs/*'; ls /tmp/en/*/test_wavs; ffmpeg -loglevel error -i "$(ls /tmp/en/*/test_wavs/1.wav)" -b:a 128k $A/en.mp3
           pip install -q datasets soundfile librosa; (cd /tmp && python $GITHUB_WORKSPACE/jogyo/tools/exp/refs.py && cp k0.wav $GITHUB_WORKSPACE/$A/ref.wav && ffmpeg -loglevel error -i long2.wav -ar 44100 -b:a 128k $GITHUB_WORKSPACE/$A/long.mp3 && python -c "import json;open('$GITHUB_WORKSPACE/$A/ref.txt','w').write(json.load(open('meta.json'))['0'])")
           E2E=1 gradle -q :jogyo:assembleDebug :jogyo:assembleDebugAndroidTest --no-daemon
       - uses: reactivecircus/android-emulator-runner@v2
@@ -54,12 +55,13 @@ jobs:
             adb exec-out run-as com.example.jogyo cat files/talk_test2.wav > talk_test2.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test3.wav > talk_test3.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test4.wav > talk_test4.wav || true
+            for k in 00 01 10 11; do adb exec-out run-as com.example.jogyo cat files/lang_$k.wav > lang_$k.wav; done || true
             adb exec-out run-as com.example.jogyo cat files/song_test.wav > song_test.wav || true
-            grep -q "OK (3 tests)" t.txt
+            grep -q "OK (4 tests)" t.txt
       - name: 받아쓰기로 발음 확인
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q openai-whisper
-          python -c "import whisper;m=whisper.load_model('small');[print('PHONE 받아쓰기', f, m.transcribe(f, language='ko', fp16=False)['text']) for f in ('talk_test.wav','talk_test2.wav','talk_test3.wav','talk_test4.wav')]"
+          python -c "import whisper;m=whisper.load_model('small');[print('PHONE 받아쓰기', f, m.transcribe(f, language='ko', fp16=False)['text']) for f in ('talk_test.wav','talk_test2.wav','talk_test3.wav','talk_test4.wav')];[print('PHONE 외국어 모델', f, m.transcribe(f, fp16=False)['text']) for f in ('lang_00.wav','lang_01.wav','lang_10.wav','lang_11.wav')]"
       - run: rm -rf jogyo/.cxx jogyo/build; gradle :jogyo:assembleDebug --no-daemon
       - run: cp jogyo/build/outputs/apk/debug/jogyo-debug.apk Jogyo.apk; unzip -l Jogyo.apk | grep -E "onnx|\.so"; ls -l Jogyo.apk
       - uses: softprops/action-gh-release@v2

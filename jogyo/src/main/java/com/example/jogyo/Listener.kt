@@ -15,19 +15,25 @@ class Listener(model: File, tokens: File, threads: Int) : AutoCloseable {
     private val dev = md["inv_stddev"]!!.split(',').map { it.trim().toFloat() }.toFloatArray()
     override fun close() = s.close()
 
-    fun text(x: FloatArray, sr: Int): String {
-        val f = lfr(fbank(Dsp.resample(x, sr, 16000))); val n = f.size / 560; if (n < 3) return ""
+    fun text(x: FloatArray, sr: Int, lang: String = "ko") = hear(x, sr, lang).first
+    /** 글과 들린 언어(ko en ja zh yue). lang = "auto" 면 언어도 알아맞힘 */
+    fun hear(x: FloatArray, sr: Int, lang: String): Pair<String, String> {
+        var tag = if (lang == "auto") "ko" else lang
+        val f = lfr(fbank(Dsp.resample(x, sr, 16000))); val n = f.size / 560; if (n < 3) return "" to tag
         for (i in f.indices) f[i] = (f[i] + mean[i % 560]) * dev[i % 560]
         fun int(v: Int) = OnnxTensor.createTensor(env, IntBuffer.wrap(intArrayOf(v)), longArrayOf(1))
         val a = OnnxTensor.createTensor(env, FloatBuffer.wrap(f), longArrayOf(1, n.toLong(), 560)); val names = s.inputNames.toList()
-        val out = StringBuilder(); val ins = listOf(a, int(n), int(md["lang_ko"]!!.toInt()), int(md["with_itn"]!!.toInt()))
+        val out = StringBuilder(); val ins = listOf(a, int(n), int((md["lang_$lang"] ?: md["lang_auto"] ?: "0").toInt()), int(md["with_itn"]!!.toInt()))
         try { s.run(names.zip(ins).toMap()).use { r ->
             val t = r[0] as OnnxTensor; val sh = t.info.shape; val T = sh[1].toInt(); val V = sh[2].toInt(); val b = t.floatBuffer; var last = -1
-            for (i in 0 until T) { var k = 0; for (j in 1 until V) if (b.get(i * V + j) > b.get(i * V + k)) k = j; if (k != last && k != 0) tok[k]?.let { if (!it.startsWith("<|")) out.append(it) }; last = k }
+            for (i in 0 until T) { var k = 0; for (j in 1 until V) if (b.get(i * V + j) > b.get(i * V + k)) k = j; if (k != last && k != 0) { val w = tok[k]; if (w != null) { if (!w.startsWith("<|")) out.append(w) else { val g = w.removePrefix("<|").removeSuffix("|>"); if (lang == "auto" && g in LANGS) tag = g } } }; last = k }
         } } finally { ins.forEach { it.close() } }
-        return out.toString().replace('▁', ' ').replace(Regex("[^가-힣0-9A-Za-z .,?!%]"), " ").replace(Regex("\\s+"), " ").trim()
+        return out.toString().replace('▁', ' ').replace(if (tag == "ko") Regex("[^가-힣0-9A-Za-z .,?!%]") else Regex("[^\\p{L}\\p{N} .,?!%'。、，？！]"), " ").replace(Regex("\\s+"), " ").trim() to tag
     }
     companion object {
+        val LANGS = listOf("ko", "en", "ja", "zh", "yue")
+        /** 또렷한 말이면 1초에 이만큼은 글자가 나옴 */
+        fun clear(t: String, lang: String, sec: Float): Boolean = when (lang) { "ko" -> t.count { it in '가'..'힣' } >= sec * 2; "en" -> t.count(Char::isLetter) >= sec * 5; "ja" -> t.count(Char::isLetter) >= sec * 2; else -> t.count(Char::isLetter) >= sec * 1.5f }
         /** 두 글이 소리로 얼마나 같은지 0~1 (띄어쓰기·문장부호 빼고 자음·모음 단위로 비교) */
         fun same(a: String, b: String): Float {
             fun n(s: String) = java.text.Normalizer.normalize(s.lowercase().filter { it.isLetterOrDigit() }, java.text.Normalizer.Form.NFD)

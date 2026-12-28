@@ -42,4 +42,9 @@ class PhoneTest {
         // 화면이 진짜 상태를 받아 그리는지
         val l = java.util.concurrent.CountDownLatch(1); var r = ""; a.runOnUiThread { a.web.reload() }; Thread.sleep(3500); a.runOnUiThread { a.web.evaluateJavascript("document.getElementById('lh').textContent+'|'+document.getElementById('mn').textContent+'|'+document.querySelectorAll('.t').length") { r = it; l.countDown() } }; l.await(10, java.util.concurrent.TimeUnit.SECONDS); log("screen $r"); check("2개" in r && ("시험 모델" in r || "평소 목소리" in r))
     }
+    @Test fun d_lang() { // 외국어 녹음으로 만든 모델: 자동(영어) / 목소리 색만
+        val a = open(); val (x, sr) = Media.decode(c, Uri.fromFile(put("en.mp3")), 600) {}
+        for (etc in listOf(false, true)) { a.voices.begin(Dsp.resample(x[0], sr, Talker.SR)); a.learn(etc) { _, _ -> }; val o = a.voices.meta(a.voices.draft); log("lang etc=$etc ${o.getString("lang")} ex ${o.getBoolean("ex")} ${o.getString("text")}"); check(o.getString("lang") == if (etc) "etc" else "en")
+            val m = a.voices.store("외국어 $etc"); for ((i, s) in listOf("내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.", "It will rain tomorrow, so please take your umbrella.").withIndex()) { val f = dir("lang_${if (etc) 1 else 0}$i.wav"); a.makeTalk(s, m, .8f, f) { _, _ -> }; log("lang talk $etc $i ${(f.length() - 44) / 48000f}s"); check(f.length() > 48000) } }
+    }
 }

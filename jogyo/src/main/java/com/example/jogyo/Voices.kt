@@ -26,7 +26,7 @@ class Voices(private val dir: File) {
         val o = meta(draft).put("n", n); File(draft, "src.wav").delete(); put(draft, o); var t = System.currentTimeMillis(); while (File(dir, "m_$t").exists()) t++
         val d = File(dir, "m_$t"); check(draft.renameTo(d)) { "저장 실패" }; return d
     }
-    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })) })
+    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })) })
     fun talks(d: File) = (d.listFiles { f -> f.name.startsWith("talk_") && f.name.endsWith(".wav") } ?: emptyArray()).sortedByDescending { it.name }
     fun addTalk(d: File, f: File, text: String) { val o = meta(d); val t = o.optJSONObject("talks") ?: JSONObject(); t.put(f.name, text.take(80)); talks(d).drop(12).forEach { t.remove(it.name); it.delete() }; put(d, o.put("talks", t)) }
 

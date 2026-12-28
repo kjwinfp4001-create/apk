@@ -12,12 +12,14 @@ extern "C" JNIEXPORT jlong JNICALL Java_com_example_jogyo_Talker_load(JNIEnv * e
 }
 extern "C" JNIEXPORT void JNICALL Java_com_example_jogyo_Talker_free(JNIEnv *, jobject, jlong h) { delete (qwen3_tts::Qwen3TTS *) h; }
 // cb.made(만든 조각 수, 1초에 12.5개) 가 false 면 멈춤
-extern "C" JNIEXPORT jfloatArray JNICALL Java_com_example_jogyo_Talker_speak(JNIEnv * e, jobject, jlong h, jbyteArray text, jbyteArray wav, jbyteArray ref, jint threads, jfloat temp, jint maxTok, jobject cb) {
+extern "C" JNIEXPORT jfloatArray JNICALL Java_com_example_jogyo_Talker_speak(JNIEnv * e, jobject, jlong h, jbyteArray text, jbyteArray wav, jbyteArray ref, jint threads, jfloat temp, jint maxTok, jint lang, jobject cb) {
     try {
-        auto * t = (qwen3_tts::Qwen3TTS *) h; qwen3_tts::tts_params p; p.language_id = 2064; p.n_threads = threads; p.temperature = temp; p.max_audio_tokens = maxTok; p.print_timing = false;
+        auto * t = (qwen3_tts::Qwen3TTS *) h; qwen3_tts::tts_params p; p.language_id = lang; p.n_threads = threads; p.temperature = temp; p.max_audio_tokens = maxTok; p.print_timing = false;
         jmethodID m = e->GetMethodID(e->GetObjectClass(cb), "made", "(I)Z"); bool stopped = false;
         qwen3_tts::qw_progress = [&](int n) { if (!stopped && (!e->CallBooleanMethod(cb, m, (jint) n) || e->ExceptionCheck())) stopped = true; return !stopped; };
-        auto r = t->synthesize_in_context_streaming(str(e, text), str(e, wav), str(e, ref), p, [](const float *, size_t) { return true; }); qwen3_tts::qw_progress = nullptr;
+        const std::string rt = str(e, ref); auto go = [](const float *, size_t) { return true; };
+        // 녹음의 글을 모르면(받아 적을 수 없는 언어) 목소리 색만 씀
+        auto r = rt.empty() ? t->synthesize_with_voice(str(e, text), str(e, wav), p, go) : t->synthesize_in_context_streaming(str(e, text), str(e, wav), rt, p, go); qwen3_tts::qw_progress = nullptr;
         if (stopped) return e->ExceptionCheck() ? nullptr : e->NewFloatArray(0);
         if (e->ExceptionCheck()) return nullptr;
         if (!r.success) { fail(e, r.error_msg); return nullptr; }
