@@ -17,10 +17,24 @@ data class Item(
     val title: String get() = name.substringBeforeLast('.', name)
 }
 
+/** 재생목록: 이름과 곡 순서 */
+data class Plist(val id: String, val name: String, val songs: List<String>)
+
+/** 이어 들을 자리: 어떤 곡의 어디, 몇 바퀴째 */
+data class Place(val song: String, val pos: Long, val laps: Int)
+
+/** '전체 파일'도 재생목록 하나처럼 다룬다. 재생 항목 이름은 "목록/곡" */
+const val ALL = "all"
+fun mid(key: String, song: String) = "$key/$song"
+fun keyOf(m: String) = m.substringBefore('/')
+fun songOf(m: String) = m.substringAfter('/')
+
 /** 목록과 설정 저장 (메인 스레드에서만 바꾼다) */
 object Store {
     private lateinit var sp: SharedPreferences
     private val items = ArrayList<Item>()
+    private val lists = ArrayList<Plist>()
+    private val places = HashMap<String, Place>()
     val listeners = LinkedHashSet<() -> Unit>()
 
     fun init(c: Context) {
@@ -31,6 +45,15 @@ object Store {
             items += Item(getString("id"), getString("uri"), getString("name"),
                 getBoolean("video"), getBoolean("mp3"), getLong("dur"))
         }
+        val l = JSONArray(sp.getString("lists", "[]"))
+        for (i in 0 until l.length()) l.getJSONObject(i).run {
+            val s = getJSONArray("songs")
+            lists += Plist(getString("id"), getString("name"), (0 until s.length()).map { s.getString(it) })
+        }
+        val p = JSONObject(sp.getString("places", "{}")!!)
+        for (k in p.keys()) p.getJSONObject(k).run { places[k] = Place(getString("song"), getLong("pos"), getInt("laps")) }
+        // 예전 버전에서 듣던 곡
+        if (ALL !in places) sp.getString("last", null)?.let { places[ALL] = Place(it, 0, 1) }
     }
 
     /** 음악 먼저, 그다음 영상 — 화면에 보이는 순서와 같다 */
@@ -40,9 +63,44 @@ object Store {
     var one: Boolean
         get() = sp.getBoolean("one", true)
         set(v) = sp.edit().putBoolean("one", v).apply()
-    var last: String?
-        get() = sp.getString("last", null)
-        set(v) = sp.edit().putString("last", v).apply()
+
+    // ───────── 재생목록 ─────────
+
+    /** 마지막으로 듣던 목록 */
+    var cur: String
+        get() = sp.getString("cur", ALL)!!.takeIf { it == ALL || plist(it) != null } ?: ALL
+        set(v) { if (v != sp.getString("cur", ALL)) sp.edit().putString("cur", v).apply() }
+
+    fun plists(): List<Plist> = lists.toList()
+    fun plist(id: String?): Plist? = lists.firstOrNull { it.id == id }
+    fun list(key: String): List<Item> = if (key == ALL) ordered() else plist(key)?.songs?.mapNotNull { find(it) } ?: emptyList()
+
+    fun putPlist(p: Plist) {
+        val i = lists.indexOfFirst { it.id == p.id }
+        if (i < 0) lists += p else lists[i] = p
+        save()
+    }
+
+    fun dropPlist(id: String) {
+        lists.removeAll { it.id == id }
+        places -= id
+        savePlaces()
+        save()
+    }
+
+    fun place(key: String): Place? = places[key]?.takeIf { p -> list(key).any { it.id == p.song } }
+
+    fun setPlace(key: String, p: Place) {
+        if (list(key).none { it.id == p.song } || places[key] == p) return
+        places[key] = p
+        savePlaces()
+    }
+
+    private fun savePlaces() {
+        val o = JSONObject()
+        for ((k, p) in places) o.put(k, JSONObject().put("song", p.song).put("pos", p.pos).put("laps", p.laps))
+        sp.edit().putString("places", o.toString()).apply()
+    }
 
     fun add(list: List<Item>): List<Item> {
         val new = list.filter { n -> items.none { it.uri == n.uri } }
@@ -53,6 +111,7 @@ object Store {
 
     fun remove(id: String) {
         items.removeAll { it.id == id }
+        for (i in lists.indices) lists[i] = lists[i].copy(songs = lists[i].songs - id)
         save()
     }
 
@@ -62,7 +121,9 @@ object Store {
             a.put(JSONObject().put("id", it.id).put("uri", it.uri).put("name", it.name)
                 .put("video", it.video).put("mp3", it.mp3).put("dur", it.dur))
         }
-        sp.edit().putString("items", a.toString()).apply()
+        val l = JSONArray()
+        lists.forEach { l.put(JSONObject().put("id", it.id).put("name", it.name).put("songs", JSONArray(it.songs))) }
+        sp.edit().putString("items", a.toString()).putString("lists", l.toString()).apply()
         listeners.toList().forEach { it() }
     }
 

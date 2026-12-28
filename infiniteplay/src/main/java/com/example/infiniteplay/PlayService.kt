@@ -25,6 +25,7 @@ import com.google.common.util.concurrent.ListenableFuture
 /** 화면과 서비스가 같이 보는 값 */
 object Live {
     var laps = 1
+    var startLaps = 1 // 이어 들을 때 시작할 바퀴 수
     var sleepAt = 0L
     val listeners = LinkedHashSet<() -> Unit>()
     fun changed() = listeners.toList().forEach { it() }
@@ -37,6 +38,12 @@ class PlayService : MediaSessionService() {
     private lateinit var player: ExoPlayer
     private val main = Handler(Looper.getMainLooper())
     private var errors = 0
+    private val keep = object : Runnable {
+        override fun run() {
+            save()
+            main.postDelayed(this, 5000)
+        }
+    }
     private val sleep = Runnable {
         player.pause()
         Live.sleepAt = 0
@@ -67,9 +74,13 @@ class PlayService : MediaSessionService() {
                     Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> Live.laps++
                     Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> if (player.currentMediaItemIndex == 0) Live.laps++
                     Player.MEDIA_ITEM_TRANSITION_REASON_SEEK -> if (player.repeatMode == Player.REPEAT_MODE_ONE) Live.laps = 1
-                    else -> Live.laps = 1
+                    else -> {
+                        Live.laps = Live.startLaps
+                        Live.startLaps = 1
+                    }
                 }
-                item?.let { Store.last = it.mediaId }
+                item?.let { Store.cur = keyOf(it.mediaId) }
+                save()
                 Live.changed()
             }
 
@@ -78,10 +89,16 @@ class PlayService : MediaSessionService() {
                 Live.changed()
             }
 
-            override fun onIsPlayingChanged(playing: Boolean) { if (playing) errors = 0 }
+            override fun onIsPlayingChanged(playing: Boolean) {
+                main.removeCallbacks(keep)
+                if (playing) {
+                    errors = 0
+                    main.postDelayed(keep, 5000)
+                } else save()
+            }
 
             override fun onPlayerError(e: PlaybackException) {
-                val name = Store.find(player.currentMediaItem?.mediaId)?.name ?: "파일"
+                val name = Store.find(player.currentMediaItem?.mediaId?.let { songOf(it) })?.name ?: "파일"
                 Toast.makeText(this@PlayService, "재생 불가: $name", Toast.LENGTH_LONG).show()
                 val n = player.mediaItemCount
                 if (++errors < n) { // 못 여는 파일은 건너뛴다
@@ -96,14 +113,20 @@ class PlayService : MediaSessionService() {
             override fun onAddMediaItems(
                 s: MediaSession, c: MediaSession.ControllerInfo, list: MutableList<MediaItem>
             ): ListenableFuture<MutableList<MediaItem>> = Futures.immediateFuture(
-                list.mapNotNull { Store.find(it.mediaId) }.map { it.media() }.toMutableList()
+                list.mapNotNull { m -> Store.find(songOf(m.mediaId))?.media(m.mediaId) }.toMutableList()
             )
         }).build()
     }
 
-    private fun Item.media() = MediaItem.Builder().setMediaId(id).setUri(uri).setMediaMetadata(
-        MediaMetadata.Builder().setTitle(title).setArtist("무한재생").build()
+    private fun Item.media(m: String) = MediaItem.Builder().setMediaId(m).setUri(uri).setMediaMetadata(
+        MediaMetadata.Builder().setTitle(title).setArtist(Store.plist(keyOf(m))?.name ?: "무한재생").build()
     ).build()
+
+    /** 지금 자리를 적어 둔다 (멈출 때, 곡이 바뀔 때, 재생 중 5초마다) */
+    private fun save() {
+        val m = player.currentMediaItem?.mediaId ?: return
+        Store.setPlace(keyOf(m), Place(songOf(m), player.currentPosition, Live.laps))
+    }
 
     /** 꺼짐 예약 (분). 0이면 취소 */
     fun sleepIn(min: Int) {
@@ -120,8 +143,10 @@ class PlayService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        save()
         self = null
         main.removeCallbacks(sleep)
+        main.removeCallbacks(keep)
         Live.sleepAt = 0
         session?.release()
         player.release()

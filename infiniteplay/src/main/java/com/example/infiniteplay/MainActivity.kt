@@ -11,6 +11,7 @@ import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
@@ -20,6 +21,7 @@ import android.os.Looper
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -49,7 +51,8 @@ class MainActivity : Activity() {
     private var future: ListenableFuture<MediaController>? = null
     var ctl: MediaController? = null
         private set
-    private lateinit var font: Typeface
+    lateinit var font: Typeface
+        private set
     private lateinit var deck: DeckView
     private lateinit var playPage: View
     private lateinit var listPage: View
@@ -61,6 +64,14 @@ class MainActivity : Activity() {
     private lateinit var allBtn: TextView
     private lateinit var tabList: TextView
     private lateinit var tabPlay: TextView
+    private lateinit var title: TextView
+    private lateinit var addBtn: TextView
+    private lateinit var allTab: TextView
+    private lateinit var myTab: TextView
+    private lateinit var nav: View
+    lateinit var pl: Playlists
+        private set
+    private var mine = false // 목록 화면에서 '재생목록' 쪽을 보는 중
     private var lapText: TextView? = null
     private val bars = HashMap<String, Pair<TextView, View>>()
     private var drawnFor: Any? = null
@@ -77,14 +88,15 @@ class MainActivity : Activity() {
         override fun onEvents(p: Player, e: Player.Events) = refresh()
     }
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
+    fun dp(v: Int) = (v * resources.displayMetrics.density + 0.5f).toInt()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         Store.init(this)
         font = resources.getFont(R.font.dohyeon)
         setContentView(build())
-        show(if (Store.ordered().isEmpty()) listPage else playPage)
+        openList()
+        if (Store.ordered().isNotEmpty()) show(playPage)
     }
 
     override fun onStart() {
@@ -117,6 +129,7 @@ class MainActivity : Activity() {
 
     @Deprecated("뒤로 가기")
     override fun onBackPressed() {
+        if (pl.back()) return
         if (listPage.visibility == View.VISIBLE && Store.ordered().isNotEmpty()) show(playPage)
         else @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -125,31 +138,62 @@ class MainActivity : Activity() {
 
     private fun mode() = if (Store.one) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
 
+    fun queueKey(): String? = ctl?.currentMediaItem?.mediaId?.let { keyOf(it) }
+    fun song(): String? = ctl?.currentMediaItem?.mediaId?.let { songOf(it) }
+    fun going(): Boolean = ctl?.let { it.mediaItemCount > 0 && it.playWhenReady && it.playbackState != Player.STATE_IDLE } == true
+
+    /** 목록의 지금 자리. 듣는 중이면 살아 있는 값, 아니면 적어 둔 값 */
+    fun place(key: String): Place? {
+        val c = ctl
+        return if (c != null && queueKey() == key) Place(song()!!, c.currentPosition, Live.laps) else Store.place(key)
+    }
+
     /** 고른 곡부터 시작하는 순서로 큐를 만든다 */
-    fun playFrom(id: String) {
+    fun play(key: String, id: String, pos: Long = 0, laps: Int = 1) {
         val c = ctl ?: return
-        val all = Store.ordered()
-        val at = all.indexOfFirst { it.id == id }.coerceAtLeast(0)
-        if (all.isEmpty()) return
-        val q = all.drop(at) + all.take(at)
-        c.setMediaItems(q.map { MediaItem.Builder().setMediaId(it.id).build() }, 0, 0L)
-        c.repeatMode = mode()
+        val all = Store.list(key).map { it.id }
+        val at = all.indexOf(id)
+        if (at < 0) return
+        queueKey()?.let { k -> Store.setPlace(k, place(k)!!) } // 듣던 목록의 자리를 적어 두고
+        if (c.repeatMode != mode()) c.repeatMode = mode()
+        Live.startLaps = laps
+        val end = Store.find(id)!!.dur
+        c.setMediaItems(line(key, all, at), 0, if (end > 0 && pos > end - 500) 0L else pos)
         c.prepare()
         c.play()
     }
 
+    /** 이어 듣기: 적어 둔 곡·위치·바퀴 수에서 다시 */
+    fun resume(key: String) {
+        if (queueKey() == key) return toggle()
+        val p = Store.place(key)
+        if (p != null) play(key, p.song, p.pos, p.laps)
+        else Store.list(key).firstOrNull()?.let { play(key, it.id) }
+    }
+
     fun toggle() {
         val c = ctl ?: return
-        val first = Store.find(Store.last) ?: Store.ordered().firstOrNull()
         when {
-            first == null -> pick()
-            c.mediaItemCount == 0 -> playFrom(first.id)
-            c.isPlaying -> c.pause()
+            c.mediaItemCount == 0 -> {
+                val key = if (Store.list(Store.cur).isEmpty()) ALL else Store.cur
+                if (Store.list(key).isEmpty()) pick() else resume(key)
+            }
+            going() -> c.pause()
             else -> {
                 if (c.playbackState == Player.STATE_IDLE) c.prepare()
                 c.play()
             }
         }
+    }
+
+    /** '전체 파일'에서 누른 곡. 듣던 곡이면 이어서 */
+    private fun playRow(it: Item) {
+        if (queueKey() == ALL && song() == it.id) { if (!going()) toggle() }
+        else {
+            val p = Store.place(ALL)
+            if (p?.song == it.id) play(ALL, it.id, p.pos, p.laps) else play(ALL, it.id)
+        }
+        show(playPage)
     }
 
     private fun step(by: Int) {
@@ -171,22 +215,42 @@ class MainActivity : Activity() {
     /** 목록이 바뀌면 재생을 끊지 않고 큐만 맞춘다 */
     private fun syncQueue() {
         val c = ctl ?: return
-        if (c.mediaItemCount == 0) return
-        for (i in c.mediaItemCount - 1 downTo 0) if (Store.find(c.getMediaItemAt(i).mediaId) == null) c.removeMediaItem(i)
-        val have = (0 until c.mediaItemCount).map { c.getMediaItemAt(it).mediaId }.toSet()
-        val new = Store.ordered().filter { it.id !in have }
-        if (have.isNotEmpty() && new.isNotEmpty()) c.addMediaItems(new.map { MediaItem.Builder().setMediaId(it.id).build() })
+        val n = c.mediaItemCount
+        val key = queueKey() ?: return
+        val i = c.currentMediaItemIndex
+        val have = (0 until n).map { songOf(c.getMediaItemAt((i + it) % n).mediaId) } // 지금 곡부터 한 바퀴
+        val want = Store.list(key).map { it.id }
+        val at = want.indexOf(have[0])
+        when {
+            want.isEmpty() -> { c.stop(); c.clearMediaItems() }
+            at < 0 -> { // 듣던 곡이 빠짐 → 다음 곡으로
+                val next = want.indexOf(have.firstOrNull { it in want } ?: want[0])
+                c.setMediaItems(line(key, want, next), 0, 0L)
+                c.prepare()
+            }
+            have != want.drop(at) + want.take(at) -> { // 지금 곡은 그대로 두고 나머지만 다시 줄 세운다
+                if (i + 1 < n) c.removeMediaItems(i + 1, n)
+                if (i > 0) c.removeMediaItems(0, i)
+                c.addMediaItems(line(key, want, at).drop(1))
+            }
+        }
     }
+
+    /** at번째 곡부터 한 바퀴 도는 순서 */
+    private fun line(key: String, songs: List<String>, at: Int) =
+        (songs.drop(at) + songs.take(at)).map { MediaItem.Builder().setMediaId(mid(key, it)).build() }
 
     // ───────── 화면 갱신 ─────────
 
-    private fun now(): Item? = Store.find(ctl?.currentMediaItem?.mediaId) ?: Store.find(Store.last) ?: Store.ordered().firstOrNull()
+    private fun now(): Item? = Store.find(song()) ?: Store.find(Store.place(Store.cur)?.song)
+        ?: Store.list(Store.cur).firstOrNull() ?: Store.ordered().firstOrNull()
 
     private fun clockTick() {
         val c = ctl
         val on = c != null && c.mediaItemCount > 0
         val d = if (on) c!!.duration.takeIf { it != C.TIME_UNSET && it > 0 } else null
-        deck.time(if (on) c!!.currentPosition else 0L, d ?: now()?.dur ?: 0L)
+        deck.time(if (on) c!!.currentPosition else Store.place(Store.cur)?.pos ?: 0L, d ?: now()?.dur ?: 0L)
+        pl.tick()
         val left = Live.sleepAt - System.currentTimeMillis()
         val t = if (Live.sleepAt > 0 && left > 0) "${clock(left)} 뒤 꺼짐" else ""
         if (timerText.text.toString() != t) timerText.text = t
@@ -196,12 +260,14 @@ class MainActivity : Activity() {
         val c = ctl
         val cur = now()
         val on = c != null && c.mediaItemCount > 0
-        val laps = if (on) Live.laps else 0
+        val laps = if (on) Live.laps else Store.place(Store.cur)?.laps ?: 0
+        val key0 = queueKey() ?: Store.cur
+        title.text = Store.plist(key0)?.let { p -> "${p.name} ${p.songs.indexOf(cur?.id) + 1}/${p.songs.size}" } ?: getString(R.string.app_name)
         deck.title = cur?.name ?: "파일을 추가하세요"
         deck.side = if (cur?.video == true) "영상" else "A면"
         deck.laps = laps
         deck.spin = c?.isPlaying == true
-        val going = c != null && c.playWhenReady && c.playbackState != Player.STATE_IDLE && on
+        val going = going()
         playBtn.setImageResource(if (going) R.drawable.ic_pause else R.drawable.ic_play)
         playBtn.contentDescription = if (going) "일시정지" else "재생"
         paintMode(oneBtn, Store.one)
@@ -211,11 +277,13 @@ class MainActivity : Activity() {
         timerBtn.imageTintList = ColorStateList.valueOf(if (timed) Ui.DARK else Ui.LIGHT)
         clockTick()
 
-        val key = listOf(Store.ordered(), if (on) cur?.id else null, Conv.state.keys.toList())
+        val key = listOf(Store.ordered(), if (on) cur?.id else null, Conv.state.keys.toList(), mine,
+            if (mine) listOf(Store.plists(), queueKey(), going) else null)
         if (key != drawnFor) {
             drawnFor = key
             drawRows(if (on) cur?.id else null)
         }
+        pl.refresh()
         lapText?.text = "${laps}바퀴"
         for ((id, v) in bars) {
             val p = Conv.state[id] ?: continue
@@ -231,28 +299,40 @@ class MainActivity : Activity() {
         v.isSelected = on
     }
 
-    private fun show(page: View) {
-        playPage.visibility = if (page === playPage) View.VISIBLE else View.GONE
-        listPage.visibility = if (page === listPage) View.VISIBLE else View.GONE
+    fun show(page: View) {
+        for (p in listOf(playPage, listPage, pl.one, pl.edit)) p.visibility = if (p === page) View.VISIBLE else View.GONE
+        nav.visibility = if (page === pl.edit) View.GONE else View.VISIBLE
         tabPlay.setTextColor(if (page === playPage) Ui.AMBER else 0xFFA5C9C3.toInt())
-        tabList.setTextColor(if (page === listPage) Ui.AMBER else 0xFFA5C9C3.toInt())
+        tabList.setTextColor(if (page !== playPage) Ui.AMBER else 0xFFA5C9C3.toInt())
+        if (page !== pl.edit) getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0)
     }
 
-    fun openList() = show(listPage)
+    fun openList(lists: Boolean = false) {
+        mine = lists
+        addBtn.text = if (lists) "새 재생목록" else "파일 추가"
+        for ((v, on) in listOf(allTab to !lists, myTab to lists)) {
+            v.setTextColor(if (on) Ui.LIGHT else Ui.MUTED)
+            v.isSelected = on
+            v.background = press(LayerDrawable(arrayOf(ColorDrawable(if (on) Ui.AMBER else Ui.CARD), ColorDrawable(Ui.BG))).apply { setLayerInsetBottom(1, dp(4)) })
+        }
+        show(listPage)
+        refresh()
+    }
+
     fun openPlay() = show(playPage)
 
     // ───────── 화면 만들기 ─────────
 
-    private fun edge(color: Int) = GradientDrawable().apply { setColor(0); setStroke(dp(2), color) }
-    private fun press(d: android.graphics.drawable.Drawable) =
+    fun edge(color: Int) = GradientDrawable().apply { setColor(0); setStroke(dp(2), color) }
+    fun press(d: android.graphics.drawable.Drawable) =
         RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), d, ColorDrawable(-1))
 
-    private fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    private fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-    private fun lp(w: Int, h: Int, weight: Float = 0f, l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0) =
+    fun col() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    fun row() = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+    fun lp(w: Int, h: Int, weight: Float = 0f, l: Int = 0, t: Int = 0, r: Int = 0, b: Int = 0) =
         LinearLayout.LayoutParams(if (w > 0) dp(w) else w, if (h > 0) dp(h) else h, weight).apply { setMargins(dp(l), dp(t), dp(r), dp(b)) }
 
-    private fun words(s: String, size: Float, color: Int, bold: Boolean = true, face: Typeface? = null) = TextView(this).apply {
+    fun words(s: String, size: Float, color: Int, bold: Boolean = true, face: Typeface? = null) = TextView(this).apply {
         text = s
         textSize = size
         setTextColor(color)
@@ -261,7 +341,7 @@ class MainActivity : Activity() {
         maxLines = 1
     }
 
-    private fun button(s: String, size: Float, color: Int, bg: android.graphics.drawable.Drawable, act: () -> Unit) =
+    fun button(s: String, size: Float, color: Int, bg: android.graphics.drawable.Drawable, act: () -> Unit) =
         words(s, size, color).apply {
             gravity = Gravity.CENTER
             background = press(bg)
@@ -269,7 +349,7 @@ class MainActivity : Activity() {
             setOnClickListener { act() }
         }
 
-    private fun icon(res: Int, desc: String, color: Int, act: () -> Unit) = ImageButton(this).apply {
+    fun icon(res: Int, desc: String, color: Int, act: () -> Unit) = ImageButton(this).apply {
         setImageResource(res)
         contentDescription = desc
         background = press(ColorDrawable(color))
@@ -283,12 +363,16 @@ class MainActivity : Activity() {
         listPage = buildList()
         body.addView(playPage)
         body.addView(listPage)
+        pl = Playlists(this)
+        body.addView(pl.one)
+        body.addView(pl.edit)
         root.addView(body, lp(-1, 0, 1f))
-        val nav = row().apply { setBackgroundColor(Ui.DARK) }
-        tabList = button("목록", 17f, Ui.MUTED, ColorDrawable(0)) { show(listPage) }
+        val bar = row().apply { setBackgroundColor(Ui.DARK) }
+        nav = bar
+        tabList = button("목록", 17f, Ui.MUTED, ColorDrawable(0)) { openList(mine) }
         tabPlay = button("재생", 17f, Ui.MUTED, ColorDrawable(0)) { show(playPage) }
-        nav.addView(tabList, lp(0, -1, 1f))
-        nav.addView(tabPlay, lp(0, -1, 1f))
+        bar.addView(tabList, lp(0, -1, 1f))
+        bar.addView(tabPlay, lp(0, -1, 1f))
         root.addView(nav, lp(-1, 64))
         return root
     }
@@ -296,7 +380,8 @@ class MainActivity : Activity() {
     private fun buildPlay(): View {
         val p = col().apply { setPadding(dp(24), dp(14), dp(24), dp(20)) }
         val head = row()
-        head.addView(words(getString(R.string.app_name), 28f, Ui.LIGHT, face = font), lp(0, -2, 1f))
+        title = words(getString(R.string.app_name), 28f, Ui.LIGHT, face = font).apply { ellipsize = TextUtils.TruncateAt.END; setSingleLine() }
+        head.addView(title, lp(0, -2, 1f, r = 8))
         timerText = words("", 15f, Ui.AMBER)
         head.addView(timerText, lp(-2, -2, r = 12))
         timerBtn = icon(R.drawable.ic_timer, "꺼짐 예약", Ui.CARD) { askTimer() }
@@ -304,7 +389,11 @@ class MainActivity : Activity() {
         p.addView(head, lp(-1, 48))
 
         deck = DeckView(this, font)
-        deck.onSeek = { ms -> ctl?.let { if (it.mediaItemCount > 0) it.seekTo(ms) } }
+        deck.onSeek = { ms ->
+            val c = ctl
+            if (c != null && c.mediaItemCount > 0) c.seekTo(ms)
+            else now()?.let { Store.setPlace(Store.cur, Place(it.id, ms, Store.place(Store.cur)?.laps ?: 1)) }
+        }
         p.addView(deck, lp(-1, 0, 1f, t = 14, b = 16))
 
         val keys = row().apply { gravity = Gravity.CENTER }
@@ -327,8 +416,15 @@ class MainActivity : Activity() {
         val p = col().apply { setPadding(0, dp(14), 0, 0) }
         val head = row().apply { setPadding(dp(24), 0, dp(24), 0) }
         head.addView(words("목록", 28f, Ui.LIGHT, face = font), lp(0, -2, 1f))
-        head.addView(button("파일 추가", 16f, Ui.DARK, ColorDrawable(Ui.AMBER)) { pick() }.apply { setPadding(dp(18), 0, dp(18), 0) }, lp(-2, 48))
+        addBtn = button("파일 추가", 16f, Ui.DARK, ColorDrawable(Ui.AMBER)) { if (mine) pl.openEdit(null) else pick() }.apply { setPadding(dp(18), 0, dp(18), 0) }
+        head.addView(addBtn, lp(-2, 48))
         p.addView(head, lp(-1, 48))
+        val tabs = row().apply { setPadding(dp(24), 0, dp(24), 0) }
+        allTab = button("전체 파일", 17f, Ui.LIGHT, ColorDrawable(0)) { openList(false) }
+        myTab = button("재생목록", 17f, Ui.LIGHT, ColorDrawable(0)) { openList(true) }
+        tabs.addView(allTab, lp(0, -1, 1f))
+        tabs.addView(myTab, lp(0, -1, 1f))
+        p.addView(tabs, lp(-1, 48, t = 12))
         rows = col().apply { setPadding(dp(24), dp(8), dp(24), dp(24)) }
         p.addView(ScrollView(this).apply { addView(rows) }, lp(-1, 0, 1f, t = 8))
         return p
@@ -338,6 +434,8 @@ class MainActivity : Activity() {
         rows.removeAllViews()
         bars.clear()
         lapText = null
+        pl.clearLists()
+        if (mine) return pl.drawLists(rows)
         val all = Store.ordered()
         if (all.isEmpty()) {
             rows.addView(words("음악이나 영상 파일을 추가하세요", 17f, Ui.MUTED).apply { gravity = Gravity.CENTER; maxLines = 2 }, lp(-1, -2, t = 120))
@@ -388,7 +486,7 @@ class MainActivity : Activity() {
         if (busy) box.addView(convBar(it, side), lp(-1, 10, t = 14, b = 2))
         else {
             val b = row()
-            b.addView(button("소리만 재생", 16f, Ui.DARK, ColorDrawable(Ui.LIGHT)) { playFrom(it.id); show(playPage) }, lp(0, -1, 1f, r = 5))
+            b.addView(button("소리만 재생", 16f, Ui.DARK, ColorDrawable(Ui.LIGHT)) { playRow(it) }, lp(0, -1, 1f, r = 5))
             b.addView(button("mp3로 변환", 16f, Ui.LIGHT, edge(0xFF8DB8B2.toInt())) { convert(it) }, lp(0, -1, 1f, l = 5))
             box.addView(b, lp(-1, 48, t = 12))
         }
@@ -406,7 +504,7 @@ class MainActivity : Activity() {
 
     private fun tap(v: View, it: Item) {
         v.isFocusable = true
-        v.setOnClickListener { _ -> playFrom(it.id); show(playPage) }
+        v.setOnClickListener { _ -> playRow(it) }
         v.setOnLongClickListener { _ -> menu(it); true }
     }
 
@@ -416,11 +514,13 @@ class MainActivity : Activity() {
         val busy = it.id in Conv.state
         val names = ArrayList<String>()
         if (busy) names += "변환 취소" else if (!it.mp3) names += "mp3로 변환"
+        names += "재생목록에 담기"
         if (!busy) names += "목록에서 빼기"
         AlertDialog.Builder(this).setTitle(it.name).setItems(names.toTypedArray()) { _, i ->
             when (names[i]) {
                 "변환 취소" -> Conv.stop += it.id
                 "mp3로 변환" -> convert(it)
+                "재생목록에 담기" -> pl.askAdd(it)
                 else -> Store.remove(it.id)
             }
         }.setNegativeButton("닫기", null).show()
@@ -468,5 +568,5 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 }
