@@ -167,7 +167,7 @@ object Dsp {
     private fun loud(x: FloatArray, sr: Int): FloatArray {
         val hop = sr / 100; val o = FloatArray(x.size / hop + 1); val kl = (1 - exp(-2 * PI * 60 / sr)).toFloat(); val kh = (1 - exp(-2 * PI * 1500 / sr)).toFloat(); var a = 0f; var b = 0f; var c = 0f
         for (i in x.indices) { a += kl * (x[i] - a); b += kl * (x[i] - a - b); val y = x[i] - a - b; c += kh * (y - c); val z = c + (y - c) * 1.58f; o[i / hop] += z * z }
-        for (i in o.indices) o[i] /= hop; return o
+        for (i in o.indices) { o[i] = o[i] / hop }; return o
     }
     private fun around(e: FloatArray, r: Int): FloatArray { val c = DoubleArray(e.size + 1); for (i in e.indices) c[i + 1] = c[i] + e[i]; return FloatArray(e.size) { val a = max(0, it - r); val b = min(e.size, it + r + 1); ((c[b] - c[a]) / (b - a)).toFloat() } }
     /** y 의 크기를 원곡 목소리 ref 에 맞춤: 전체 크기를 맞춘 뒤, 앞뒤 sec 초마다 원곡의 셈여림을 따라감. 반주와의 비율이 원곡과 같아짐 */
