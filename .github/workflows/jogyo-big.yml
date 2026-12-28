@@ -17,9 +17,9 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q huggingface_hub gguf safetensors numpy tqdm
           git clone -q --recursive https://github.com/predict-woo/qwen3-tts.cpp q; cd q; git checkout -q $QC
           sed -i 's/if any(x in tensor_name for x in \["_embd", "codebook"\]):/if "text_embd" not in tensor_name and any(x in tensor_name for x in ["_embd", "codebook"]):/' scripts/convert_tts_to_gguf.py; grep -q 'text_embd" not in' scripts/convert_tts_to_gguf.py
-          python -c "from huggingface_hub import snapshot_download as s; print('비교 판', s('Qwen/Qwen3-TTS-12Hz-1.7B-Base', local_dir='hf'))"; python scripts/convert_tts_to_gguf.py -i hf -o ../talk2-q8.gguf -t q8_0 2>&1 | tail -2; rm -rf hf
+          python -c "from huggingface_hub import snapshot_download as s; print('비교 판', s('Qwen/Qwen3-TTS-12Hz-1.7B-Base', local_dir='hf'))"; python scripts/convert_tts_to_gguf.py -i hf -o ../big.gguf -t q8_0 2>&1 | tail -2; rm -rf hf
           cmake -S ggml -B g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF >/dev/null; cmake --build g -j4 --target ggml >/dev/null 2>&1; g++ -w -O2 -std=c++17 -Iggml/include ../jogyo/tools/big/quant.cpp g/src/libggml.a g/src/libggml-cpu.a g/src/libggml-base.a -lpthread -ldl -o quant
-          cd ..; for k in q4 q5; do q/quant talk2-q8.gguf talk2-$k.gguf $k; done; ls -l talk2*; sha256sum talk2*
+          cd ..; for k in q4 q5 q8; do q/quant big.gguf talk2-$k.gguf $k; done; ls -l talk2*; sha256sum talk2*
       - uses: softprops/action-gh-release@v2
         with: { tag_name: jogyo-talk, prerelease: true, make_latest: "false", files: "talk2-*.gguf" }
   refs:

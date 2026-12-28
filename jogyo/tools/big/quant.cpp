@@ -8,6 +8,7 @@
 int main(int c,char**a){ggml_context*m=nullptr;gguf_init_params ip={false,&m};gguf_context*g=gguf_init_from_file(a[1],ip);if(!g)return 1;std::string k=a[3];ggml_type T=k=="q4"?GGML_TYPE_Q4_K:k=="q40"?GGML_TYPE_Q4_0:k=="q5"?GGML_TYPE_Q5_K:GGML_TYPE_Q6_K;
  gguf_context*o=gguf_init_empty();gguf_set_kv(o,g);ggml_init_params p={(size_t)3<<30,nullptr,false};ggml_context*w=ggml_init(p);size_t b0=0,b1=0;
  for(int64_t i=0;i<gguf_get_n_tensors(g);i++){ggml_tensor*t=ggml_get_tensor(m,gguf_get_tensor_name(g,i));b0+=ggml_nbytes(t);bool q=t->type==GGML_TYPE_Q8_0&&(!strncmp(t->name,"talker.blk",10)||!strncmp(t->name,"talker.text_embd",16));
+  if(k=="q8"&&!strncmp(t->name,"talker.blk",10))q=false;
   if(!q){gguf_add_tensor(o,t);b1+=ggml_nbytes(t);continue;}
   ggml_type tt=!strncmp(t->name,"talker.text_embd",16)?GGML_TYPE_Q4_K:T;int64_t n=t->ne[0],r=t->ne[1];if(n%ggml_blck_size(tt)){gguf_add_tensor(o,t);b1+=ggml_nbytes(t);continue;}
   ggml_tensor*d=ggml_new_tensor_2d(w,tt,n,r);ggml_set_name(d,t->name);const int64_t step=4096;std::vector<float>f(n*step);const auto*tr=ggml_get_type_traits(t->type);
