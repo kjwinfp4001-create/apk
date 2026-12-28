@@ -10,11 +10,23 @@ def cer(a, b):
     return d[-1] / len(a)
 import soundfile as sf
 for i in meta: a, sr = sf.read(f'k{i}.wav'); sf.write(f'k{i}.wav', np.concatenate([a, np.zeros(sr // 4)]), sr, 'PCM_16')  # 앱과 같게 끝을 조용하게
-for q in ('q8',):
-    A = []
-    for i, rt in meta.items():
-        for k, t in enumerate(T):
-            o = f'talk_{q}_{i}_{k}.wav'; t0 = time.time(); r = subprocess.run(['./cli', '-m', 'm_' + q, '-t', t, '-r', f'k{i}.wav', '--ref-text', rt, '-o', o, '-j', '4', '-l', 'ko', '--stream', '--temperature', '0.8'], capture_output=True, text=True); dt = time.time() - t0
-            if not os.path.exists(o): print('실패', (r.stdout + r.stderr)[-600:]); continue
-            y, sr = librosa.load(o, sr=None); L = len(y) / sr; tx = w.transcribe(o, language='ko', fp16=False)['text']; m = [e(o) @ e(f'long{i}.wav'), max(e(o) @ e(f'long{x}.wav') for x in meta if x != i), cer(n(t), n(tx)), dt / max(L, .1), L]; A.append(m); print('말하기 결과', q, i, k, '닮음 %.3f 다른사람 %.3f 오류 %.2f 배속시간 %.1f 길이 %.1f' % tuple(m), tx)
-    if A: print('말하기 결과 평균', q, np.round(np.mean(A, 0), 3)); print((r.stdout + r.stderr)[-1500:])
+num = lambda s: sum(c.isalnum() for c in s)
+def once(q, t, i, rt, o):
+    if os.path.exists(o): os.remove(o)
+    r = subprocess.run(['./cli', '-m', 'm_' + q, '-t', t, '-r', f'k{i}.wav', '--ref-text', rt, '-o', o, '-j', '4', '-l', 'ko', '--stream', '--temperature', '0.8'], capture_output=True, text=True)
+    if not os.path.exists(o): return 0
+    y, sr = librosa.load(o, sr=None); y = librosa.effects.trim(y, top_db=30)[0] if len(y) else y; return len(y) / sr
+A = []; F = []
+for i, rt in meta.items():
+    rt = rt.strip() + '.'; ref = librosa.effects.trim(librosa.load(f'k{i}.wav', sr=None)[0], top_db=30)[0].size / 24000; pc = np.clip(ref / num(rt), .08, .35)
+    for k, t in enumerate(T):
+        for rep in range(2):
+            want = num(t) * pc + .3; o = f'talk_{i}_{k}_{rep}.wav'; ds = []; t0 = time.time()
+            for z in range(4):
+                d = once('q8', t, i, rt, f'try{z}.wav'); ds.append(d)
+                if want * .5 < d < want * 1.6: break
+            b = min(range(len(ds)), key=lambda j: abs(np.log(max(ds[j], .05) / want))); dt = time.time() - t0
+            if not os.path.exists(f'try{b}.wav') or ds[b] < .3: print('말하기 결과 실패', i, k, ds, want); F.append(1); continue
+            os.rename(f'try{b}.wav', o); tx = w.transcribe(o, language='ko', fp16=False)['text']; m = [e(o) @ e(f'long{i}.wav'), max(e(o) @ e(f'long{x}.wav') for x in meta if x != i), cer(n(t), n(tx)), dt, len(ds)]; A.append(m)
+            print('말하기 결과', i, k, '닮음 %.3f 다른사람 %.3f 오류 %.2f 걸림 %.0f초 시도 %d' % tuple(m), '예상 %.1f' % want, [round(x, 1) for x in ds], tx)
+print('말하기 결과 평균', np.round(np.mean(A, 0), 3), '실패', len(F), '/', len(A) + len(F))
