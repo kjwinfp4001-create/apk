@@ -10,20 +10,28 @@ import android.os.PowerManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
-import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.runners.MethodSorters
 import java.io.File
 
 /** 진짜 안드로이드에서: 고르기 → 화면 끄고 무한 재생 → 영상 소리만 → mp3 변환 → 꺼짐 예약 */
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class PhoneTest {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private val app = ins.targetContext
+    private val d = UiDevice.getInstance(ins)
+
+    private var act: MainActivity? = null
 
     private fun <T> ui(f: () -> T): T {
         var r: Result<T>? = null
@@ -55,31 +63,35 @@ class PhoneTest {
         return Store.read(app, Uri.fromFile(f))!!
     }
 
-    @Test
-    fun all() {
+    private fun open(): MainActivity {
         sh("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
         val a = ins.startActivitySync(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        act = a
         until(15, "서비스 연결") { a.ctl != null }
-        shot("0-empty")
+        return a
+    }
 
-        // 1) 파일 창에서 진짜로 골라 넣기
-        val d = UiDevice.getInstance(ins)
-        d.findObject(By.text("Wait"))?.click() // 에뮬레이터가 느릴 때 뜨는 창
-        d.wait(Until.findObject(By.text("파일 추가")), 15000).click()
-        var f = d.wait(Until.findObject(By.textStartsWith("picked")), 12000)
-        if (f == null) { // '최근'에 없으면 다운로드 폴더로
-            d.findObject(By.desc("Show roots")).click()
-            d.wait(Until.findObject(By.text("Downloads")), 8000).click()
-            f = d.wait(Until.findObject(By.textStartsWith("picked")), 12000)
+    @After
+    fun close() {
+        ui { act?.finish() }
+        Thread.sleep(1500)
+    }
+
+    private fun tap(s: BySelector, sec: Int): Boolean {
+        val end = System.currentTimeMillis() + sec * 1000
+        while (System.currentTimeMillis() < end) {
+            try {
+                d.findObject(s)?.let { it.click(); return true }
+            } catch (e: StaleObjectException) { }
+            Thread.sleep(400)
         }
-        shot("1-picker")
-        assertTrue("파일 창에 파일이 안 보임", f != null)
-        f.click()
-        until(15, "고른 파일이 목록에") { Store.ordered().size == 1 }
-        val picked = ui { Store.ordered()[0] }
-        assertTrue(picked.uri.startsWith("content:") && picked.dur > 2500 && !picked.video)
-        assertTrue("다시 켜도 열리는 권한", app.contentResolver.persistedUriPermissions.size == 1)
+        return false
+    }
 
+    @Test
+    fun a_play() {
+        val a = open()
+        shot("0-empty")
         val song = file("a.mp3", "여름밤.mp3")
         val film = file("v.mp4", "학교 축제 공연.mp4")
         val mute = file("mute.mp4", "바다 브이로그.mp4")
@@ -113,9 +125,9 @@ class PhoneTest {
         // 4) 변환 (소리 없는 영상은 실패하고 목록은 그대로)
         ui { a.openList(); a.playFrom(song.id); Conv.start(a, mute) }
         until(20, "소리 없는 영상 끝") { Conv.state.isEmpty() }
-        assertEquals(4, ui { Store.ordered().size })
+        assertEquals(3, ui { Store.ordered().size })
         ui { Conv.start(a, film) }
-        until(60, "변환") { Conv.state.isEmpty() && Store.ordered().size == 5 }
+        until(60, "변환") { Conv.state.isEmpty() && Store.ordered().size == 4 }
         val mp3 = ui { Store.ordered().first { it.name.startsWith("학교") && it.mp3 } }
         println("변환 결과: $mp3")
         val ex = MediaExtractor()
@@ -142,5 +154,27 @@ class PhoneTest {
         d.pressHome()
         d.swipe(d.displayWidth / 2, d.displayHeight * 3 / 4, d.displayWidth / 2, d.displayHeight / 5, 20)
         shot("7-icon")
+    }
+
+    /** 파일 창에서 진짜로 골라 넣기 */
+    @Test
+    fun b_pick() {
+        val a = open()
+        val before = ui { a.openList(); Store.ordered().size }
+        assertTrue(tap(By.text("파일 추가"), 15))
+        if (!tap(By.textStartsWith("picked"), 10)) { // '최근'에 없으면 다운로드 폴더로
+            tap(By.desc("Show roots"), 8)
+            Thread.sleep(1500)
+            tap(By.text("Downloads"), 8)
+            shot("8-picker")
+            assertTrue("파일 창에 파일이 안 보임", tap(By.textStartsWith("picked"), 15))
+        }
+        until(15, "고른 파일이 목록에") { Store.ordered().size == before + 1 }
+        val p = ui { Store.ordered().first { it.name.startsWith("picked") } }
+        assertTrue("$p", p.uri.startsWith("content:") && p.dur > 2500 && !p.video)
+        assertEquals("다시 켜도 열리는 권한", 1, app.contentResolver.persistedUriPermissions.size)
+        until(15, "다시 연결") { a.ctl != null }
+        ui { a.playFrom(p.id) }
+        until(20, "고른 파일 반복") { a.ctl!!.currentMediaItem?.mediaId == p.id && Live.laps >= 2 }
     }
 }

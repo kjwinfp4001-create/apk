@@ -13,4 +13,4 @@ adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee
 mkdir -p shots
 for f in $(adb shell run-as $P ls files | tr -d '\r' | grep '^shot-'); do adb exec-out run-as $P cat files/$f > shots/$f; done
 adb logcat -d | grep -E "바퀴:|변환 결과|AndroidRuntime|FATAL|ExoPlayer.*rror" | tail -40
-grep -q "OK (1 test)" result.txt
+grep -q "OK (2 tests)" result.txt
