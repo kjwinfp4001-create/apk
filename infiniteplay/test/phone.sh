@@ -5,7 +5,7 @@ adb shell settings put global hide_error_dialogs 1
 adb install -r -g InfinitePlay.apk
 adb install -r -t test.apk
 adb push infiniteplay/src/androidTest/assets/a.mp3 /sdcard/Download/picked.mp3
-adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/picked.mp3
+adb shell content call --uri content://media --method scan_file --arg /storage/emulated/0/Download/picked.mp3
 sleep 25
 adb shell am force-stop com.google.android.apps.nexuslauncher
 adb logcat -c

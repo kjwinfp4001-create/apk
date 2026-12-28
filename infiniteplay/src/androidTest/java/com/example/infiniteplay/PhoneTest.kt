@@ -66,7 +66,12 @@ class PhoneTest {
         val d = UiDevice.getInstance(ins)
         d.findObject(By.text("Wait"))?.click() // 에뮬레이터가 느릴 때 뜨는 창
         d.wait(Until.findObject(By.text("파일 추가")), 15000).click()
-        val f = d.wait(Until.findObject(By.textStartsWith("picked")), 20000)
+        var f = d.wait(Until.findObject(By.textStartsWith("picked")), 12000)
+        if (f == null) { // '최근'에 없으면 다운로드 폴더로
+            d.findObject(By.desc("Show roots")).click()
+            d.wait(Until.findObject(By.text("Downloads")), 8000).click()
+            f = d.wait(Until.findObject(By.textStartsWith("picked")), 12000)
+        }
         shot("1-picker")
         assertTrue("파일 창에 파일이 안 보임", f != null)
         f.click()
