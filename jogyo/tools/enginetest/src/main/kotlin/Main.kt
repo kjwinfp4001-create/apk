@@ -17,7 +17,7 @@ fun main(a:Array<String>){
   var t0=System.currentTimeMillis();val s=E.separate(L,Rr){};println("분리 ${n/44100}초 → ${(System.currentTimeMillis()-t0)/1000.0}초, 섞인 상태 SDR %.1f → 분리 후 %.1f (반주 쪽 비교 %.1f)".format(sdr(vox,L),sdr(vox,s[0]),sdr(acc,s[0])))
   Dsp.writeWav(File(out,"sep.wav"),s,44100)
   val meF=E.feature(me);val srcV=Dsp.resample(vox,44100,22050);val sF=E.feature(srcV)
-  if(System.getenv("GRID")!=null){for((i,c) in listOf(Triple(0f,1,0f),Triple(0f,1,.8f),Triple(.6f,1,0f),Triple(.6f,1,.8f),Triple(1.2f,1,.8f),Triple(0f,2,.8f),Triple(.6f,2,.8f)).withIndex()){E.push=c.first;E.passes=c.second;E.eq=c.third;Dsp.writeWav(File(out,"acap"+a[3]+"_$i.wav"),E.song(vox.copyOf(),vox.copyOf(),me,true,a[2].toInt(),.3f){_,_->},44100)};return}
+  if(System.getenv("GRID")!=null){for((i,c) in (if(System.getenv("GRID")=="1") listOf(Triple(.6f,2,.8f)) else listOf(Triple(0f,1,0f),Triple(0f,1,.8f),Triple(.6f,1,0f),Triple(.6f,1,.8f),Triple(1.2f,1,.8f),Triple(0f,2,.8f),Triple(.6f,2,.8f))).withIndex()){E.push=c.first;E.passes=c.second;E.eq=c.third;Dsp.writeWav(File(out,"acap"+a[3]+"_$i.wav"),E.song(vox.copyOf(),vox.copyOf(),me,true,a[2].toInt(),.3f){_,_->},44100)};return}
   for(acap in listOf(true,false)){t0=System.currentTimeMillis();var last="";val o=E.song((if(acap)vox else L).copyOf(),(if(acap)vox else Rr).copyOf(),me,acap,a[2].toInt(),.3f){m,p->if(m!=last){last=m;println("  $m ${System.currentTimeMillis()-t0}ms")}}
    println("노래 변환 ${(System.currentTimeMillis()-t0)/1000.0}초");Dsp.writeWav(File(out,(if(acap)"acap" else "mix")+a[3]+".wav"),o,44100)
    if(acap){val r=Dsp.resample(o[0],44100,22050);val rF=E.feature(r);println("닮음: 원곡-나 %.3f, 결과-나 %.3f, 결과-원곡 %.3f".format(cos(sF,meF),cos(rF,meF),cos(rF,sF)))

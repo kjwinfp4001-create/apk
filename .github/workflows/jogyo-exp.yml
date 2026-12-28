@@ -1,0 +1,38 @@
+name: 자동 조교 새 AI 비교
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/exp/**", ".github/workflows/jogyo-exp.yml"]
+jobs:
+  talk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          mkdir w; cd w; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q huggingface_hub gguf safetensors numpy tqdm datasets soundfile librosa resemblyzer openai-whisper "setuptools<81"
+          git clone -q --recursive --shallow-submodules https://github.com/predict-woo/qwen3-tts.cpp q; cd q; git checkout -q 134251fbf573036f4aebb0a2283a4fbfe7c31633; cmake -S ggml -B ggml/build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build ggml/build -j4 >/dev/null; cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null; cmake --build build -j4 --target qwen3-tts-cli 2>&1 | tail -2
+          python -c "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen3-TTS-12Hz-0.6B-Base', local_dir='hf')"
+          mkdir -p ../m_q8 ../m_q4; python scripts/convert_tts_to_gguf.py -i hf -o ../m_q8/qwen3-tts-0.6b-q8_0.gguf -t q8_0 2>&1 | tail -2; python scripts/convert_tts_to_gguf.py -i hf -o ../m_q4/qwen3-tts-0.6b-q8_0.gguf -t q4_k 2>&1 | tail -2
+          ls hf hf/speech_tokenizer; python scripts/convert_tokenizer_to_gguf.py -i hf -o ../m_q8/qwen3-tts-tokenizer-f16.gguf 2>&1 | tail -2; cd ..; ln m_q8/qwen3-tts-tokenizer-f16.gguf m_q4/; ls -l m_q8 m_q4; ln -s q/build/qwen3-tts-cli cli; ./cli --help 2>&1 | grep -i lang
+          export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1; python ../jogyo/tools/exp/refs.py; python ../jogyo/tools/exp/talk.py
+  sing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          mkdir -p w/m w/out; cd w; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q datasets soundfile librosa resemblyzer openai-whisper praat-parselmouth "setuptools<81"
+          for f in se conv sep; do curl -fsSL -o m/$f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
+          git clone -q --depth 1 https://github.com/Plachtaa/seed-vc; git clone -q https://github.com/bshall/knn-vc; git -C knn-vc log -1 --format=%H
+          sudo apt-get -qq install -y ffmpeg >/dev/null; ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/TECHNO*)" -c:a pcm_s16le s1.wav; ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/Wiz*)" -t 14 -c:a pcm_s16le s2.wav
+          export TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD=1; python ../jogyo/tools/exp/refs.py
+          gradle -q -p ../jogyo/tools/enginetest installDist; export GRID=1 M=$PWD/m OUT=$PWD/out
+          for s in s1 s2; do for k in 0 1 2 3; do ../jogyo/tools/enginetest/build/install/t/bin/t $s.wav long$k.wav 0 _${s}k$k; done; done
+          python ../jogyo/tools/exp/sing.py
