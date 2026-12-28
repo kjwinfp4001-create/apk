@@ -1,0 +1,27 @@
+name: 자동 조교 말하기 AI 준비
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/jogyo-talk-models.yml"]
+jobs:
+  models:
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q huggingface_hub gguf safetensors numpy tqdm
+          git clone -q https://github.com/predict-woo/qwen3-tts.cpp q; cd q; git checkout -q 134251fbf573036f4aebb0a2283a4fbfe7c31633
+          sed -i 's/if any(x in tensor_name for x in \["_embd", "codebook"\]):/if "text_embd" not in tensor_name and any(x in tensor_name for x in ["_embd", "codebook"]):/' scripts/convert_tts_to_gguf.py; grep -q 'text_embd" not in' scripts/convert_tts_to_gguf.py
+          python -c "from huggingface_hub import snapshot_download as s; s('Qwen/Qwen3-TTS-12Hz-0.6B-Base', local_dir='hf')"
+          python scripts/convert_tts_to_gguf.py -i hf -o ../talk-q8.gguf -t q8_0 2>&1 | tail -1; python scripts/convert_tts_to_gguf.py -i hf -o ../talk-q4.gguf -t q4_k 2>&1 | tail -1; python scripts/convert_tokenizer_to_gguf.py -i hf -o ../talk-codec.gguf 2>&1 | tail -1
+          cd ..; ls -l *.gguf; sha256sum *.gguf
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jogyo-talk
+          name: "자동 조교 말하기 AI"
+          prerelease: true
+          make_latest: "false"
+          body: "Qwen3-TTS 0.6B Base (Alibaba Qwen, Apache-2.0)를 qwen3-tts.cpp(MIT)용으로 바꾼 파일. 앱이 자동으로 받음."
+          files: talk-*.gguf
