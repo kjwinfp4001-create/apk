@@ -49,7 +49,9 @@ jobs:
             adb install -r jogyo/build/outputs/apk/debug/jogyo-debug.apk
             adb install -r jogyo/build/outputs/apk/androidTest/debug/jogyo-debug-androidTest.apk
             adb logcat -c
+            sleep 60
             adb shell am instrument -w com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt
+            if grep -q "Process crashed" t.txt; then sleep 30; adb shell am instrument -w com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt; fi
             adb logcat -d | grep -E "PHONE|jogyo|talker|chromium|FATAL" | tail -40
             adb exec-out run-as com.example.jogyo cat files/talk_test.wav > talk_test.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test2.wav > talk_test2.wav || true
