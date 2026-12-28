@@ -36,6 +36,9 @@ class PhoneTest {
         fun mem() = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }.let { "native ${it.nativePss / 1024}MB total ${it.totalPss / 1024}MB" }
         log("before talk ${mem()}"); for (q in 0..1) { t = System.currentTimeMillis(); a.makeTalk("내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.", 0, .8f, File(c.filesDir, "talk_test3.wav")) { _, _ -> }; log("talk again $q ${System.currentTimeMillis() - t}ms ${mem()}") }
         a.makeTalk("오늘 점심에는 뭐 먹을까요?", 1, .8f, File(c.filesDir, "talk_test2.wav")) { _, _ -> }
+        // 녹음과 전혀 다른 글이 저장돼 있어도 스스로 바로잡고 쓴 글대로 말하는지
+        val sp = c.getSharedPreferences("s", 0); sp.edit().putString("style0", "어제 친구랑 밥 먹으러 갔는데, 생각보다 맛있어서 깜짝 놀랐어. 다음에 또 같이 가자고 했더니 좋대.").commit()
+        a.makeTalk("이번 주말에 같이 영화 보러 갈래? 재미있는 거 새로 나왔대.", 0, .8f, File(c.filesDir, "talk_test4.wav")) { _, _ -> }; log("wrong text fixed: ${sp.getString("style0", "")} note ${a.note}"); check("친구랑" !in sp.getString("style0", "")!!)
         a.runOnUiThread { a.web.reload() }; Thread.sleep(2000)
     }
 }

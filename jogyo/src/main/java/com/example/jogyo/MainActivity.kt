@@ -73,7 +73,7 @@ class MainActivity : Activity() {
             val err = try { f(say); null } catch (e: Engine.Stopped) { "멈췄어." } catch (e: OutOfMemoryError) { "메모리가 모자라. 더 짧은 노래로 해 줘." } catch (e: Throwable) { android.util.Log.e("jogyo", "실패", e); if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "실패했어." else "실패: ${e.javaClass.simpleName} ${e.message}" }
             engine = null; busy = false
             runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); stopService(Intent(this, WorkService::class.java)) }
-            ev("done", "k" to kind, "err" to err, "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
+            ev("done", "k" to kind, "err" to err, "note" to if (kind == "talk") note else "", "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
         }
     }
     private fun setMe(x: FloatArray, sr: Int, label: String) { val y = Dsp.resample(x, sr, Engine.SR).let { if (it.size > Engine.SR * 60) Dsp.voicedOnly(it, Engine.SR, 60) else it }; require(Dsp.voicedOnly(y, Engine.SR, 60).size > Engine.SR * 3) { "목소리가 3초보다 짧아. 더 길게 해 줘." }; Dsp.writeWav(me, listOf(y), Engine.SR); prefs.edit().putString("me", "$label · ${y.size / Engine.SR}초").apply() }
@@ -104,9 +104,25 @@ class MainActivity : Activity() {
         val lag = e.duet(c[0], c[1], Dsp.readWav(take).first[0], o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); Dsp.writeWav(out, c, 44100)
     }
     fun makeTalk(text: String, k: Int, temp: Float, out: File, say: (String, Float) -> Unit) {
-        check(style(k).exists()) { "먼저 이 말투로 녹음해 줘." }; require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; pack.fetch({ halt }, say); if (talker == null) say("AI 켜는 중", 0f)
-        val t = talker ?: Talker(pack.dir, threads).also { talker = it }; val g = SystemClock.elapsedRealtime()
-        try { Dsp.writeWav(out, listOf(t.talk(text, style(k), prefs.getString("style$k", "")!!, temp, { halt }, say)), Talker.SR) } finally { ui.removeCallbacks(rest); ui.postDelayed(rest, 180_000) }; android.util.Log.i("jogyo", "말하기 ${SystemClock.elapsedRealtime() - g}ms")
+check(style(k).exists()) { "먼저 이 말투로 녹음해 줘." }; require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say)
+        val g = SystemClock.elapsedRealtime()
+        Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { l ->
+            checkStyle(k, l, say); if (halt) throw Engine.Stopped(); if (talker == null) say("AI 켜는 중", 0f)
+            val t = talker ?: Talker(pack.dir, threads).also { talker = it }
+            try { Dsp.writeWav(out, listOf(t.talk(text, style(k), prefs.getString("style$k", "")!!, temp, { halt }, { l.text(it, Talker.SR) }, say)), Talker.SR) } finally { ui.removeCallbacks(rest); ui.postDelayed(rest, 180_000) }
+            if (t.unsure > 0) note += " 쓴 글과 조금 다르게 들리는 문장이 ${t.unsure}개 있어. 들어 보고 이상하면 다시 만들어 줘."
+        }
+        android.util.Log.i("jogyo", "말하기 ${SystemClock.elapsedRealtime() - g}ms")
+    }
+    @Volatile var note = ""
+    /** 녹음에서 진짜로 한 말과 저장된 글이 다르면 말이 통째로 깨지므로, 말하기 전에 들어 보고 바로잡음. 한 번 맞다고 본 짝은 다시 안 봄 */
+    private fun checkStyle(k: Int, l: Listener, say: (String, Float) -> Unit) {
+        val f = style(k); val now = prefs.getString("style$k", "")!!; val key = "${f.length()}/${f.lastModified()}/${now.hashCode()}"; if (prefs.getString("checked$k", "") == key) return
+        say("내 말투 녹음 확인하는 중", 0f); val (c, sr) = Dsp.readWav(f); val w = l.text(c[0], sr); val n = w.count { it.isLetterOrDigit() }
+        check(n >= c[0].size / sr * 1.5f) { "이 말투 녹음에서 말이 또렷하게 안 들려. 반주나 잡음 없는 곳에서 다시 녹음해 줘." }
+        val m = Listener.same(now, w); android.util.Log.i("jogyo", "녹음 글 같음 $m"); val t = if (m < .75f) w else now
+        if (t != now) note = " 내 말투 녹음과 글이 달라서 들리는 대로 바로잡았어."
+        prefs.edit().putString("style$k", t).putString("checked$k", "${f.length()}/${f.lastModified()}/${t.hashCode()}").apply()
     }
     private fun stopPlay() { player?.release(); player = null; ev("play", "on" to false) }
     /** 마이크 → 44100Hz. more() 가 false 거나 maxSec 이 되면 끝 */
@@ -150,7 +166,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun ready() = state()
         @JavascriptInterface fun pick(k: Int) = runOnUiThread { try { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), k) } catch (_: Exception) { ev("msg", "t" to "파일 고르기를 열 수 없어.") } }
         @JavascriptInterface fun pickStyle(k: Int) = pick(10 + k)
-        @JavascriptInterface fun styleText(k: Int, text: String) { if (style(k).exists()) prefs.edit().putString("style$k", text.trim()).apply() }
+        @JavascriptInterface fun styleText(k: Int, text: String) { if (style(k).exists()) prefs.edit().putString("style$k", text.trim()).apply(); state() }
         @JavascriptInterface fun nextPart(k: Int) = work("style") { say -> check(long(k).exists()) { "긴 파일을 먼저 골라 줘." }; setStyle(k, Dsp.readWav(long(k)).first[0], Talker.SR, null, prefs.getInt("nth$k", 0) + 1, say) }
         @JavascriptInterface fun rec(k: Int, text: String) = runOnUiThread { if (recording) recording = false else withMic { record(k, text) } }
         @JavascriptInterface fun sing() = runOnUiThread { if (taking) taking = false else withMic { this@MainActivity.sing() } }

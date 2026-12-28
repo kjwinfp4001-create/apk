@@ -11,22 +11,25 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
     private external fun speak(h: Long, text: ByteArray, wav: ByteArray, ref: ByteArray, threads: Int, temp: Float, maxTok: Int, cb: Made): FloatArray?
     private val h = load(dir.path.toByteArray(), threads)
     override fun close() = free(h)
+    /** 쓴 글과 조금 다르게 들리는 문장 수 */
+    var unsure = 0; private set
 
     /** ref = 24000Hz 내 녹음, refText = 그 녹음에서 말한 글 */
-    fun talk(text: String, ref: File, refText: String, temp: Float, stop: () -> Boolean, say: (String, Float) -> Unit): FloatArray {
+    fun talk(text: String, ref: File, refText: String, temp: Float, stop: () -> Boolean, hear: (FloatArray) -> String, say: (String, Float) -> Unit): FloatArray {
         val s = split(text); val refSec = (ref.length() - 44) / 48000f - .5f; val perChar = (refSec / refText.count { it.isLetterOrDigit() }.coerceAtLeast(1)).coerceIn(.08f, .35f)
         val total = s.sumOf { it.count(Char::isLetterOrDigit) }.coerceAtLeast(1); val rt = refText.trim().let { if (it.last().isLetterOrDigit()) "$it." else it }; var past = 0; val out = ArrayList<FloatArray>()
+        unsure = 0
         for ((i, t) in s.withIndex()) {
-            val n = t.count(Char::isLetterOrDigit); val want = n * perChar + .3f; var best: FloatArray? = null; val label = if (s.size > 1) "내 말투로 말하는 중 (${i + 1}/${s.size})" else "내 말투로 말하는 중"
-            for (k in 0..6) { // AI가 말을 빼먹거나 녹음 내용을 따라 읽으면 길이가 이상해짐 → 다시
+            val n = t.count(Char::isLetterOrDigit); val want = n * perChar + .3f; var best: FloatArray? = null; var bs = -1f; var heard = 0; val label = if (s.size > 1) "내 말투로 말하는 중 (${i + 1}/${s.size})" else "내 말투로 말하는 중"
+            for (k in 0..7) { // 길이가 이상하거나, 받아 적어 봤을 때 쓴 글과 다르면 → 다시
                 say(if (k == 0) label else "다시 말하는 중", past / total.toFloat())
                 val x = speak(h, t.toByteArray(), ref.path.toByteArray(), rt.toByteArray(), threads, temp, 1500) { c -> say(label, ((past + n * minOf(.95f, c / 12.5f / want)) / total)); !stop() } ?: FloatArray(0)
                 if (stop()) throw Engine.Stopped(); val y = trim(x); val d = y.size / SR.toFloat()
-                fun far(q: Float) = abs(kotlin.math.ln(maxOf(q, .05f) / want))
-                if (best == null || far(d) < far(best.size / SR.toFloat())) best = y
-                if (d in want * .5f..want * 1.6f) break
+                if (d < .3f || d > want * 3f) continue
+                val m = Listener.same(t, hear(y)); android.util.Log.i("jogyo", "말 확인 ${k + 1}번째 ${d}초 같음 $m"); if (m > bs) { bs = m; best = y }
+                if (bs >= .85f || ++heard >= 4) break
             }
-            check(best!!.size > SR * .3f && best.size / SR.toFloat() < want * 2.5f) { "\"$t\" 이 문장을 제대로 못 말했어. 다시 누르거나, 녹음한 말과 글이 똑같은지 확인해 줘." }; out.add(best); out.add(FloatArray((SR * if (t.last() in ".!?…") .22f else .12f).toInt())); past += n
+            check(best != null && bs >= .4f) { "\"$t\" 이 문장을 제대로 못 말했어. 내 말투를 더 조용한 곳에서 다시 녹음하거나 다른 부분으로 바꿔 줘." }; if (bs < .7f) unsure++; out.add(best); out.add(FloatArray((SR * if (t.last() in ".!?…") .22f else .12f).toInt())); past += n
         }
         val z = FloatArray(out.sumOf { it.size }); var p = 0; for (x in out) { x.copyInto(z, p); p += x.size }
         val pk = z.maxOfOrNull { abs(it) } ?: 0f; check(pk > .005f) { "말소리가 안 나왔어. 다시 해 줘." }; for (i in z.indices) z[i] *= .9f / pk; return z

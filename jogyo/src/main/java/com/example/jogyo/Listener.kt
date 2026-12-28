@@ -28,6 +28,13 @@ class Listener(model: File, tokens: File, threads: Int) : AutoCloseable {
         return out.toString().replace('▁', ' ').replace(Regex("[^가-힣0-9A-Za-z .,?!%]"), " ").replace(Regex("\\s+"), " ").trim()
     }
     companion object {
+        /** 두 글이 소리로 얼마나 같은지 0~1 (띄어쓰기·문장부호 빼고 자음·모음 단위로 비교) */
+        fun same(a: String, b: String): Float {
+            fun n(s: String) = java.text.Normalizer.normalize(s.lowercase().filter { it.isLetterOrDigit() }, java.text.Normalizer.Form.NFD)
+            val x = n(a); val y = n(b); if (x.isEmpty() || y.isEmpty()) return 0f; var p = IntArray(y.length + 1) { it }
+            for (i in x.indices) { val q = IntArray(y.length + 1); q[0] = i + 1; for (j in y.indices) q[j + 1] = minOf(p[j + 1] + 1, q[j] + 1, p[j] + (if (x[i] == y[j]) 0 else 1)); p = q }
+            return 1f - p[y.length] / max(x.length, y.length).toFloat()
+        }
         /** 칼디 방식 80칸 로그멜 */
         fun fbank(x: FloatArray): FloatArray {
             val n = if (x.size < 400) 0 else 1 + (x.size - 400) / 160; val out = FloatArray(n * 80); val w = FloatArray(400) { (.54 - .46 * cos(2 * PI * it / 399)).toFloat() }; val fft = Dsp.Fft(512); val re = FloatArray(512); val im = FloatArray(512)

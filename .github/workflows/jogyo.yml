@@ -55,11 +55,12 @@ jobs:
             adb exec-out run-as com.example.jogyo cat files/talk_test.wav > talk_test.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test2.wav > talk_test2.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test3.wav > talk_test3.wav || true
+            adb exec-out run-as com.example.jogyo cat files/talk_test4.wav > talk_test4.wav || true
             grep -q "OK (4 tests)" t.txt
       - name: 받아쓰기로 발음 확인
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q openai-whisper
-          python -c "import whisper;m=whisper.load_model('small');[print('PHONE 받아쓰기', f, m.transcribe(f, language='ko', fp16=False)['text']) for f in ('talk_test.wav','talk_test2.wav','talk_test3.wav')]"
+          python -c "import whisper;m=whisper.load_model('small');[print('PHONE 받아쓰기', f, m.transcribe(f, language='ko', fp16=False)['text']) for f in ('talk_test.wav','talk_test2.wav','talk_test3.wav','talk_test4.wav')]"
       - run: rm -rf jogyo/.cxx jogyo/build; gradle :jogyo:assembleDebug --no-daemon
       - run: cp jogyo/build/outputs/apk/debug/jogyo-debug.apk Jogyo.apk; unzip -l Jogyo.apk | grep -E "onnx|\.so"; ls -l Jogyo.apk
       - uses: softprops/action-gh-release@v2
