@@ -18,7 +18,7 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
         val total = s.sumOf { it.count(Char::isLetterOrDigit) }.coerceAtLeast(1); val rt = refText.trim().let { if (it.last().isLetterOrDigit()) "$it." else it }; var past = 0; val out = ArrayList<FloatArray>()
         for ((i, t) in s.withIndex()) {
             val n = t.count(Char::isLetterOrDigit); val want = n * perChar + .3f; var best: FloatArray? = null; val label = if (s.size > 1) "내 말투로 말하는 중 (${i + 1}/${s.size})" else "내 말투로 말하는 중"
-            for (k in 0..3) { // AI가 말을 빼먹거나 녹음 내용을 따라 읽으면 길이가 이상해짐 → 다시
+            for (k in 0..6) { // AI가 말을 빼먹거나 녹음 내용을 따라 읽으면 길이가 이상해짐 → 다시
                 var got = 0; say(if (k == 0) label else "다시 말하는 중", past / total.toFloat())
                 val x = speak(h, t.toByteArray(), ref.path.toByteArray(), rt.toByteArray(), threads, temp, 1500) { c -> got += c.size; say(label, ((past + n * minOf(.97f, got / SR.toFloat() / want)) / total)); !stop() } ?: FloatArray(0)
                 if (stop()) throw Engine.Stopped(); val y = trim(x); val d = y.size / SR.toFloat()
