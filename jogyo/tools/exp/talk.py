@@ -17,6 +17,8 @@ def once(q, t, i, rt, o):
     if not os.path.exists(o): return 0
     y, sr = librosa.load(o, sr=None); y = librosa.effects.trim(y, top_db=30)[0] if len(y) else y; return len(y) / sr
 A = []; F = []
+for i in list(meta):
+    x = w.transcribe(f'k{i}.wav', language='ko', fp16=False)['text'].strip(); print('말하기 결과 녹음 확인', i, '글:', meta[i], '| 실제로 들린 말:', x); meta[i] = x
 for i, rt in meta.items():
     rt = rt.strip() + '.'; ref = librosa.effects.trim(librosa.load(f'k{i}.wav', sr=None)[0], top_db=30)[0].size / 24000; pc = np.clip(ref / num(rt), .08, .35)
     for k, t in enumerate(T):

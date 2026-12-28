@@ -7,7 +7,7 @@ jobs:
   talk:
     if: contains(github.event.head_commit.message, '말하기')
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { mode: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { mode: [0, 3] } }
     env: { QW_MODE: "${{ matrix.mode }}" }
     steps:
       - uses: actions/checkout@v4
