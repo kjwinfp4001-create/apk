@@ -52,10 +52,9 @@ if __name__ == '__main__':
     # 원래 코드와 같은지
     x = torch.randn(1, 90, 128); c = torch.randn(1, 90, 1024); t = torch.tensor([[.5, .25]]); d = m.cfm_decoder.model.diff_estimator; a = d(x, t, c, torch.ones(1, 90)); b = mods['flow'][0](x, d.cond_mlp(c), t); print('내보내기 흐름 차이', float((a - b).abs().max()), float(a.abs().max()))
     y = torch.tensor(librosa.load('song0.wav', sr=24000)[0][:24000 * 10])[None]; a = m.mel(y); b = mods['mel'][0](y); print('내보내기 멜 차이', float((a - b).abs().max())); v = m.vocoder(a.transpose(1, 2)).squeeze().numpy(); u = ola(mods['voc'][0](a)[0].numpy()); k = min(len(u), len(v)); print('내보내기 소리 차이', float(abs(v[:k] - u[:k]).max()), len(v), len(u), float(abs(v).max()))
-    y16 = librosa.load('song0.wav', sr=16000)[0][:160000]; a = wh.encode(torch.tensor(y16)[None], 16000); b = mods['hear'][0](torch.tensor(y16)[None])[:, :a.shape[1]]; print('내보내기 발음 차이', float((a - b).abs().max()), float(a.abs().max()))
+    y16 = librosa.load('song0.wav', sr=16000)[0][:160000]; a = wh.encode(torch.tensor(y16)[None], 16000); b = mods['hear'][0](torch.tensor(y16)[None])[:, :a.shape[1]]; print('내보내기 발음 차이', float((a - b).abs().max()), float(a.abs().max())); assert float((a - b).abs().max()) < .05
     for k, (g, i, a, b, dy) in mods.items():
         g.eval(); os.makedirs('raw_' + k, exist_ok=True); p = f'raw_{k}/{k}.onnx'; torch.onnx.export(g, i, p, input_names=a, output_names=b, dynamic_axes=dy, opset_version=17, do_constant_folding=True); q = onnx.load(p); [os.remove(f'raw_{k}/{f}') for f in os.listdir(f'raw_{k}')]; onnx.save(q, p, save_as_external_data=k == 'flow', location='flow.data'); print('내보내기', k, sum(os.path.getsize(f'raw_{k}/{f}') for f in os.listdir(f'raw_{k}')) >> 20, 'MB')
     for k in ('hear', 'flow', 'voc'): quantize_dynamic(f'raw_{k}/{k}.onnx', f'sing-{k}.onnx', op_types_to_quantize=['MatMul', 'Gemm'], weight_type=QuantType.QInt8, use_external_data_format=k != 'hear', per_channel=True)
     for k in ('cond', 'mel'): os.rename(f'raw_{k}/{k}.onnx', f'sing-{k}.onnx')
     print('내보내기 끝', {f: os.path.getsize(f) >> 20 for f in sorted(os.listdir('.')) if f.startswith('sing-')})
-    assert float((a - b).abs().max()) < .05

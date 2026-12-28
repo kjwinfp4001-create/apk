@@ -13,6 +13,10 @@ fun main(a:Array<String>){
   // 노래 목소리 이름 → 목소리만(이름), 반주 섞어서(이름+섞음). 앱과 같은 코드
   val M=System.getenv("M");val E=Engine({n->java.io.RandomAccessFile("$M/$n","r").channel.let{it.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,0,it.size())}},4);val out=File(System.getenv("OUT")).also{it.mkdirs()}
   val vox=mono(a[0],44100);val n=vox.size;val g=.12f/sqrt(vox.sumOf{(it*it).toDouble()}/n).toFloat();for(i in 0 until n)vox[i]*=g;val acc=band(n);val me=mono(a[1],24000)
+  if(System.getenv("RESUME")!=null){ // 긴 노래: 중간에 멈췄다가 이어도 끝까지 한 번에 한 것과 같은지
+    val gap=FloatArray(44100*6);val L=vox+gap+vox+vox;var cut=false;val run={k:File,b:Boolean->val t0=System.currentTimeMillis();var c=0;val o=try{E.song(L.copyOf(),L.copyOf(),me,true,1,0f,Singer(File(M),4){cut},k,"t"){m,p->if(b&&m=="모델이 부르는 중"&&p>.5f)cut=true}[0]}catch(e:Engine.Stopped){null};println("앱엔진 이어하기 ${L.size/44100}초 노래, 멈춤=$b → ${(System.currentTimeMillis()-t0)/1000}초, 남은 조각 ${File(k,"t-0").list()?.size}");o}
+    val x=Singer.parts(Dsp.resample(L,44100,24000),Singer.at50(L,44100));println("앱엔진 나누기 "+x.joinToString{"%.1f~%.1f".format(it[0]/50f,it[1]/50f)})
+    val p=File("k1").also{it.deleteRecursively()};run(p,true);cut=false;val a1=run(p,false)!!;val b1=run(File("k2").also{it.deleteRecursively()},false)!!;println("앱엔진 이어하기 차이 %.6f, 크기 ".format(a1.indices.maxOf{abs(a1[it]-b1[it])})+level(L,b1));Dsp.writeWav(File(out,"mix.wav"),listOf(b1),44100);return}
   for(mix in listOf(false,true)){if(mix&&System.getenv("NOMIX")!=null)break;val keep=File("keep_$mix").also{it.deleteRecursively()};var last="";var t0=System.currentTimeMillis();val s0=t0;val log=StringBuilder()
     val S=Singer(File(M),4){false};val L=FloatArray(n){vox[it]+if(mix)acc[it] else 0f};val o=E.song(L,L.copyOf(),me,!mix,0,0f,S,keep,"t"){m,_->if(m!=last){log.append(" $last ${(System.currentTimeMillis()-t0)/100/10.0}");t0=System.currentTimeMillis();last=m}}
     println("앱엔진 ${a[2]}${if(mix) " 섞음" else ""} 노래 ${n/44100}초 → ${(System.currentTimeMillis()-s0)/1000}초:$log")
