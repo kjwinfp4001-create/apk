@@ -98,7 +98,8 @@ class MainActivity : Activity() {
             if (etc) { at = nth.mod(c.size); best = cut(c[at]) } else for (q in c.indices) { if (halt) throw Engine.Stopped(); say(m, .08f + .2f * q / c.size); val i = (nth + q).mod(c.size); val z = cut(c[i]); val (w, g) = l.hear(z, Talker.SR, "auto"); android.util.Log.i("jogyo", "받아쓰기 $i ${z.size / Talker.SR}초 $g $w"); if (Listener.clear(w, g, z.size / Talker.SR.toFloat())) { best = z; t = w; at = i; lg = g; break } }
             require(best.isNotEmpty()) { "말이 또렷하게 들리는 부분이 없어. 반주나 잡음이 없는 걸로 하고, 한국어·영어·일본어·중국어가 아니면 \"그 밖의 언어\"를 골라 줘." }; require(best.size > Talker.SR * 3) { "3초 넘게 또렷하게 말해 줘." }; if (halt) throw Engine.Stopped()
             val v = File(d, "new.wav"); File(d, "new.wav.ctx").delete(); Dsp.writeWav(v, listOf(best), Talker.SR); say(m, .3f)
-            fun ex() = withTalker { it.example(v, t, { halt }, { q -> l.text(q, Talker.SR) }) { p -> say(m, .35f + .6f * p) } }; var x = ex()
+            fun ex() = withTalker { it.example(v, t, { halt }, { q -> l.text(q, Talker.SR) }) { p -> say(m, .35f + .6f * p) } }
+            var x = ex()
             if (x == null && lg != "ko" && t.isNotEmpty()) { t = ""; lg = "etc"; x = ex() } // 언어를 잘못 알아들었을 수 있음 → 목소리 색만으로
             // 다 된 다음에 한꺼번에 바꿔 끼움
             File(d, "voice.wav.ctx").delete(); v.renameTo(File(d, "voice.wav")); File(d, "new.wav.ctx").renameTo(File(d, "voice.wav.ctx")); val y5 = x; if (y5 != null) { Dsp.writeWav(File(d, "ex.wav"), listOf(y5), Talker.SR); Voices.five(y5, Talker.SR).first.forEachIndexed { i, r -> Dsp.writeWav(File(d, "ex$i.wav"), listOf(y5.copyOfRange(r[0], maxOf(r[1], r[0] + 240))), Talker.SR) } } else note = " 가나다라마 예시는 또렷하게 못 만들었어. 저장해서 써도 되고, 다시 녹음하면 더 좋아질 수 있어."
