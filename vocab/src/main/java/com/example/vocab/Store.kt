@@ -68,7 +68,7 @@ object Data {
             if (custom) {
                 if (p[0].isBlank() || p[1].isBlank() || p[2].isBlank()) return@mapNotNull null
                 Word("custom", p[0].trim(), p[1].trim(), p[2].trim(), p[3].trim()) to
-                    listOf(p[4] to p[5], p[6] to p[7], p[8] to p[9])
+                    listOf(p[4] to p[5], p[6] to p[7], p[8] to p[9]).filter { it.first.isNotBlank() }
             } else {
                 if (p[2].isBlank() || p[3].isBlank()) return@mapNotNull null
                 Word(p[0].trim(), p[1].trim(), p[2].trim(), p[3].trim(), p[4].trim()) to
@@ -244,8 +244,10 @@ class Store(private val ctx: Context, val mode: String = Mode.get(ctx)) {
         }
         return ld.getInt(key, day)
     }
-    fun openCount(w: Word): Int = learnDay(w.key)?.let { minOf(3, day - it + 1) } ?: 0
-    fun isNewSentence(w: Word): Boolean = learnDay(w.key)?.let { day - it + 1 <= 3 } ?: false
+    // 예문이 없거나 적은 단어도 있어요 (선생님이 예문 없이 넣은 단어)
+    private fun sentMax(w: Word): Int = minOf(3, Data.sentences(ctx)[w.key]?.size ?: 0)
+    fun openCount(w: Word): Int = learnDay(w.key)?.let { minOf(sentMax(w), day - it + 1) } ?: 0
+    fun isNewSentence(w: Word): Boolean = learnDay(w.key)?.let { day - it + 1 <= sentMax(w) } ?: false
 
     fun record(w: Word, ok: Boolean) {
         val (c, x) = stat(w)

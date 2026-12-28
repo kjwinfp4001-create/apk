@@ -11,7 +11,9 @@ data class CWord(
     val book: String, val en: String, val ko: String, val pron: String,
     val sents: List<Pair<String, String>>
 ) {
-    fun line() = (listOf(book, en, ko, pron) + sents.flatMap { listOf(it.first, it.second) })
+    // 예문은 없어도 돼요: 빈 예문은 빼고 앞으로 당겨서 항상 3칸
+    fun line() = (listOf(book, en, ko, pron) +
+        (sents.filter { it.first.isNotBlank() }.take(3) + List(3) { "" to "" }).take(3).flatMap { listOf(it.first, it.second) })
         .joinToString("\t") { it.replace("\t", " ").replace("\n", " ").trim() }
 }
 
@@ -145,6 +147,18 @@ class Repo(ctx: Context) {
         if (i >= 0) list[i] = w else list.add(w)
         saveWords(list, (if (old == null) "단어 추가: " else "단어 수정: ") + "${w.book} / ${w.en}")
         if (w.book !in books) saveBooks(books + w.book, "단어장 추가: ${w.book}")
+        Unit
+    }
+
+    /** 파일로 넣은 단어를 한 번에 저장 (같은 단어는 새 내용으로 바꿔요) */
+    fun bulkUpsert(book: String, list: List<CWord>): Unit = retry {
+        val all = words.toMutableList()
+        list.forEach { w ->
+            val i = all.indexOfFirst { it.book == book && it.en.equals(w.en, true) }
+            if (i >= 0) all[i] = w else all.add(w)
+        }
+        saveWords(all, "파일로 단어 ${list.size}개 넣기: $book")
+        if (book !in books) saveBooks(books + book, "단어장 추가: $book")
         Unit
     }
 
