@@ -48,7 +48,8 @@ class PhoneTest {
             val m = a.voices.store("외국어 $etc"); for ((i, s) in listOf("내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.", "It will rain tomorrow, so please take your umbrella.").withIndex()) { val f = dir("lang_${if (etc) 1 else 0}$i.wav"); a.makeTalk(s, m, .8f, f) { _, _ -> }; log("lang talk $etc $i ${(f.length() - 44) / 48000f}s"); check(f.length() > 48000) } }
     }
     @Test fun e_keep() { // 만든 노래가 목록에 계속 쌓이는지, m4a 가 원래 소리와 같은지, 예전 노래 옮기기, 지우기
-        val a = open(); val m = a.voices.list()[0]; val w = Dsp.readWav(dir("song_test.wav")).first; dir("song_test.wav").copyTo(dir("song.wav"), true); a.oldSong(); a.oldSong()
+        val a = open(); Thread.sleep(8000); check(!dir("song.wav").exists() && a.voices.songs(a.voices.duet).length() == 1); a.voices.duet.deleteRecursively() // 켤 때 스스로 옮겼는지
+        val m = a.voices.list()[0]; val w = Dsp.readWav(dir("song_test.wav")).first; dir("song_test.wav").copyTo(dir("song.wav"), true); a.oldSong(); a.oldSong()
         var j = a.voices.songs(a.voices.duet); check(j.length() == 1 && !dir("song.wav").exists() && j.getJSONObject(0).getString("t") == "전에 만든 노래")
         val f = File(a.voices.duet, j.getJSONObject(0).getString("id").substringAfterLast('/') + ".m4a"); val (x, sr) = Media.decode(c, Uri.fromFile(f), 360) {}; val p = Dsp.rms(w[0], 4410); val q = Dsp.rms(x[0], 4410); val d = p.indices.filter { it < q.size && p[it] > .02f }.maxOf { kotlin.math.abs(20 * kotlin.math.log10(q[it] / p[it])) }
         log("m4a ${f.length() / 1000}KB wav ${dir("song_test.wav").length() / 1000}KB len ${x[0].size / sr.toFloat()}/${w[0].size / 44100f} diff ${d}dB"); check(d < 3f && kotlin.math.abs(x[0].size / sr.toFloat() - w[0].size / 44100f) < .15f)
