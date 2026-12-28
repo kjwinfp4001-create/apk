@@ -49,10 +49,10 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--
 <h2>방법</h2><div class="seg" data-k="mode" style="margin-top:0"><button data-v="1">모델이 부르기</button><button data-v="0">직접 부르기</button></div>
 <div data-m="1"><h2>누구 목소리로?</h2><div id="sp"></div>
 <span class="lb">반주</span><div class="seg" data-k="acap"><button data-v="0">반주 있음</button><button data-v="1">목소리만 있음</button></div><span class="lb">목소리 높이</span><div class="seg" data-k="oct"><button data-v="0">자동</button><button data-v="1">그대로</button><button data-v="2">옥타브 ↓</button><button data-v="3">옥타브 ↑</button></div>
-<span class="lb">모델 목소리 세기</span><div class="seg" data-k="lv"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">강</button></div><span class="lb">원래 가수의 꺾기·떨림</span><div class="seg" data-k="calm"><button data-v="0">그대로</button><button data-v="1">줄이기</button><button data-v="2">많이</button></div></div>
+<span class="lb">원래 가수의 꺾기·떨림</span><div class="seg" data-k="cv"><button data-v="0">그대로</button><button data-v="1">줄이기</button><button data-v="2">많이</button></div></div>
 <div data-m="0"><p class="s" style="margin:12px 0">이어폰을 끼고 따라 불러. 음정은 앱이 맞춰 주고, 목소리·발음·말투는 진짜 네 거라 제일 자연스러워.</p><button id="sing" class="big">따라 부르며 녹음</button><p class="nm" id="tk" style="margin-top:8px"></p>
 <span class="lb">음정 맞추기</span><div class="seg" data-k="fix"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">완벽</button></div><span class="lb">울림</span><div class="seg" data-k="rev"><button data-v="0">없음</button><button data-v="1">조금</button><button data-v="2">많이</button></div></div>
-<button id="go" class="p big" style="margin-top:16px">노래 만들기</button><div class="r" id="ro"><button data-play="song">듣기</button><button data-save="song">wav 저장</button></div>
+<p class="s" id="need2" style="margin-top:12px"></p><button id="go" class="p big" style="margin-top:16px">노래 만들기</button><div class="r" id="ro"><button data-play="song">듣기</button><button data-save="song">wav 저장</button></div>
 </section>
 </main>
 <nav role="tablist"><button role="tab" data-t="learn">말하기</button><button role="tab" data-t="model">모델</button><button role="tab" data-t="song">노래</button></nav>
@@ -60,9 +60,8 @@ nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--
 <script>{
 const $=i=>document.getElementById(i),all=q=>document.querySelectorAll(q),K=['가','나','다','라','마'],N=44,main=document.querySelector('main');
 const vp=(w,on)=>(w&&w.length?w:Array(N).fill(30)).map((h,i)=>`<i style="height:${+h}%"${i<on?' class="on"':''}></i>`).join(''),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const LV=[{push:0,passes:1},{push:.6,passes:2},{push:1.2,passes:2}];
 const RT=[['어제 친구랑 밥 먹으러 갔는데, 생각보다 맛있어서 깜짝 놀랐어. 다음에 또 같이 가자고 했더니 좋대.','아침에 버스를 놓쳐서 그냥 걸어갔거든. 근데 날씨가 좋아서 오히려 기분이 괜찮더라.','이번 주말에 뭐 할 거야? 나는 집에서 영화나 볼까 하는데, 심심하면 너도 놀러 와.'],['와 대박! 진짜 이걸 해냈다고? 나 지금 완전 신나! 빨리 가서 애들한테 자랑해야겠다!','야 들었어? 우리 내일 놀이공원 간대! 나 벌써부터 너무 기대돼서 잠이 안 와!','이겼다! 봤어? 마지막에 내가 역전한 거 봤지? 한 판만 더 하자, 딱 한 판만!'],['오늘은 좀 피곤하네. 집에 가서 따뜻하게 씻고, 조용한 노래 들으면서 푹 쉬어야겠다.','창밖에 비가 오니까 마음이 편해져. 따뜻한 차 한 잔 마시면서 천천히 책을 읽고 싶어.','괜찮아, 너무 걱정하지 마. 천천히 하나씩 하다 보면, 언젠가는 다 잘될 거야.']];
-let S={tab:'learn',rx:0,rn:0,exo:0,cur:'',tmp:1,mode:1,fix:1,rev:1,acap:0,oct:0,lv:1,calm:1,say:'안녕! 오늘 뭐 먹을까?'},st={models:[],draft:null,busy:false,kind:''},R=null,T=null,P=null,pr={m:'',p:0},mt,seq=0;try{Object.assign(S,JSON.parse(localStorage.s3||'{}'))}catch(e){}
+let S={tab:'learn',rx:0,rn:0,exo:0,cur:'',tmp:1,mode:1,fix:1,rev:1,acap:0,oct:0,cv:0,say:'안녕! 오늘 뭐 먹을까?'},st={models:[],draft:null,busy:false,kind:''},R=null,T=null,P=null,pr={m:'',p:0},mt,seq=0;try{Object.assign(S,JSON.parse(localStorage.s3||'{}'))}catch(e){}
 const keep=()=>{try{localStorage.s3=JSON.stringify(S)}catch(e){}},say=t=>{clearTimeout(mt);$('msg').hidden=!t;$('msg').textContent=t||'';if(t)mt=setTimeout(()=>say(),7000)},cur=()=>st.models.find(m=>m.id===S.cur)||st.models[0];
 const card=(m,on)=>`<button class="m" data-id="${m.id}"${on===undefined?'':` aria-pressed="${on}"`}><span class="vp">${vp(m.w.filter((_,i)=>i%3===0),99)}</span><span><b>${esc(m.n)}</b><span class="s">학습한 목소리 ${+m.d}초</span></span><span style="font-weight:700;color:var(--note)">${on===undefined?'열기':on?'선택됨':''}</span></button>`;
 const step=()=>R!=null?1:st.busy&&st.kind==='learn'?3:st.busy&&st.kind==='file'?5:!st.draft?0:st.draft.ok?4:2;
@@ -77,6 +76,7 @@ function ui(){
  $('rec').textContent=q===1?'녹음 끝내기':q===3||q===5?'멈추기':q>1?'다시 녹음':'녹음';$('rec').disabled=st.busy&&q!==3&&q!==5;$('file').disabled=q===1||st.busy;$('learn').disabled=st.busy||!(q===2||more);$('learn').textContent=more?`다른 부분으로 다시 학습 (${d.nth+1}/${d.parts})`:q===4?'학습 완료':'학습하기';$('learn').className=more?'big':'p big';
  $('exs').hidden=!S.exo;$('exb').setAttribute('aria-expanded',!!S.exo);$('exb').textContent=S.exo?'녹음 예시 닫기':'녹음 예시 보기';$('rt').textContent=RT[S.rx][S.rn%3];
  $('need').textContent=st.needMb&&!st.busy?`처음 한 번 AI 파일 ${(st.needMb/1000).toFixed(1)}GB를 받아. 와이파이에서 해.`:'';
+ $('need2').textContent=S.mode&&!st.busy?(st.singMb?`처음 한 번 노래 AI 파일 ${st.singMb}MB를 받아. 와이파이에서 해.`:'')+' 멈춰도 만든 데까지 남아서 이어서 만들어.':'';
  $('ex').innerHTML=K.map((k,i)=>`<button data-i="${i}"${q!==4||!d.ex?' disabled':''}${P==='voices/draft/ex'+i?' class="on"':''}>${k}</button>`).join('');$('exall').disabled=q!==4||!d.ex;$('exall').textContent=P==='voices/draft/ex'?'멈추기':'가 나 다 라 마 이어서 듣기';$('save').disabled=q!==4;$('name').disabled=q!==4;
  if(q===4&&!$('name').value&&document.activeElement!==$('name')&&!$('name').dataset.t){let i=st.models.length+1;while(st.models.some(m=>m.n==='내 목소리 '+i))i++;$('name').value=S.next||'내 목소리 '+i;$('name').dataset.t=1}
  $('lh').textContent=`저장한 모델 ${st.models.length}개`;$('list').innerHTML=st.models.map(m=>card(m)).join('')||'<p class="s">아직 없어. 학습하고 저장하면 여기에 나와.</p>';
@@ -94,7 +94,7 @@ $('say').value=S.say;$('say').oninput=e=>{S.say=e.target.value;$('talk').disable
 $('ren').onclick=()=>{shut();$('edit').hidden=false;$('nn').value=cur().n;$('nn').focus()};$('nno').onclick=shut;$('nok').onclick=()=>{const n=$('nn').value.trim();if(!n)return say('이름을 적어 줘.');shut();A.renModel(cur().id,n)};
 $('re').onclick=()=>{S.next=(cur().n+' 2').slice(0,16);go('learn');say('새로 녹음하거나 파일을 골라서 학습하고 저장해 줘.')};
 $('del').onclick=()=>{shut();$('aq').textContent=`"${cur().n}" 모델을 지울까? 만든 말도 같이 지워지고, 되돌릴 수 없어.`;$('ask').hidden=false;$('ask').scrollIntoView({block:'end'})};$('no').onclick=shut;$('yes').onclick=()=>{shut();A.delModel(cur().id)};
-$('ps').onclick=()=>A.pick(2);$('sing').onclick=()=>A.sing();$('stop').onclick=()=>{A.cancel();$('pm').textContent='멈추는 중'};$('go').onclick=()=>{const m=cur();begin('song');S.mode?A.song(JSON.stringify({...LV[S.lv],model:m.id,acap:!!S.acap,oct:S.oct,calm:[0,.6,.9][S.calm]})):A.duet(JSON.stringify({fix:[.55,.85,1][S.fix],rev:[0,.22,.45][S.rev]}))};
+$('ps').onclick=()=>A.pick(2);$('sing').onclick=()=>A.sing();$('stop').onclick=()=>{A.cancel();$('pm').textContent='멈추는 중'};$('go').onclick=()=>{const m=cur();begin('song');S.mode?A.song(JSON.stringify({model:m.id,acap:!!S.acap,oct:S.oct,calm:[0,.6,.9][S.cv]})):A.duet(JSON.stringify({fix:[.55,.85,1][S.fix],rev:[0,.22,.45][S.rev]}))};
 all('[data-play]').forEach(b=>b.onclick=()=>A.play(b.dataset.play));all('[data-save]').forEach(b=>b.onclick=()=>A.save(b.dataset.save));
 window.ev=e=>{if(e.n==='state'){st=e;ui()}
  if(e.n==='prog'){if(!st.busy||st.kind!==e.k){st.busy=true;st.kind=e.k;ui()}prog(e.m,e.p)}

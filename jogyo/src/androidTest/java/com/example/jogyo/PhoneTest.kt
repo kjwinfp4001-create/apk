@@ -36,7 +36,7 @@ class PhoneTest {
     }
     @Test fun c_song() {
         val a = open(); val out = dir("song.wav"); val u = Uri.fromFile(put("song.mp3")); var t = System.currentTimeMillis()
-        a.makeSong(u, JSONObject().put("calm", .6).put("model", a.voices.list()[0].name), out) { _, _ -> }; var m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("AI song took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+        a.makeSong(u, JSONObject().put("model", a.voices.list()[0].name), out) { _, _ -> }; var m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("AI song took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f); out.copyTo(dir("song_test.wav"), true)
         val (s, sr) = Media.decode(c, u, 360) {}; val d = sr / 5; val take = File(c.cacheDir, "t.wav"); Dsp.writeWav(take, listOf(FloatArray(s[0].size) { if (it < d) 0f else s[0][it - d] * .5f }), sr)
         t = System.currentTimeMillis(); val lag = a.makeDuet(u, take, JSONObject("{}"), out) { _, _ -> }; m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("duet took ${(System.currentTimeMillis() - t) / 1000}s rms $m lag $lag"); check(m > .02f && lag in .17f..23f / 100)
         // 화면이 진짜 상태를 받아 그리는지

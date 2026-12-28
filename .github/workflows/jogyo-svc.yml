@@ -40,11 +40,11 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.10" }
       - run: |
-          mkdir -p w/m w/o; cd w; pip install -q "numpy<2" "huggingface_hub<0.30" librosa==0.10.2 soundfile; python ../jogyo/tools/svc/data.py; sudo apt-get -qq install -y ffmpeg >/dev/null; for f in song*.wav ref*.wav; do ffmpeg -y -loglevel error -i $f -c:a pcm_s16le p_$f; done
+          mkdir -p w/m w/o; cd w; pip install -q "numpy<2" "huggingface_hub<0.30" librosa==0.10.2 soundfile; python ../jogyo/tools/svc/data.py; for f in song*.wav ref*.wav; do cp $f p_$f; done
           R=https://github.com/${{ github.repository }}/releases/download; curl -fsSL -o m/sep.onnx $R/jogyo-models/sep.onnx; for f in hear.onnx cond.onnx mel.onnx flow.onnx flow.onnx.data voc.onnx voc.onnx.data; do curl -fsSL -o m/sing-$f $R/jogyo-sing/sing-$f; done
           gradle -q -p ../jogyo/tools/enginetest installDist; export M=$PWD/m OUT=$PWD/o; lscpu | grep -E "Model name|Flags" | cut -c1-300
           RESUME=1 ../jogyo/tools/enginetest/build/install/t/bin/t p_song0.wav p_ref1.wav x
-          for s in 0 1 2; do for r in 0 1 2; do if [ $s != $r ]; then /usr/bin/time -f "앱엔진 메모리 %MKB" ../jogyo/tools/enginetest/build/install/t/bin/t p_song$s.wav p_ref$r.wav 앱_${s}_$r; fi; done; done
+          for s in 0 1 2; do for r in 0 1 2; do if [ $s != $r ]; then ../jogyo/tools/enginetest/build/install/t/bin/t p_song$s.wav p_ref$r.wav 앱_${s}_$r; fi; done; done
       - uses: actions/upload-artifact@v4
         with: { name: o, path: "w/o\nw/song*.wav\nw/ref*.wav\nw/chk*.wav\nw/meta.json", retention-days: 5 }
   score:
@@ -58,6 +58,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { name: o, path: w }
       - run: |
-          sudo apt-get -qq install -y ffmpeg >/dev/null; cd w; rm -f o/mix.wav; git clone -q https://github.com/South-Twilight/SingMOS singmos; git -C singmos checkout -q 1554e8685967498fbe56f1651286c853de5c1644
+          sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg >/dev/null; cd w; rm -f o/mix.wav; git clone -q https://github.com/South-Twilight/SingMOS singmos; git -C singmos checkout -q 1554e8685967498fbe56f1651286c853de5c1644
           pip install -q "torch==2.5.1" "torchaudio==2.5.1" --index-url https://download.pytorch.org/whl/cpu; pip install -q "numpy<2" librosa==0.10.2 soundfile s3prl resemblyzer openai-whisper praat-parselmouth "setuptools<81"
           python -u ../jogyo/tools/svc/score.py

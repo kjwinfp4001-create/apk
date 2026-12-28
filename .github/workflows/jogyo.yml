@@ -22,17 +22,15 @@ jobs:
       - name: AI 모델 넣기
         run: |
           cd jogyo/src/main/assets
-          for f in se conv sep; do curl -fsSL -o $f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
+          for f in sep; do curl -fsSL -o $f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
           sha256sum -c <<'X'
-          aecb621fec3392181f5055e98acdfd26df00b5b2d8906245a1b59667ee1c70f8  conv.onnx
-          9d482de6a5d3448ef81e35c7998e6fd1fcac62f48ef3ff1e387757ec079d9350  se.onnx
           9d78f8566fa8198065214ab628be1de966a500c57786695aa4b13e2b27a7727d  sep.onnx
           X
       - name: 가상 폰 시험 준비
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
-          git clone -q --depth 1 https://github.com/Plachtaa/seed-vc /tmp/s; sudo apt-get -qq install -y ffmpeg >/dev/null
+          git clone -q --depth 1 https://github.com/Plachtaa/seed-vc /tmp/s; sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg >/dev/null
           A=jogyo/src/androidTest/assets; mkdir -p $A; ffmpeg -loglevel error -t 12 -i "$(ls /tmp/s/examples/source/Wiz*)" -ac 2 -b:a 192k $A/song.mp3; ffmpeg -loglevel error -i /tmp/s/examples/reference/s4p1.wav $A/me.mp3
           pip install -q datasets soundfile librosa; (cd /tmp && python $GITHUB_WORKSPACE/jogyo/tools/exp/refs.py && cp k0.wav $GITHUB_WORKSPACE/$A/ref.wav && ffmpeg -loglevel error -i long2.wav -ar 44100 -b:a 128k $GITHUB_WORKSPACE/$A/long.mp3 && python -c "import json;open('$GITHUB_WORKSPACE/$A/ref.txt','w').write(json.load(open('meta.json'))['0'])")
           E2E=1 gradle -q :jogyo:assembleDebug :jogyo:assembleDebugAndroidTest --no-daemon
@@ -56,6 +54,7 @@ jobs:
             adb exec-out run-as com.example.jogyo cat files/talk_test2.wav > talk_test2.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test3.wav > talk_test3.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test4.wav > talk_test4.wav || true
+            adb exec-out run-as com.example.jogyo cat files/song_test.wav > song_test.wav || true
             grep -q "OK (3 tests)" t.txt
       - name: 받아쓰기로 발음 확인
         run: |
@@ -69,5 +68,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: "false"
           name: "자동 조교 ${{ github.run_number }}"
-          body: "음색 변환: OpenVoice V2 (MyShell, MIT). 말하기: Qwen3-TTS 0.6B (Apache-2.0), qwen3-tts.cpp (MIT). 받아쓰기: SenseVoice Small (FunASR). 반주 분리: UVR MDX-Net 9482 (Ultimate Vocal Remover)."
+          body: "노래: SoulX-Singer SVC (Soul AI Lab, Apache-2.0), Whisper (OpenAI, MIT). 말하기: Qwen3-TTS 0.6B (Apache-2.0), qwen3-tts.cpp (MIT). 받아쓰기: SenseVoice Small (FunASR). 반주 분리: UVR MDX-Net 9482 (Ultimate Vocal Remover)."
           files: Jogyo.apk

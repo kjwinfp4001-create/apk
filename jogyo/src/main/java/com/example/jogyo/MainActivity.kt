@@ -39,7 +39,8 @@ class MainActivity : Activity() {
     @Volatile private var taking = false
     private val take get() = File(filesDir, "take.wav")
     private val pack by lazy { Pack(File(filesDir, "talk")) }
-    private val ears by lazy { Pack(File(filesDir, "ears"), true) }
+    private val ears by lazy { Pack(File(filesDir, "ears"), "ears") }
+    private val sings by lazy { Pack(File(filesDir, "sing"), "sing") }
     val voices by lazy { Voices(File(filesDir, "voices")) }
     @Volatile private var kind = ""
     private val prefs by lazy { getSharedPreferences("s", 0) }
@@ -57,7 +58,7 @@ class MainActivity : Activity() {
     private fun name(u: Uri) = try { contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (_: Exception) { null } ?: "고른 파일"
     private fun state() { val d = voices.meta(voices.draft); val on = File(voices.draft, "src.wav").exists()
         ev("state", "busy" to busy, "kind" to kind, "models" to voices.json(), "draft" to if (on) JSONObject().put("ok", d.optBoolean("ok")).put("ex", d.optBoolean("ex")).put("sec", d.optInt("sec")).put("w", d.optJSONArray("w")).put("parts", d.optInt("parts")).put("nth", d.optInt("nth")) else null,
-            "needMb" to (if (pack.ready()) 0 else pack.leftMb()) + (if (ears.ready()) 0 else ears.leftMb()), "song" to song?.let { name(it) }, "hasSong" to File(filesDir, "song.wav").exists(), "take" to if (take.exists()) (take.length() - 44) / 88200 else 0, "takeSong" to prefs.getString("takeSong", "")) }
+            "needMb" to (if (pack.ready()) 0 else pack.leftMb()) + (if (ears.ready()) 0 else ears.leftMb()), "singMb" to (if (sings.ready()) 0 else sings.leftMb()), "song" to song?.let { name(it) }, "hasSong" to File(filesDir, "song.wav").exists(), "take" to if (take.exists()) (take.length() - 44) / 88200 else 0, "takeSong" to prefs.getString("takeSong", "")) }
 
     /** 2.3 까지의 말투 녹음·만든 말·노래용 목소리를 모델로 옮김 (한 번만) */
     fun migrate() {
@@ -100,20 +101,21 @@ class MainActivity : Activity() {
             val x = withTalker { it.example(v, t, { halt }, { q -> l.text(q, Talker.SR) }) { p -> say(m, .35f + .6f * p) } }
             // 다 된 다음에 한꺼번에 바꿔 끼움
             File(d, "voice.wav.ctx").delete(); v.renameTo(File(d, "voice.wav")); File(d, "new.wav.ctx").renameTo(File(d, "voice.wav.ctx")); if (x != null) { Dsp.writeWav(File(d, "ex.wav"), listOf(x), Talker.SR); Voices.five(x, Talker.SR).first.forEachIndexed { i, r -> Dsp.writeWav(File(d, "ex$i.wav"), listOf(x.copyOfRange(r[0], maxOf(r[1], r[0] + 240))), Talker.SR) } } else note = " 가나다라마 예시는 또렷하게 못 만들었어. 저장해서 써도 되고, 다시 녹음하면 더 좋아질 수 있어."
-            val full = Dsp.voicedOnly(Dsp.resample(y, Talker.SR, Engine.SR), Engine.SR, 60); Dsp.writeWav(File(d, "full.wav"), listOf(full), Engine.SR)
             voices.put(d, o.put("ok", true).put("ex", x != null).put("text", t).put("sec", (best.size + Talker.SR / 4) / Talker.SR).put("w", Voices.wave(best)).put("nth", at).put("parts", c.size)); say(m, 1f)
         }
     }
     private fun <T> withTalker(f: (Talker) -> T): T { val t = talker ?: Talker(pack.dir, threads).also { talker = it }; try { return f(t) } finally { ui.removeCallbacks(rest); ui.postDelayed(rest, 180_000) } }
     private fun song44(u: Uri, say: (String, Float) -> Unit): List<FloatArray> = Media.decode(this, u, 360) { say("노래 읽는 중", it) }.let { (c, s) -> if (s == 44100) c else c.map { x -> Dsp.resample(x, s, 44100) } }
+    /** 노래마다 하나씩: 나눠 둔 목소리와 만들던 부분. 다른 노래를 하면 예전 것은 지움 */
+    private fun keep(c: List<FloatArray>): File { var h = 17L; for (x in c) for (i in x.indices step 7) h = h * 31 + x[i].toRawBits(); val r = File(cacheDir, "sing"); val d = File(r, java.lang.Long.toHexString(h) + "_" + c[0].size); r.listFiles()?.forEach { if (it != d) it.deleteRecursively() }; d.mkdirs(); return d }
     fun makeSong(u: Uri, o: JSONObject, out: File, say: (String, Float) -> Unit) {
-        val d = voices.get(o.optString("model")); val v = Dsp.readWav(File(d, "full.wav").takeIf { it.exists() } ?: File(d, "voice.wav")).let { (x, sr) -> Dsp.resample(x[0], sr, Engine.SR) }; val c = song44(u, say)
-        val e = newEngine().also { engine = it; it.push = o.optDouble("push", 0.6).toFloat(); it.passes = o.optInt("passes", 2); it.calm = o.optDouble("calm", 0.0).toFloat() }
-        Dsp.writeWav(out, e.song(c[0], c[1], v, o.optBoolean("acap"), o.optInt("oct"), .3f, say), 44100)
+        val f = File(voices.get(o.optString("model")), "voice.wav"); sings.fetch({ halt }, say); val v = Dsp.readWav(f).let { (x, sr) -> Dsp.resample(x[0], sr, Singer.SR) }; val c = song44(u, say); val calm = o.optDouble("calm", 0.0).toFloat(); val g = SystemClock.elapsedRealtime()
+        val e = newEngine().also { engine = it }; val tag = Integer.toHexString("${f.path}/${f.length()}/${f.lastModified()}/$calm/${o.optBoolean("acap")}".hashCode())
+        Dsp.writeWav(out, e.song(c[0], c[1], v, o.optBoolean("acap"), o.optInt("oct"), calm, Singer(sings.dir, threads) { halt || e.stop }, keep(c), tag, say), 44100); android.util.Log.i("jogyo", "노래 ${c[0].size / 44100}초를 ${(SystemClock.elapsedRealtime() - g) / 1000}초에 만듦")
     }
     fun makeDuet(u: Uri, take: File, o: JSONObject, out: File, say: (String, Float) -> Unit): Float {
         check(take.exists()) { "먼저 노래를 따라 불러 줘." }; val c = song44(u, say); val e = newEngine().also { engine = it }
-        val lag = e.duet(c[0], c[1], Dsp.readWav(take).let { (x, sr) -> Dsp.resample(x[0], sr, 44100) }, o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); Dsp.writeWav(out, c, 44100); return lag
+        val lag = e.duet(c[0], c[1], Dsp.readWav(take).let { (x, sr) -> Dsp.resample(x[0], sr, 44100) }, o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), keep(c), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); Dsp.writeWav(out, c, 44100); return lag
     }
     fun makeTalk(text: String, d: File, temp: Float, out: File, say: (String, Float) -> Unit) {
         require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say); val g = SystemClock.elapsedRealtime()

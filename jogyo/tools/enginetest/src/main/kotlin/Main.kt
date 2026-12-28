@@ -22,4 +22,5 @@ fun main(a:Array<String>){
     println("앱엔진 ${a[2]}${if(mix) " 섞음" else ""} 노래 ${n/44100}초 → ${(System.currentTimeMillis()-s0)/1000}초:$log")
     val v=if(mix){val q=Dsp.readWav(File(keep,"vo.wav")).first;val w=FloatArray(n){(q[0][it]+q[1][it])/2};println("앱엔진 분리 뒤 SDR %.1f".format(sdr(vox,w)));FloatArray(n){o[0][it]-(vox[it]+acc[it]-w[it])}} else o[0]
     println("앱엔진 크기 ${a[2]}: "+level(vox,v));Dsp.writeWav(File(out,a[2].replaceFirst("_",(if(mix)"섞음" else "")+"_")+".wav"),listOf(v),44100);if(mix)Dsp.writeWav(File(out,"mix.wav"),o,44100)}
+  println("앱엔진 메모리 "+File("/proc/self/status").readLines().filter{it.startsWith("VmHWM")||it.startsWith("RssAnon")}.joinToString(" "))
 }
