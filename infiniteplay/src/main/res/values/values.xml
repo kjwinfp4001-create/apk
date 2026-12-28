@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">무한재생</string>
+    <string name="ch_play">재생</string>
+    <string name="ch_convert">mp3 변환</string>
+    <color name="ic_bg">#F0A93B</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:colorAccent">#F0A93B</item>
+        <item name="android:colorPrimary">#123C3A</item>
+        <item name="android:colorPrimaryDark">#123C3A</item>
+        <item name="android:statusBarColor">#123C3A</item>
+        <item name="android:navigationBarColor">#0A2423</item>
+        <item name="android:windowBackground">#123C3A</item>
+        <item name="android:alertDialogTheme">@style/Ask</item>
+    </style>
+    <style name="Ask" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#F0A93B</item>
+        <item name="android:windowBackground">#0A2423</item>
+        <item name="android:colorBackground">#0A2423</item>
+    </style>
+</resources>
