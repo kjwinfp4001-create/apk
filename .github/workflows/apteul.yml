@@ -1,0 +1,66 @@
+name: 앱틀 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["apteul/**", ".github/workflows/apteul.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :apteul:testDebugUnitTest :apteul:assembleDebug --no-daemon
+      - run: cp apteul/build/outputs/apk/debug/apteul-debug.apk Apteul.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Apteul-apk, path: Apteul.apk }
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Apteul-apk }
+      - name: 시험용 VPN 서버와 사이트
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get install -y -q wireguard-tools
+          umask 077; wg genkey | tee s | wg pubkey > sp; wg genkey | tee c | wg pubkey > cp
+          sudo ip link add wg0 type wireguard && sudo ip addr add 10.66.0.1/24 dev wg0
+          sudo wg set wg0 listen-port 51820 private-key s peer "$(cat cp)" allowed-ips 10.66.0.2/32 && sudo ip link set wg0 up
+          printf '[Interface]\n# 시험\nPrivateKey = %s\nAddress = 10.66.0.2/32\nDNS = 10.66.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 10.0.2.2:51820\n' "$(cat c)" "$(cat sp)" > wg.conf
+          python3 -c "import PIL" || pip install -q pillow
+          nohup python3 apteul/test/site.py > site.log 2>&1 &
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, cores: 4, script: python3 apteul/test/phone.py }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone-shots, path: shots }
+      - name: 화면 모아 보기
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          python3 - <<'P'
+          import glob, base64, io
+          from PIL import Image
+          f = sorted(glob.glob('shots/*.png'))[:15]; W = 300; H = 667
+          s = Image.new('RGB', (W * 5, H * 3), 'gray')
+          for i, n in enumerate(f): s.paste(Image.open(n).convert('RGB').resize((W - 8, H - 8)), (i % 5 * W, i // 5 * H))
+          b = io.BytesIO(); s.save(b, 'JPEG', quality=72); t = base64.b64encode(b.getvalue()).decode()
+          for i in range(0, len(t), 4000): print('SHOT:' + t[i:i + 4000])
+          P
+  release:
+    needs: [build, phone]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Apteul-apk }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "apteul-${{ github.run_number }}"
+          name: "앱틀 ${{ github.run_number }}"
+          files: Apteul.apk

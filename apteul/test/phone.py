@@ -1,0 +1,66 @@
+"""가상 폰에서 자르기 → 홈 화면 아이콘 → 틀 없이 열기 → VPN 켜고 끄기까지 진짜로 시험"""
+import os, re, subprocess, time, html
+PKG = 'com.example.apteul'; bad = []
+def adb(*a): return subprocess.run(['adb', *a], capture_output=True, text=True, timeout=90).stdout
+def sh(c): return adb('shell', c)
+os.makedirs('shots', exist_ok=True); N = [0]
+def shot(n): N[0] += 1; open(f'shots/{N[0]:02}-{n}.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
+def ok(n, c, more=''):
+    print(('통과 ' if c else '실패 ') + n, more, flush=True)
+    if not c: bad.append(n)
+def ui():
+    for _ in range(5):
+        sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        if '<hierarchy' in x: return html.unescape(x)
+        time.sleep(1)
+    return ''
+def find(t, wait=8):
+    end = time.time() + wait
+    while True:
+        for m in re.finditer(r'<node [^>]*>', ui()):
+            s = m.group(0)
+            if any(f'{k}="{t}"' in s for k in ('text', 'content-desc', 'resource-id')): return list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s).groups()))
+        if time.time() > end: return None
+def tap(t, wait=8):
+    b = find(t, wait)
+    if not b: ok('버튼 있음: ' + t, False); shot('없음'); return
+    sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.2); return b
+def tun(): return 'inet ' in sh('ip -4 addr show tun0 2>/dev/null')
+def hits(): return open('site.log').read().split('\n')
+def top(): return sh("dumpsys activity activities | grep -E 'topResumedActivity'")
+def put(u): tap('u0'); sh(f"input text '{u}'"); time.sleep(.5); sh('input keyevent 66'); time.sleep(3)
+def pin():
+    for t in ('Add to home screen', 'Add automatically', 'Add to Home screen', 'ADD TO HOME SCREEN'):
+        if find(t, 3): tap(t); return True
+    return False
+
+print(adb('install', '-r', 'Apteul.apk'))
+sh('settings put global hide_error_dialogs 1; svc power stayon true; input keyevent 82; settings put secure immersive_mode_confirmations confirmed'); adb('logcat', '-c')
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8); shot('처음'); ok('빈 첫 화면', find('아직 자른 앱 없음') is not None)
+put('http://10.0.2.2:8080/'); shot('만들기')
+x = ui(); ok('사이트 이름 자동', 'text="시험 가게"' in x); ok('사이트 아이콘 가져옴', any('/i.png' in h for h in hits()))
+k = find('왼쪽으로 밀어서 자르는 칼'); ok('칼 있음', bool(k))
+if k: y = (k[1]+k[3])//2; sh(f'input swipe {k[2]-80} {y} 40 {y} 600')
+time.sleep(2); shot('홈화면추가창'); ok('홈 화면 추가 창', pin()); time.sleep(2)
+ok('아이콘 고정됨', 'Pinned' in (d := sh(f'dumpsys shortcut {PKG}')) or 'pinned' in d.lower())
+sh('input keyevent 3'); time.sleep(3); shot('폰홈')
+if not find('시험 가게', 4): sh('input swipe 900 1200 100 1200 200'); time.sleep(2); shot('폰홈2')
+tap('시험 가게'); time.sleep(5); shot('열림'); x = ui()
+ok('아이콘 누르면 사이트', 'RunActivity' in top(), top().strip()); ok('화면에 사이트', '쪽 /' in x); ok('VPN 안 켬', not tun())
+v = sh('dumpsys window | grep -E "statusBars|navigationBars" | head -40'); ok('폰 막대 숨음', bool(re.search(r'type=statusBars[^\n]*visible=false', v)) or 'visible=false' in v, v[:300])
+tap('둘째 쪽'); time.sleep(2); ok('링크는 안에서', '쪽 /two' in ui()); sh('input keyevent 4'); time.sleep(2); ok('뒤로 = 앞쪽', '쪽 /' in ui() and '쪽 /two' not in ui())
+# VPN 앱: 터널로만 닿는 주소
+sh('input keyevent 3'); adb('push', 'wg.conf', '/data/local/tmp/wg.conf'); sh(f'chmod 644 /data/local/tmp/wg.conf; run-as {PKG} cp /data/local/tmp/wg.conf files/wg.conf; rm /data/local/tmp/wg.conf')
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); tap('gset'); ok('설정 파일 인식', find('설정 파일') is not None); shot('VPN설정'); tap('뒤로')
+put('http://10.66.0.1:8080/'); tap('열면 VPN 켜기'); tap('ic-letter'); b = find('nm'); shot('VPN앱만들기'); tap('cut'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); shot('목록'); n = len(hits()); tap('10') or tap('10VPN'); shot('앱메뉴'); tap('열기'); time.sleep(3); shot('VPN허락')
+for t in ('OK', 'Allow'):
+    if find(t, 3): tap(t); break
+time.sleep(8); shot('VPN열림'); x = ui(); ok('VPN 켜짐', tun()); ok('VPN 주소로 접속', 'IP 10.66.0.2' in x, [h for h in hits()[n-1:]]); ok('쪽 뜸', '시험 가게' in x)
+sh('input keyevent 3'); time.sleep(4); ok('닫으면 VPN 꺼짐', not tun())
+sh('input keyevent 187'); time.sleep(3); shot('최근앱'); sh('input keyevent 3'); time.sleep(1)
+# 서버가 죽었을 때 진짜 IP로 새면 안 됨
+subprocess.run('sudo ip link set wg0 down', shell=True); n = len(hits())
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap('10') or tap('10VPN'); tap('열기'); ok('서버 죽으면 알림', find('VPN 서버가 답이 없음', 40) is not None); shot('VPN실패'); ok('VPN 없이 안 새어 나감', len(hits()) == n, hits()[n-1:]); ok('실패 뒤 VPN 꺼짐', not tun())
+g = adb('logcat', '-d', '-s', 'AndroidRuntime:E', 'Apteul:E', 'chromium:E'); ok('안 꺼짐', 'FATAL' not in g, g[-3000:])
+print('---', '실패:' if bad else '모두 통과', bad); raise SystemExit(bool(bad))

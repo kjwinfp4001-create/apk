@@ -1,0 +1,13 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/mat</item>
+        <item name="android:colorAccent">@color/mat</item>
+        <item name="android:statusBarColor">@color/mat</item>
+        <item name="android:navigationBarColor">@color/mat</item>
+    </style>
+    <style name="RunTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:colorAccent">@color/mat</item>
+    </style>
+    <color name="mat">#0E6B53</color>
+</resources>

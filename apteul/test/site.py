@@ -1,0 +1,13 @@
+"""시험용 사이트: 들어온 주소를 화면에 보여 줌"""
+import io, sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from PIL import Image, ImageDraw
+im = Image.new('RGB', (192, 192), '#C2410C'); ImageDraw.Draw(im).rectangle((60, 60, 132, 132), fill='white'); o = io.BytesIO(); im.save(o, 'PNG'); PNG = o.getvalue()
+class H(BaseHTTPRequestHandler):
+    def do_GET(self):
+        ip = self.client_address[0]; print(ip, self.path, flush=True)
+        if self.path.endswith('.png'): t, b = 'image/png', PNG
+        else: t, b = 'text/html; charset=utf-8', f'''<!doctype html><meta name=viewport content="width=device-width"><meta name="theme-color" content="#5A1D06"><title>시험 가게 | 첫 화면</title><link rel="apple-touch-icon" sizes="192x192" href="/i.png"><body style="margin:0;background:#FFE0D1;font:22px sans-serif"><h1>시험 가게</h1><p>IP {ip}</p><p><a href="/two">둘째 쪽</a></p><p>쪽 {self.path}</p><p>크기 <b id=z></b><script>z.textContent=innerHeight</script></p>'''.encode()
+        self.send_response(200); self.send_header('Content-Type', t); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+ThreadingHTTPServer(('0.0.0.0', 8080), H).serve_forever()
