@@ -22,8 +22,8 @@ def dft(n, bins, w):  # 창을 곱한 실수 푸리에 변환을 합성곱으로
 class Hear(nn.Module):
     def __init__(self, wh):
         super().__init__(); self.e = wh.model.encoder; self.register_buffer('b', dft(400, 201, torch.hann_window(400))); self.register_buffer('m', torch.tensor(np.asarray(wh.fe.mel_filters), dtype=torch.float32).T)
-    def forward(self, y):  # [1, 480000]
-        y = F.pad(y[:, None], (200, 200), mode='reflect'); s = F.conv1d(y, self.b, stride=160)[..., :3000]; s = s[:, :201] ** 2 + s[:, 201:] ** 2; s = torch.log10((self.m @ s).clamp(min=1e-10)); s = torch.maximum(s, s.amax() - 8); s = (s + 4) / 4
+    def forward(self, y):  # [1, n] (30초까지). 원래 코드처럼 소리 길이만큼만 재고 남는 칸은 0
+        y = F.pad(y[:, None], (200, 200), mode='reflect'); s = F.conv1d(y, self.b, stride=160)[..., :-1]; s = s[:, :201] ** 2 + s[:, 201:] ** 2; s = torch.log10((self.m @ s).clamp(min=1e-10)); s = torch.maximum(s, s.amax() - 8); s = torch.cat([(s + 4) / 4, torch.zeros(1, 80, 3000)], 2)[..., :3000]
         return self.e(s).last_hidden_state
 class Cond(nn.Module):
     def __init__(self, m): super().__init__(); self.f0, self.c, self.g = m.f0_encoder, m.cfm_decoder.model.cond_emb, m.cfm_decoder.model.diff_estimator.cond_mlp
@@ -47,18 +47,15 @@ if __name__ == '__main__':
     from onnxruntime.quantization import quantize_dynamic, QuantType
     m, mf = X.load('model-svc-mf.pt'); assert mf; torch.set_grad_enabled(False); wh = m.whisper_encoder
     print('내보내기 보코더 머리', m.vocoder.model.head)
-    mods = {'hear': (Hear(wh), (torch.randn(1, 480000) * .1,), ['y'], ['h'], {}), 'cond': (Cond(m), (torch.randn(1, 50, 512), torch.randint(0, 361, (1, 50))), ['h', 'f'], ['c'], {'h': {1: 'T'}, 'f': {1: 'T'}, 'c': {1: 'T'}}), 'mel': (Mel(m), (torch.randn(1, 48000) * .1,), ['y'], ['m'], {'y': {1: 'n'}, 'm': {1: 'T'}}),
+    mods = {'hear': (Hear(wh), (torch.randn(1, 200000) * .1,), ['y'], ['h'], {'y': {1: 'n'}}), 'cond': (Cond(m), (torch.randn(1, 50, 512), torch.randint(0, 361, (1, 50))), ['h', 'f'], ['c'], {'h': {1: 'T'}, 'f': {1: 'T'}, 'c': {1: 'T'}}), 'mel': (Mel(m), (torch.randn(1, 48000) * .1,), ['y'], ['m'], {'y': {1: 'n'}, 'm': {1: 'T'}}),
             'flow': (Flow(m.cfm_decoder.model.diff_estimator), (torch.randn(1, 60, 128), torch.randn(1, 60, 1024), torch.tensor([[.25, .25]])), ['x', 'c', 't'], ['v'], {'x': {1: 'T'}, 'c': {1: 'T'}, 'v': {1: 'T'}}), 'voc': (Voc(m), (torch.randn(1, 60, 128),), ['m'], ['f'], {'m': {1: 'T'}, 'f': {1: 'T'}})}
     # 원래 코드와 같은지
     x = torch.randn(1, 90, 128); c = torch.randn(1, 90, 1024); t = torch.tensor([[.5, .25]]); d = m.cfm_decoder.model.diff_estimator; a = d(x, t, c, torch.ones(1, 90)); b = mods['flow'][0](x, d.cond_mlp(c), t); print('내보내기 흐름 차이', float((a - b).abs().max()), float(a.abs().max()))
     y = torch.tensor(librosa.load('song0.wav', sr=24000)[0][:24000 * 10])[None]; a = m.mel(y); b = mods['mel'][0](y); print('내보내기 멜 차이', float((a - b).abs().max())); v = m.vocoder(a.transpose(1, 2)).squeeze().numpy(); u = ola(mods['voc'][0](a)[0].numpy()); k = min(len(u), len(v)); print('내보내기 소리 차이', float(abs(v[:k] - u[:k]).max()), len(v), len(u), float(abs(v).max()))
-    y16 = librosa.load('song0.wav', sr=16000)[0][:160000]; a = wh.encode(torch.tensor(y16)[None], 16000); b = mods['hear'][0](torch.tensor(np.pad(y16, (0, 320000)))[None])[:, :a.shape[1]]; print('내보내기 발음 차이', float((a - b).abs().max()), float(a.abs().max()))
+    y16 = librosa.load('song0.wav', sr=16000)[0][:160000]; a = wh.encode(torch.tensor(y16)[None], 16000); b = mods['hear'][0](torch.tensor(y16)[None])[:, :a.shape[1]]; print('내보내기 발음 차이', float((a - b).abs().max()), float(a.abs().max()))
     for k, (g, i, a, b, dy) in mods.items():
         g.eval(); os.makedirs('raw_' + k, exist_ok=True); p = f'raw_{k}/{k}.onnx'; torch.onnx.export(g, i, p, input_names=a, output_names=b, dynamic_axes=dy, opset_version=17, do_constant_folding=True); q = onnx.load(p); [os.remove(f'raw_{k}/{f}') for f in os.listdir(f'raw_{k}')]; onnx.save(q, p, save_as_external_data=k == 'flow', location='flow.data'); print('내보내기', k, sum(os.path.getsize(f'raw_{k}/{f}') for f in os.listdir(f'raw_{k}')) >> 20, 'MB')
-    if '--quant' in sys.argv:
-        from onnxruntime.quantization.matmul_4bits_quantizer import MatMul4BitsQuantizer
-        for k in ('hear', 'flow', 'voc'):
-            for n, kw in {'q8': dict(per_channel=True)}.items():
-                quantize_dynamic(f'raw_{k}/{k}.onnx', f'{k}_{n}.onnx', op_types_to_quantize=['MatMul', 'Gemm'], weight_type=QuantType.QInt8, use_external_data_format=False, **kw); print('내보내기', k, n, os.path.getsize(f'{k}_{n}.onnx') >> 20, 'MB', flush=True)
-        for b in (32,):
-            q = MatMul4BitsQuantizer(onnx.load('raw_flow/flow.onnx'), block_size=b, is_symmetric=True, accuracy_level=4); q.process(); q.model.save_model_to_file(f'flow_q4.onnx', False); print('내보내기 flow q4', os.path.getsize('flow_q4.onnx') >> 20, 'MB')
+    for k in ('hear', 'flow', 'voc'): quantize_dynamic(f'raw_{k}/{k}.onnx', f'sing-{k}.onnx', op_types_to_quantize=['MatMul', 'Gemm'], weight_type=QuantType.QInt8, use_external_data_format=k != 'hear', per_channel=True)
+    for k in ('cond', 'mel'): os.rename(f'raw_{k}/{k}.onnx', f'sing-{k}.onnx')
+    print('내보내기 끝', {f: os.path.getsize(f) >> 20 for f in sorted(os.listdir('.')) if f.startswith('sing-')})
+    assert float((a - b).abs().max()) < .05

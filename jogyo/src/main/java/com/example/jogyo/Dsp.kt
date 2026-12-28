@@ -138,7 +138,7 @@ object Dsp {
         return o
     }
     /** 떨림·꺾기를 amt 만큼 덜어낸 음높이 */
-    fun calm(f: FloatArray, amt: Float): FloatArray { val on = BooleanArray(f.size) { f[it] > 0 }; val l = FloatArray(f.size) { if (on[it]) ln(f[it]) else 0f }; val s = smooth(smooth(l, on, 18), on, 10); return FloatArray(f.size) { if (on[it]) exp(l[it] + (s[it] - l[it]) * amt) else 0f } }
+    fun calm(f: FloatArray, amt: Float, r1: Int = 18, r2: Int = 10): FloatArray { val on = BooleanArray(f.size) { f[it] > 0 }; val l = FloatArray(f.size) { if (on[it]) ln(f[it]) else 0f }; val s = smooth(smooth(l, on, r1), on, r2); return FloatArray(f.size) { if (on[it]) exp(l[it] + (s[it] - l[it]) * amt) else 0f } }
 
     /** 내 노래(ft)가 원곡(f)보다 몇 칸 늦은지. 음이름과 소리 크기가 가장 잘 겹치는 곳 */
     fun lag(f: FloatArray, ft: FloatArray, e: FloatArray, et: FloatArray, maxLag: Int): Int {
@@ -159,9 +159,26 @@ object Dsp {
         val c = smooth(FloatArray(n) { if (!on[it]) 0f else { val d = ts[it] - sm[it]; if (abs(d) > 5) 0f else d * amt } }, on, 5)
         return FloatArray(n) { if (on[it]) me[it] * 2f.pow(c[it] / 12) else 0f }
     }
-    fun reverb(x: FloatArray, sr: Int): List<FloatArray> = List(2) { ch ->
+    fun reverb(x: FloatArray, sr: Int, ch: Int): FloatArray {
         val o = FloatArray(x.size); for ((k, ms) in listOf(29.7, 37.1, 41.1, 43.7).withIndex()) { val d = (sr * (ms + ch * .9) / 1000).toInt(); val b = FloatArray(d); var p = 0; var lp = 0f; val g = .80f - k * .01f; for (i in x.indices) { val y = b[p]; lp += .45f * (y - lp); b[p] = x[i] + lp * g; o[i] += y * .25f; p = if (p + 1 == d) 0 else p + 1 } }
-        for (ms in listOf(5.0, 1.7)) { val d = (sr * (ms + ch * .2) / 1000).toInt(); val b = FloatArray(d); var p = 0; for (i in o.indices) { val y = b[p]; val v = o[i] + y * .7f; b[p] = v; o[i] = y - v * .7f; p = if (p + 1 == d) 0 else p + 1 } }; o }
+        for (ms in listOf(5.0, 1.7)) { val d = (sr * (ms + ch * .2) / 1000).toInt(); val b = FloatArray(d); var p = 0; for (i in o.indices) { val y = b[p]; val v = o[i] + y * .7f; b[p] = v; o[i] = y - v * .7f; p = if (p + 1 == d) 0 else p + 1 } }; return o }
+
+    /** 귀에 들리는 크기(ITU-R BS.1770 비슷하게 낮은 소리는 덜, 높은 소리는 더 침)의 제곱을 10ms 마다 */
+    private fun loud(x: FloatArray, sr: Int): FloatArray {
+        val hop = sr / 100; val o = FloatArray(x.size / hop + 1); val kl = (1 - exp(-2 * PI * 60 / sr)).toFloat(); val kh = (1 - exp(-2 * PI * 1500 / sr)).toFloat(); var a = 0f; var b = 0f; var c = 0f
+        for (i in x.indices) { a += kl * (x[i] - a); b += kl * (x[i] - a - b); val y = x[i] - a - b; c += kh * (y - c); val z = c + (y - c) * 1.58f; o[i / hop] += z * z }
+        for (i in o.indices) o[i] /= hop; return o
+    }
+    private fun around(e: FloatArray, r: Int): FloatArray { val c = DoubleArray(e.size + 1); for (i in e.indices) c[i + 1] = c[i] + e[i]; return FloatArray(e.size) { val a = max(0, it - r); val b = min(e.size, it + r + 1); ((c[b] - c[a]) / (b - a)).toFloat() } }
+    /** y 의 크기를 원곡 목소리 ref 에 맞춤: 전체 크기를 맞춘 뒤, 앞뒤 sec 초마다 원곡의 셈여림을 따라감. 반주와의 비율이 원곡과 같아짐 */
+    fun follow(y: FloatArray, ref: FloatArray, sr: Int, sec: Float): FloatArray {
+        val hop = sr / 100; val a = loud(ref, sr); val b = loud(y, sr); val ga = pct(a, .95) * .003f + 1e-9f; val gb = pct(b, .95) * .003f + 1e-9f; val n = min(a.size, b.size)
+        var sa = 0.0; var sb = 0.0; for (i in 0 until n) if (a[i] > ga && b[i] > gb) { sa += a[i]; sb += b[i] }; val all = if (sb > 0) sqrt(sa / sb).toFloat() else 1f
+        val on = BooleanArray(n) { a[it] > ga && b[it] > gb }; val r = (sec * 100).toInt(); val wa = around(FloatArray(n) { if (on[it]) a[it] else 0f }, r); val wb = around(FloatArray(n) { if (on[it]) b[it] else 0f }, r)
+        // 원곡이 잠깐 쉬는 곳은 전체 비율로 서서히 돌아감
+        val g = FloatArray(n) { sqrt((wa[it] + ga) / (wb[it] + ga / (all * all))).coerceIn(all / 4, all * 4) }; val gs = around(g, 5)
+        return FloatArray(y.size) { val q = it.toFloat() / hop; val i = min(q.toInt(), n - 1); val j = min(i + 1, n - 1); val f = q - q.toInt(); y[it] * (gs[i] * (1 - f) + gs[j] * f) }
+    }
 
     /** 소리 있는 곳의 평균 음색(대역별 세기, dB) */
     fun tone(x: FloatArray, sr: Int): FloatArray {

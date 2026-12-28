@@ -1,45 +1,62 @@
-name: 자동 조교 노래 AI 비교
+name: 자동 조교 노래 AI 준비
 on:
   workflow_dispatch:
   push:
-    paths: ["jogyo/tools/svc/**", ".github/workflows/jogyo-svc.yml"]
+    paths: ["jogyo/tools/svc/**", "jogyo/tools/enginetest/**", ".github/workflows/jogyo-svc.yml"]
+env: { TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1" }
 jobs:
-  compare:
-    if: contains(github.event.head_commit.message, '비교')
+  models:
+    if: contains(github.event.head_commit.message, '[노래 AI 만들기]')
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        ai: [now, "soulx model-svc-mf.pt 2:0 4:0", "soulx model-svc.pt 32:3", "seed 10", phone]
-    env: { TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1" }
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - run: |
+          mkdir w; cd w; S=../jogyo/tools/svc
+          pip install -q "torch==2.5.1" "torchaudio==2.5.1" --index-url https://download.pytorch.org/whl/cpu
+          pip install -q "numpy<2" "transformers==4.41.2" "accelerate<1.2" omegaconf "huggingface_hub<0.30" librosa==0.10.2 soundfile tqdm scipy "onnx==1.17.0" "onnxruntime==1.20.1"
+          git clone -q https://github.com/Soul-AILab/SoulX-Singer soulx; git -C soulx checkout -q e7cb72478bfd7fa67156db53bfc9a691cfcab314
+          python $S/data.py; python -u $S/export.py; sha256sum sing-*; stat -c '크기 %n %s' sing-*
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: jogyo-sing
+          name: "자동 조교 노래 AI"
+          prerelease: true
+          make_latest: "false"
+          body: "SoulX-Singer SVC MeanFlow (Soul AI Lab, Apache-2.0)와 Whisper base 인코더(OpenAI, MIT)를 ONNX로 바꾸고 8비트로 줄인 파일. 앱이 자동으로 받음."
+          files: w/sing-*
+  arm:
+    needs: models
+    if: always() && !cancelled() && needs.models.result != 'failure'
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
-        if: matrix.ai == 'now'
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        if: matrix.ai == 'now'
         with: { gradle-version: "8.7" }
       - uses: actions/setup-python@v5
         with: { python-version: "3.10" }
       - run: |
-          sudo apt-get -qq install -y ffmpeg >/dev/null; mkdir w; cd w; S=../jogyo/tools/svc; set -- ${{ matrix.ai }}
-          pip install -q "torch==2.5.1" "torchaudio==2.5.1" "torchvision==0.20.1" --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "numpy<2" "transformers==4.41.2" "accelerate<1.2" omegaconf "huggingface_hub<0.30" librosa==0.10.2 soundfile munch einops pyyaml hydra-core python-dotenv matplotlib tqdm descript-audio-codec pyloudnorm pedalboard pydub scipy s3prl "setuptools<81"
-          python $S/data.py
-          git clone -q https://github.com/Plachtaa/seed-vc; git -C seed-vc checkout -q 51383efd921027683c89e5348211d93ff12ac2a8; git clone -q https://github.com/Soul-AILab/SoulX-Singer soulx; git -C soulx checkout -q e7cb72478bfd7fa67156db53bfc9a691cfcab314; git clone -q https://github.com/GiantAILab/YingMusic-SVC ying; git -C ying checkout -q 4974a80c6044c4557059548409379f6365129f88
-          git clone -q https://github.com/South-Twilight/SingMOS singmos; git -C singmos checkout -q 1554e8685967498fbe56f1651286c853de5c1644
-          sed -i 's/torch.device(f"cuda:{args.cuda}")/torch.device("cpu")/' ying/my_inference.py
-          case $1 in
-            soulx) shift; python -u $S/soulx.py "$@";;
-            phone) pip install -q "onnx==1.17.0" "onnxruntime==1.20.1"; python -u $S/soulx.py f0; python -u $S/export.py --quant; python -u $S/run.py hear_q8.onnx 폰원본:raw_flow/flow.onnx:raw_voc/voc.onnx:4 폰q8:flow_q8.onnx:voc_q8.onnx:4 폰q8소리원본:flow_q8.onnx:raw_voc/voc.onnx:4 폰q4:flow_q4.onnx:raw_voc/voc.onnx:4;;
-            seed|ying) python -u $S/seed.py $1 $2;;
-            now) mkdir m; for f in se conv sep; do curl -fsSL -o m/$f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
-              gradle -q -p ../jogyo/tools/enginetest installDist; export M=$PWD/m OUT=$PWD/out GRID=1; mkdir o; for f in song*.wav ref*.wav; do ffmpeg -y -loglevel error -i $f -c:a pcm_s16le p_$f; done
-              for s in 0 1 2 3; do for r in 0 1 2 3; do if [ $s != $r ] && [ -f song$s.wav ] && [ -f ref$r.wav ]; then ../jogyo/tools/enginetest/build/install/t/bin/t p_song$s.wav p_ref$r.wav 0 _$s$r >/dev/null; mv out/acap_$s${r}_0.wav o/now_${s}_$r.wav; fi; done; done;;
-          esac
-          pip install -q resemblyzer openai-whisper praat-parselmouth "setuptools<81"
-          python -u $S/score.py
+          mkdir -p w/m w/o; cd w; pip install -q "numpy<2" "huggingface_hub<0.30" librosa==0.10.2 soundfile; python ../jogyo/tools/svc/data.py; sudo apt-get -qq install -y ffmpeg >/dev/null; for f in song*.wav ref*.wav; do ffmpeg -y -loglevel error -i $f -c:a pcm_s16le p_$f; done
+          R=https://github.com/${{ github.repository }}/releases/download; curl -fsSL -o m/sep.onnx $R/jogyo-models/sep.onnx; for f in hear.onnx cond.onnx mel.onnx flow.onnx flow.onnx.data voc.onnx voc.onnx.data; do curl -fsSL -o m/sing-$f $R/jogyo-sing/sing-$f; done
+          gradle -q -p ../jogyo/tools/enginetest installDist; export M=$PWD/m OUT=$PWD/o; lscpu | grep -E "Model name|Flags" | cut -c1-300
+          for s in 0 1 2; do for r in 0 1 2; do if [ $s != $r ]; then /usr/bin/time -f "앱엔진 메모리 %MKB" ../jogyo/tools/enginetest/build/install/t/bin/t p_song$s.wav p_ref$r.wav 앱_${s}_$r; fi; done; done
       - uses: actions/upload-artifact@v4
-        if: matrix.ai == 'phone'
-        with: { name: sing-models, path: "w/*_q*.onnx\nw/raw_mel\nw/raw_cond\nw/raw_voc\nw/*.wav\nw/*.json\nw/o", retention-days: 5 }
+        with: { name: o, path: "w/o\nw/song*.wav\nw/ref*.wav\nw/chk*.wav\nw/meta.json", retention-days: 5 }
+  score:
+    needs: arm
+    if: always() && needs.arm.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - uses: actions/download-artifact@v4
+        with: { name: o, path: w }
+      - run: |
+          sudo apt-get -qq install -y ffmpeg >/dev/null; cd w; rm -f o/mix.wav; git clone -q https://github.com/South-Twilight/SingMOS singmos; git -C singmos checkout -q 1554e8685967498fbe56f1651286c853de5c1644
+          pip install -q "torch==2.5.1" "torchaudio==2.5.1" --index-url https://download.pytorch.org/whl/cpu; pip install -q "numpy<2" librosa==0.10.2 soundfile s3prl resemblyzer openai-whisper praat-parselmouth "setuptools<81"
+          python -u ../jogyo/tools/svc/score.py

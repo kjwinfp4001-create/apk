@@ -1,6 +1,6 @@
 import sys, glob, os, re, json, collections, difflib, numpy as np, librosa, torch, whisper, parselmouth
 from resemblyzer import VoiceEncoder, preprocess_wav
-N = len(json.load(open('meta.json'))['who']); v = VoiceEncoder('cpu'); w = whisper.load_model('small'); L = lambda p: librosa.load(p, sr=16000)[0]
+N = len(json.load(open('meta.json'))['who']); v = VoiceEncoder('cpu'); w = whisper.load_model('large-v3-turbo'); L = lambda p: librosa.load(p, sr=16000)[0]
 E = lambda y: v.embed_utterance(preprocess_wav(y, source_sr=16000)); S = [L(f'song{i}.wav') for i in range(N)]; ES = [E(x) for x in S]; ER = [E(np.concatenate([L(f'ref{i}.wav'), L(f'chk{i}.wav')])) for i in range(N)]
 tx = lambda y: re.sub(r'[^가-힣a-z]', '', w.transcribe(y, language='ko', fp16=False, temperature=0)['text'].lower()); T = [tx(x) for x in S]
 f0 = lambda y: parselmouth.Sound(y.astype(float), 16000).to_pitch(.01, 70, 1000).selected_array['frequency']; F = [f0(x) for x in S]
