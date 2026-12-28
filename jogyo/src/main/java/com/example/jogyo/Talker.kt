@@ -36,7 +36,7 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
     }
     /** 학습한 목소리로 "가 나 다 라 마". 한 글자씩은 AI 가 자주 뭉개므로 여러 번 말해 보고 제일 또렷한 걸 씀. 끝내 안 되면 null */
     fun example(ref: File, refText: String, stop: () -> Boolean, hear: (FloatArray) -> String, say: (Float) -> Unit): FloatArray? {
-        val rt = refText.trim().let { if (it.last().isLetterOrDigit()) "$it." else it }; var best: FloatArray? = null; var bs = -1f; var real = 0; val ask = listOf("가, 나, 다, 라, 마.", "가. 나. 다. 라. 마.", "가 나 다 라 마!")
+        val rt = refText.trim().let { if (it.last().isLetterOrDigit()) "$it." else it }; var best: FloatArray? = null; var bs = -1f; var real = 0; val ask = listOf("가 나 다 라 마!", "가, 나, 다, 라, 마.", "가. 나. 다. 라. 마.", "가나다라마.")
         for (k in 0 until 18) {
             val at = maxOf(real / 8f, k / 18f); say(at); val y = trim(speak(h, ask[k % ask.size].toByteArray(), ref.path.toByteArray(), rt.toByteArray(), threads, .7f, 160) { c -> say(at + minOf(.9f, c / 45f) / 8f); !stop() } ?: FloatArray(0)); if (stop()) throw Engine.Stopped()
             val s = y.size / SR.toFloat(); if (s < .8f || s > 10f) continue; real++

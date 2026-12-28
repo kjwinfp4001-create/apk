@@ -111,9 +111,9 @@ class MainActivity : Activity() {
         val e = newEngine().also { engine = it; it.push = o.optDouble("push", 0.6).toFloat(); it.passes = o.optInt("passes", 2); it.calm = o.optDouble("calm", 0.0).toFloat() }
         Dsp.writeWav(out, e.song(c[0], c[1], v, o.optBoolean("acap"), o.optInt("oct"), .3f, say), 44100)
     }
-    fun makeDuet(u: Uri, take: File, o: JSONObject, out: File, say: (String, Float) -> Unit) {
+    fun makeDuet(u: Uri, take: File, o: JSONObject, out: File, say: (String, Float) -> Unit): Float {
         check(take.exists()) { "먼저 노래를 따라 불러 줘." }; val c = song44(u, say); val e = newEngine().also { engine = it }
-        val lag = e.duet(c[0], c[1], Dsp.readWav(take).first[0], o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); Dsp.writeWav(out, c, 44100)
+        val lag = e.duet(c[0], c[1], Dsp.readWav(take).let { (x, sr) -> Dsp.resample(x[0], sr, 44100) }, o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); Dsp.writeWav(out, c, 44100); return lag
     }
     fun makeTalk(text: String, d: File, temp: Float, out: File, say: (String, Float) -> Unit) {
         require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say); val g = SystemClock.elapsedRealtime()

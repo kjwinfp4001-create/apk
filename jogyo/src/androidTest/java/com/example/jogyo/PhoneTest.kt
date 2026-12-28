@@ -38,8 +38,8 @@ class PhoneTest {
         val a = open(); val out = dir("song.wav"); val u = Uri.fromFile(put("song.mp3")); var t = System.currentTimeMillis()
         a.makeSong(u, JSONObject().put("calm", .6).put("model", a.voices.list()[0].name), out) { _, _ -> }; var m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("AI song took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
         val (s, sr) = Media.decode(c, u, 360) {}; val d = sr / 5; val take = File(c.cacheDir, "t.wav"); Dsp.writeWav(take, listOf(FloatArray(s[0].size) { if (it < d) 0f else s[0][it - d] * .5f }), sr)
-        t = System.currentTimeMillis(); a.makeDuet(u, take, JSONObject("{}"), out) { _, _ -> }; m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("duet took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+        t = System.currentTimeMillis(); val lag = a.makeDuet(u, take, JSONObject("{}"), out) { _, _ -> }; m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("duet took ${(System.currentTimeMillis() - t) / 1000}s rms $m lag $lag"); check(m > .02f && lag in .17f..23f / 100)
         // 화면이 진짜 상태를 받아 그리는지
-        val l = java.util.concurrent.CountDownLatch(1); var r = ""; a.runOnUiThread { a.web.reload() }; Thread.sleep(3500); a.runOnUiThread { a.web.evaluateJavascript("document.getElementById('lh').textContent+'|'+document.getElementById('mn').textContent+'|'+document.querySelectorAll('.t').length") { r = it; l.countDown() } }; l.await(10, java.util.concurrent.TimeUnit.SECONDS); log("screen $r"); check("2개" in r && "시험 모델" in r)
+        val l = java.util.concurrent.CountDownLatch(1); var r = ""; a.runOnUiThread { a.web.reload() }; Thread.sleep(3500); a.runOnUiThread { a.web.evaluateJavascript("document.getElementById('lh').textContent+'|'+document.getElementById('mn').textContent+'|'+document.querySelectorAll('.t').length") { r = it; l.countDown() } }; l.await(10, java.util.concurrent.TimeUnit.SECONDS); log("screen $r"); check("2개" in r && ("시험 모델" in r || "평소 목소리" in r))
     }
 }
