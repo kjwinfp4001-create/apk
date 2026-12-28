@@ -1,69 +1,101 @@
 <!DOCTYPE html>
-<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>자동 조교</title>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>자동 조교</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#15131c);--ink:light-dark(#17141f,#f3f0fa);--sub:light-dark(#625d70,#aaa4ba);--note:light-dark(#2b3fe0,#7d8cff);--row:light-dark(#ecebfb,#211e30);--line:light-dark(#cfcce6,#3a3552);--hot:light-dark(#e2500b,#ff8a4c);--on:light-dark(#fff,#0f0d18)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15131c);--ink:light-dark(#17141f,#f3f0fa);--sub:light-dark(#625d70,#aaa4ba);--note:light-dark(#2b3fe0,#7d8cff);--row:light-dark(#ecebfb,#211e30);--line:light-dark(#cfcce6,#3a3552);--hot:light-dark(#d94a08,#ff8a4c);--on:light-dark(#fff,#0f0d18)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0;border-radius:0}[hidden]{display:none!important}
-html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Gothic A1","Noto Sans KR",sans-serif;display:flex;flex-direction:column;overflow:hidden}
-main{flex:1;overflow-y:auto}section{max-width:900px;margin:auto;padding:16px 16px 32px}
-h1{font-size:20px;margin:0}h2{font-size:19px;line-height:1.25;margin:26px 0 8px}h2:first-child{margin-top:0}p{margin:6px 0}small,.s{font-size:14px;color:var(--sub)}
-button,.file{font-family:inherit;font-weight:700;font-size:16px;line-height:1.2;min-height:46px;padding:0 14px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;touch-action:manipulation}
-button.p,.file.p{background:var(--note);border-color:var(--note);color:var(--on)}button:disabled{opacity:.38}
-button:focus-visible,input:focus-visible,textarea:focus-visible,.file:focus-within{outline:3px solid var(--hot);outline-offset:2px}
-.file input{position:absolute;opacity:0;width:1px;height:1px}
-textarea,input[type=text]{width:100%;font-family:inherit;font-size:16px;line-height:1.5;color:var(--ink);background:var(--row);border:2px solid var(--line);padding:9px 11px}
-input[type=range]{appearance:none;width:100%;height:36px;margin:0;background:linear-gradient(var(--line),var(--line)) center/100% 6px no-repeat}input[type=range]::-webkit-slider-thumb{appearance:none;width:18px;height:28px;background:var(--note)}input[type=range]::-moz-range-thumb{width:18px;height:28px;border:0;background:var(--note)}
-.r{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.r>.g{flex:1 1 0}
-.st{display:grid;grid-template-columns:46px 1fr 46px;text-align:center;align-items:center;border:2px solid var(--ink)}.st button{border:0;padding:0;font-size:22px}.st b{font-size:15px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}label.f{display:block;font-size:14px;color:var(--sub)}
-nav{display:grid;grid-template-columns:repeat(2,1fr);border-top:2px solid var(--ink);flex:none}nav button{border:0;min-height:56px}nav button[aria-selected=true]{background:var(--note);color:var(--on)}
-header{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:12px 16px;border-bottom:2px solid var(--ink);flex:none}
-#job{position:relative;background:var(--row);padding:9px 16px;font-size:14px;font-weight:700;flex:none}#job i{position:absolute;left:0;bottom:0;height:5px;background:var(--hot);width:0}
-#msg{background:var(--ink);color:var(--bg);padding:10px 16px;flex:none}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
-</style>
-<style>.it{display:flex;gap:8px;align-items:center;border-top:2px solid var(--line);padding:8px 0}.it p{flex:1;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.it button{padding:0 11px;font-size:15px}.warn{color:var(--hot);font-weight:700}.box{border:2px solid var(--ink);padding:14px;margin:0 0 14px}.box h2{margin:0 0 4px}.nm{font-weight:700;overflow-wrap:anywhere}.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:2px solid var(--ink);margin:6px 0 12px}.seg button{border:0;padding:0 4px;font-size:15px}.seg button[aria-pressed=true]{background:var(--note);color:var(--on)}#work{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;gap:16px;padding:28px;grid-template-columns:minmax(0,1fr);text-align:center}#pc{font-size:64px;font-weight:800;line-height:1}#bar{height:14px;background:var(--row)}#bar i{display:block;height:100%;width:0;background:var(--note)}.big{width:100%;min-height:58px;font-size:18px}section{padding-bottom:20px}</style></head><body>
+html,body{height:100%}body{margin:0;background:var(--bg);color:var(--ink);word-break:keep-all;overflow-wrap:break-word;font:16px/1.5 "Noto Sans KR",sans-serif;display:flex;flex-direction:column;overflow:hidden}
+main{flex:1;overflow-y:auto}section{max-width:560px;margin:auto;padding:0 16px 28px}
+h1{font-size:20px;margin:0}h2{font-size:19px;line-height:1.25;margin:26px 0 8px}p{margin:0}.s{font-size:14px;color:var(--sub)}
+button{font-family:inherit;font-weight:700;font-size:16px;line-height:1.2;min-height:48px;padding:0 14px;border:2px solid var(--ink);background:var(--bg);color:var(--ink);cursor:pointer;touch-action:manipulation}
+button.p{background:var(--note);border-color:var(--note);color:var(--on)}button:disabled{opacity:.36;cursor:default}.big{width:100%;min-height:58px;font-size:18px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+textarea,input{width:100%;font-family:inherit;font-size:16px;line-height:1.5;color:var(--ink);background:var(--row);border:2px solid var(--line);padding:10px 12px}
+.r{display:flex;gap:8px;margin-top:10px}.r>*{flex:1}.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:2px solid var(--ink);margin-top:6px}.seg button{border:0;padding:0 4px;font-size:15px}.seg button[aria-pressed=true]{background:var(--note);color:var(--on)}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:2px solid var(--ink)}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:2px solid var(--ink)}nav button{border:0;min-height:58px}nav button[aria-selected=true]{background:var(--note);color:var(--on)}
+#msg{background:var(--ink);color:var(--bg);padding:11px 16px}
+.vp{display:flex;align-items:center;gap:2px;height:100%}.vp i{flex:1;background:currentColor;min-height:2px}
+.m{display:grid;grid-template-columns:76px 1fr auto;gap:12px;align-items:center;width:100%;border:0;border-top:2px solid var(--line);padding:10px 0;text-align:start;font-weight:400;background:none}.m .vp{height:38px;color:var(--note)}.m b{display:block;font-size:17px;overflow-wrap:anywhere}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.big+.big{margin-top:8px}.nm{font-weight:700;overflow-wrap:anywhere}.warn{color:var(--hot);font-weight:700}.lb{display:block;font-size:14px;color:var(--sub);margin-top:14px}#work{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;gap:16px;padding:28px;grid-template-columns:minmax(0,1fr);text-align:center}#pc{font-size:64px;font-weight:800;line-height:1}#bar{height:14px;background:var(--row)}#bar i{display:block;height:100%;width:0;background:var(--note)}</style></head><body>
 <header><h1>자동 조교</h1><span class="s">폰 안에서만 처리</span></header><div id="msg" role="status" hidden></div>
-<main><section id="t-song"><div class="box"><h2>노래</h2><p class="nm" id="sn">아직 없음</p><div class="r"><button id="ps" class="g">노래 mp3 고르기</button></div>
-<small>방법</small><div class="seg" data-k="mode"><button data-v="0">직접 부르기</button><button data-v="1">AI 변환</button></div>
-<div data-m="0"><p class="s" style="margin-bottom:10px">이어폰을 끼고 따라 불러. 음정은 앱이 맞춰 주고, 목소리·발음·말투는 진짜 네 거라 제일 자연스러워.</p><button id="sing" class="big">따라 부르며 녹음</button><p class="nm" id="tk" style="margin:8px 0"></p>
-<small>음정 맞추기</small><div class="seg" data-k="fix"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">완벽</button></div><small>울림</small><div class="seg" data-k="rev"><button data-v="0">없음</button><button data-v="1">조금</button><button data-v="2">많이</button></div></div>
-<div data-m="1"><p class="s">안 불러도 원래 가수 목소리를 네 음색으로 바꿔 줘. 창법은 원래 가수 거야.</p><p class="nm" id="men" style="margin-top:8px"></p><div class="r"><button id="rec" class="g">내 목소리 녹음</button><button id="pv">파일 고르기</button></div>
-<small>반주</small><div class="seg" data-k="acap"><button data-v="0">반주 있음</button><button data-v="1">목소리만 있음</button></div><small>목소리 높이</small><div class="seg" data-k="oct"><button data-v="0">자동</button><button data-v="1">그대로</button><button data-v="2">옥타브 ↓</button><button data-v="3">옥타브 ↑</button></div>
-<small>내 목소리 세기</small><div class="seg" data-k="lv"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">강</button></div><small>원래 가수의 꺾기·떨림</small><div class="seg" data-k="calm"><button data-v="0">그대로</button><button data-v="1">줄이기</button><button data-v="2">많이 줄이기</button></div></div>
-<button id="go" class="p big">만들기</button><div class="r" id="ro" hidden><button class="g" data-play="song">듣기</button><button class="g" data-save="song">wav 저장</button></div></div></section>
-<section id="t-talk" hidden><div class="box"><h2>할 말</h2><p class="s">여기에 적은 글을 네 목소리로 말해.</p><textarea id="say" rows="4" style="margin-top:8px"></textarea>
-<small style="display:block;margin-top:10px">말투</small><div class="seg" data-k="sty"><button data-v="0">평소</button><button data-v="1">신남</button><button data-v="2">차분</button></div>
-<small>표현</small><div class="seg" data-k="tmp"><button data-v="0">안정적</button><button data-v="1">보통</button><button data-v="2">풍부하게</button></div>
-<button id="tg" class="p big">내 말투로 말하기</button><p class="nm warn" id="nos" style="margin-top:8px">이 말투는 아직 녹음이 없어. 아래에서 먼저 녹음해 줘.</p><p class="s" id="pk" style="margin-top:8px"></p></div>
-<div class="box"><h2>내 말투 녹음 (<span id="stn"></span>)</h2>
-<div id="s0"><p class="s">친구한테 말하듯이 이 글을 읽어서 녹음해.</p><p id="read" style="font-size:20px;font-weight:700;line-height:1.45;margin:10px 0"></p></div>
-<div id="s1"><p class="s" id="sm"></p><p id="was" style="margin:8px 0;padding:9px 11px;background:var(--row);overflow-wrap:anywhere"></p><div id="ed" hidden><p class="s">들리는 말 그대로만 고쳐. 할 말은 위에 적는 거야.</p><textarea id="rt0" rows="3" style="margin-top:6px"></textarea><div class="r"><button id="es" class="p g">저장</button><button id="ec">취소</button></div></div></div>
-<div class="r"><button id="sr" class="p g">녹음</button><button id="sf">파일 고르기</button></div><div class="r" id="s2"><button id="sl" class="g">녹음 듣기</button><button id="eb" class="g">글 고치기</button></div><button id="np" class="big" hidden></button><p class="s" style="margin-top:8px">파일은 길어도 돼. 제일 또렷한 10초를 골라 자르고, 뭐라고 했는지도 받아 적어.</p></div>
-<div class="box" id="hb" hidden><h2>만든 말</h2><p class="s">같은 글도 만들 때마다 조금씩 달라. 여러 번 만들어서 골라.</p><div id="hl"></div></div></section></main>
-<nav role="tablist"><button role="tab" data-t="song">노래</button><button role="tab" data-t="talk">말하기</button></nav>
+<main>
+<section id="t-learn">
+<style>#stage{margin:0 -16px;background:var(--note);color:var(--on);height:clamp(200px,34vh,280px);padding:16px;display:flex;flex-direction:column;justify-content:space-between}#stage .vp{height:52%}#stage .vp i{opacity:.35}#stage .vp i.on{opacity:1}#big{font-size:30px;font-weight:800;line-height:1.1}#ex{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}#ex button{padding:0;aspect-ratio:1;font-size:28px;font-weight:800}#ex button.on{background:var(--hot);border-color:var(--hot);color:var(--on)}#name{font-size:20px;font-weight:700}</style>
+<div id="stage"><div><p id="big"></p><p id="sm1" style="margin-top:6px;font-size:15px"></p></div><div class="vp" id="wave"></div></div>
+<div class="r"><button id="rec">녹음</button><button id="file">파일 고르기</button></div>
+<button id="learn" class="p big" style="margin-top:10px">학습하기</button><p class="s" id="need" style="margin-top:8px"></p>
+<h2>예시 말하기</h2><div id="ex"></div><button id="exall" class="big" style="margin-top:8px">가 나 다 라 마 이어서 듣기</button>
+<h2>모델 저장</h2><button id="save" class="p big">모델 저장</button><label class="s" for="name" style="display:block;margin:12px 0 4px">모델 이름</label><input id="name" maxlength="16" autocomplete="off" placeholder="예: 평소 목소리">
+<h2 id="lh">저장한 모델</h2><div id="list"></div>
+</section>
+<section id="t-model" hidden>
+<style>#pick{display:flex;gap:8px;overflow-x:auto;margin:0 -16px;padding:14px 16px}#pick button{flex:none}#pick button[aria-pressed=true]{background:var(--note);border-color:var(--note);color:var(--on)}#hero{margin:0 -16px;background:var(--note);color:var(--on);padding:16px}#hero .vp{height:70px;margin-top:12px}#hero b{font-size:30px;line-height:1.1;font-weight:800;overflow-wrap:anywhere}.t{display:flex;gap:8px;align-items:center;border-top:2px solid var(--line);padding:8px 0}.t p{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.t button{padding:0 12px}#none{padding:40px 0;text-align:center}</style>
+<div id="none"><p style="font-weight:700;font-size:19px">아직 모델이 없어</p><p class="s" style="margin:6px 0 16px">말하기에서 목소리를 학습하고 저장해 줘.</p><button class="p" id="gol">학습하러 가기</button></div>
+<div id="has"><div id="pick"></div><div id="hero"><b id="mn"></b><p id="mi" style="font-size:15px;margin-top:4px"></p><div class="vp" id="mv"></div></div>
+<h2>이 모델로 말하기</h2><textarea id="say" rows="4" aria-label="할 말">안녕! 오늘 뭐 먹을까?</textarea>
+<p class="s" style="margin-top:10px">표현</p><div class="seg" data-k="tmp"><button data-v="0">안정적</button><button data-v="1">보통</button><button data-v="2">풍부하게</button></div>
+<button id="talk" class="p big" style="margin-top:12px">말하기</button><div id="talks" style="margin-top:14px"></div>
+<h2>모델 관리</h2><div class="r" style="margin-top:0"><button id="ren">새 이름</button><button id="re">다시 학습</button><button id="del">지우기</button></div>
+<div id="edit" hidden><input id="nn" maxlength="16" aria-label="새 이름" style="margin-top:10px"><div class="r"><button id="nok" class="p">저장</button><button id="nno">취소</button></div></div>
+<div id="ask" hidden><p style="margin-top:12px;font-weight:700" id="aq"></p><div class="r"><button id="yes" style="background:var(--hot);border-color:var(--hot);color:var(--on)">지우기</button><button id="no">취소</button></div></div></div>
+</section>
+<section id="t-song" hidden>
+<h2>노래</h2><p class="nm" id="sn"></p><div class="r"><button id="ps">노래 mp3 고르기</button></div>
+<h2>방법</h2><div class="seg" data-k="mode" style="margin-top:0"><button data-v="1">모델이 부르기</button><button data-v="0">직접 부르기</button></div>
+<div data-m="1"><h2>누구 목소리로?</h2><div id="sp"></div>
+<span class="lb">반주</span><div class="seg" data-k="acap"><button data-v="0">반주 있음</button><button data-v="1">목소리만 있음</button></div><span class="lb">목소리 높이</span><div class="seg" data-k="oct"><button data-v="0">자동</button><button data-v="1">그대로</button><button data-v="2">옥타브 ↓</button><button data-v="3">옥타브 ↑</button></div>
+<span class="lb">모델 목소리 세기</span><div class="seg" data-k="lv"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">강</button></div><span class="lb">원래 가수의 꺾기·떨림</span><div class="seg" data-k="calm"><button data-v="0">그대로</button><button data-v="1">줄이기</button><button data-v="2">많이</button></div></div>
+<div data-m="0"><p class="s" style="margin:12px 0">이어폰을 끼고 따라 불러. 음정은 앱이 맞춰 주고, 목소리·발음·말투는 진짜 네 거라 제일 자연스러워.</p><button id="sing" class="big">따라 부르며 녹음</button><p class="nm" id="tk" style="margin-top:8px"></p>
+<span class="lb">음정 맞추기</span><div class="seg" data-k="fix"><button data-v="0">약</button><button data-v="1">보통</button><button data-v="2">완벽</button></div><span class="lb">울림</span><div class="seg" data-k="rev"><button data-v="0">없음</button><button data-v="1">조금</button><button data-v="2">많이</button></div></div>
+<button id="go" class="p big" style="margin-top:16px">노래 만들기</button><div class="r" id="ro"><button data-play="song">듣기</button><button data-save="song">wav 저장</button></div>
+</section>
+</main>
+<nav role="tablist"><button role="tab" data-t="learn">말하기</button><button role="tab" data-t="model">모델</button><button role="tab" data-t="song">노래</button></nav>
 <div id="work" hidden><div id="pc">0%</div><b id="pm"></b><div id="bar"><i></i></div><p class="s">다른 앱을 써도 계속 만들어.</p><button id="stop">멈추기</button></div>
 <script>{
-const $=i=>document.getElementById(i),all=q=>document.querySelectorAll(q);
-const RT=['어제 친구랑 밥 먹으러 갔는데, 생각보다 맛있어서 깜짝 놀랐어. 다음에 또 같이 가자고 했더니 좋대.','와 대박! 진짜 이걸 해냈다고? 나 지금 완전 신나! 빨리 가서 애들한테 자랑해야겠다!','오늘은 좀 피곤하네. 집에 가서 따뜻하게 씻고, 조용한 노래 들으면서 푹 쉬어야겠다.'];
-let S={mode:0,fix:1,rev:1,acap:0,oct:0,lv:1,calm:1,sty:0,tmp:1,rt:RT,say:'안녕! 오늘 뭐 먹을까?',tab:'song'},st={styles:[0,0,0],talks:[]},mt,R=null,T=null,P=null,T0=0,ED=false;try{Object.assign(S,JSON.parse(localStorage.s2||'{}'))}catch(e){}
-const keep=()=>{try{localStorage.s2=JSON.stringify(S)}catch(e){}},say=t=>{clearTimeout(mt);$('msg').hidden=!t;$('msg').textContent=t||'';if(t)mt=setTimeout(()=>say(),8000)};
+const $=i=>document.getElementById(i),all=q=>document.querySelectorAll(q),K=['가','나','다','라','마'],N=44,main=document.querySelector('main');
+const vp=(w,on)=>(w&&w.length?w:Array(N).fill(30)).map((h,i)=>`<i style="height:${+h}%"${i<on?' class="on"':''}></i>`).join(''),esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const LV=[{push:0,passes:1},{push:.6,passes:2},{push:1.2,passes:2}];
-function ui(){all('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S[g.dataset.k])));for(const k of['song','talk'])$('t-'+k).hidden=k!==S.tab;all('[data-m]').forEach(d=>d.hidden=+d.dataset.m!==S.mode);all('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
-const any=st.me||st.styles.some(x=>x);$('men').textContent='내 목소리: '+(st.me||(any?'말투 녹음 사용':'아직 없음'));$('sn').textContent=st.song||'아직 없음';
-$('sing').disabled=!st.song||R!=null;$('sing').textContent=T?`녹음 끝내기 ${T.s} / ${T.d}초`:st.take?'다시 부르기':'따라 부르며 녹음';const other=st.take&&st.song&&st.takeSong!==st.song;$('tk').textContent=T?'지금 노래하는 중':st.take?`부른 노래 ${st.take}초${other?' (다른 노래: '+st.takeSong+')':''}`:'';$('tk').className='nm'+(other?' warn':'');
-$('go').disabled=T||R!=null||!st.song||(S.mode?!any:!st.take||other);$('ro').hidden=!st.hasSong;
-$('rec').textContent=R===-1?`녹음 끝내기 ${T0}초`:'내 목소리 녹음';$('sr').textContent=R===S.sty?`녹음 끝내기 ${T0}초`:st.styles[S.sty]?'다시 녹음':'녹음';$('sl').disabled=!st.styles[S.sty];const has=!!st.styles[S.sty];$('stn').textContent=['평소','신남','차분'][S.sty];$('nos').hidden=has;$('s0').hidden=has&&R!==S.sty;$('s1').hidden=$('s2').hidden=!has||R===S.sty;$('read').textContent=RT[S.sty];$('sm').textContent=`녹음 ${st.styles[S.sty]}초. 이 녹음에서 한 말:`;$('was').textContent=(st.texts||[])[S.sty]||'';$('was').hidden=ED;$('ed').hidden=!ED;const pn=(st.parts||[])[S.sty];$('np').hidden=!pn||R!=null;$('np').textContent=`다른 부분으로 바꾸기 (${(st.nths||[])[S.sty]+1}/${pn})`;
-$('tg').disabled=R!=null||!st.styles[S.sty]||!S.say.trim();$('pk').textContent=(st.pack===false||st.earsMb)?`처음 한 번 AI 파일 ${(((st.pack===false?st.packMb:0)+(st.earsMb||0))/1000).toFixed(1)}GB를 받아. 와이파이에서 눌러.`:'';
-$('hb').hidden=!st.talks.length;$('hl').innerHTML='';st.talks.forEach(t=>{const d=document.createElement('div');d.className='it';const p=document.createElement('p');p.textContent=t.t;d.append(p);for(const[n,f]of[[P===t.id?'멈춤':'듣기',()=>A.play(t.id)],['저장',()=>A.save(t.id)],['지우기',()=>A.drop(t.id)]]){const b=document.createElement('button');b.textContent=n;b.onclick=f;d.append(b)}$('hl').append(d)});
-all('[data-play]').forEach(b=>b.textContent=P===b.dataset.play?'멈추기':'듣기');$('sl').textContent=P==='style'+S.sty?'멈추기':'녹음 듣기';$('work').hidden=!st.busy;keep()}
-
-all('.seg button').forEach(b=>b.onclick=()=>{S[b.parentNode.dataset.k]=+b.dataset.v;ED=false;ui()});all('nav button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;ui();document.querySelector('main').scrollTop=0});
-$('say').value=S.say;$('say').oninput=e=>{S.say=e.target.value;ui()};$('eb').onclick=()=>{ED=true;$('rt0').value=(st.texts||[])[S.sty]||'';ui()};$('ec').onclick=()=>{ED=false;ui()};$('es').onclick=()=>{const t=$('rt0').value.trim();if(t.length<5)return say('들리는 말을 적어 줘.');ED=false;A.styleText(S.sty,t)};$('np').onclick=()=>{begin();A.nextPart(S.sty)};
-$('rec').onclick=()=>A.rec(-1,'');$('sr').onclick=()=>A.rec(S.sty,RT[S.sty]);$('sf').onclick=()=>A.pickStyle(S.sty);$('sl').onclick=()=>A.play('style'+S.sty);$('pv').onclick=()=>A.pick(1);$('ps').onclick=()=>A.pick(2);$('sing').onclick=()=>A.sing();$('stop').onclick=()=>{A.cancel();$('pm').textContent='멈추는 중'};
-var begin=()=>{say();st.busy=true;prog('준비 중',0);ui()};$('go').onclick=()=>{begin();S.mode?A.song(JSON.stringify({...LV[S.lv],acap:!!S.acap,oct:S.oct,calm:[0,.6,.9][S.calm]})):A.duet(JSON.stringify({fix:[.55,.85,1][S.fix],rev:[0,.22,.45][S.rev]}))};$('tg').onclick=()=>{begin();A.talk(S.say.trim(),S.sty,[.6,.8,.95][S.tmp])};
+let S={tab:'learn',cur:'',tmp:1,mode:1,fix:1,rev:1,acap:0,oct:0,lv:1,calm:1,say:'안녕! 오늘 뭐 먹을까?'},st={models:[],draft:null,busy:false,kind:''},R=null,T=null,P=null,pr={m:'',p:0},mt,seq=0;try{Object.assign(S,JSON.parse(localStorage.s3||'{}'))}catch(e){}
+const keep=()=>{try{localStorage.s3=JSON.stringify(S)}catch(e){}},say=t=>{clearTimeout(mt);$('msg').hidden=!t;$('msg').textContent=t||'';if(t)mt=setTimeout(()=>say(),7000)},cur=()=>st.models.find(m=>m.id===S.cur)||st.models[0];
+const card=(m,on)=>`<button class="m" data-id="${m.id}"${on===undefined?'':` aria-pressed="${on}"`}><span class="vp">${vp(m.w.filter((_,i)=>i%3===0),99)}</span><span><b>${esc(m.n)}</b><span class="s">학습한 목소리 ${+m.d}초</span></span><span style="font-weight:700;color:var(--note)">${on===undefined?'열기':on?'선택됨':''}</span></button>`;
+const step=()=>R!=null?1:st.busy&&st.kind==='learn'?3:st.busy&&st.kind==='file'?5:!st.draft?0:st.draft.ok?4:2;
+function stage(){const q=step(),d=st.draft||{},pc=Math.round(pr.p*100),dl=pr.m.startsWith('AI 파일')||pr.m.startsWith('받은');
+ $('big').textContent=['목소리를 넣어 줘','녹음하는 중 '+R+'초','목소리 '+d.sec+'초 준비됨',(dl?'AI 받는 중 ':'학습하는 중 ')+pc+'%','학습 끝!','파일 읽는 중 '+pc+'%'][q];
+ $('sm1').textContent=['10초쯤 편하게 말하거나 파일을 골라. 길면 알아서 잘라.','평소 말투로 말해. 다 했으면 녹음 끝내기를 눌러.','학습하기를 누르면 이 목소리를 배워.',dl?'처음 한 번만 받아.':'다른 앱을 써도 계속 배워.','아래에서 들어 보고, 마음에 들면 저장해.','조금만 기다려 줘.'][q];
+ $('wave').innerHTML=vp(q===0||q===1||q===5?Array.from({length:N},(_,i)=>q===1?20+Math.abs(Math.sin(i*1.7+R))*60:5):d.w,q===1?Math.min(N,R*4):q===3?pr.p*N:q===5?pr.p*N:q?N:0);return q}
+function ui(){
+ if(st.models.length&&!st.models.some(m=>m.id===S.cur))S.cur=st.models[0].id;
+ for(const k of['learn','model','song'])$('t-'+k).hidden=k!==S.tab;all('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));all('.seg').forEach(g=>g.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===S[g.dataset.k])));all('[data-m]').forEach(d=>d.hidden=+d.dataset.m!==S.mode);
+ const q=stage(),d=st.draft||{},more=q===4&&d.parts>1;
+ $('rec').textContent=q===1?'녹음 끝내기':q===3||q===5?'멈추기':q>1?'다시 녹음':'녹음';$('rec').disabled=st.busy&&q!==3&&q!==5;$('file').disabled=q===1||st.busy;$('learn').disabled=st.busy||!(q===2||more);$('learn').textContent=more?`다른 부분으로 다시 학습 (${d.nth+1}/${d.parts})`:q===4?'학습 완료':'학습하기';$('learn').className=more?'big':'p big';
+ $('need').textContent=st.needMb&&!st.busy?`처음 한 번 AI 파일 ${(st.needMb/1000).toFixed(1)}GB를 받아. 와이파이에서 해.`:'';
+ $('ex').innerHTML=K.map((k,i)=>`<button data-i="${i}"${q!==4?' disabled':''}${P==='voices/draft/ex'+i?' class="on"':''}>${k}</button>`).join('');$('exall').disabled=q!==4;$('exall').textContent=P==='voices/draft/ex'?'멈추기':'가 나 다 라 마 이어서 듣기';$('save').disabled=q!==4;$('name').disabled=q!==4;
+ if(q===4&&!$('name').value&&document.activeElement!==$('name')&&!$('name').dataset.t){let i=st.models.length+1;while(st.models.some(m=>m.n==='내 목소리 '+i))i++;$('name').value=S.next||'내 목소리 '+i;$('name').dataset.t=1}
+ $('lh').textContent=`저장한 모델 ${st.models.length}개`;$('list').innerHTML=st.models.map(m=>card(m)).join('')||'<p class="s">아직 없어. 학습하고 저장하면 여기에 나와.</p>';
+ const m=cur();$('none').hidden=!!m;$('has').hidden=!m;if(m){const x=$('pick').scrollLeft;$('pick').innerHTML=st.models.map(x=>`<button data-id="${x.id}" aria-pressed="${x===m}">${esc(x.n)}</button>`).join('');$('pick').scrollLeft=x;$('mn').textContent=m.n;$('mi').textContent=`학습한 목소리 ${m.d}초`;$('mv').innerHTML=vp(m.w,N);$('talks').innerHTML=(m.t.length?'<p class="s" style="margin-bottom:6px">같은 글도 만들 때마다 조금씩 달라. 여러 번 만들어서 골라.</p>':'')+m.t.map(t=>`<div class="t"><p>${esc(t.t)}</p><button data-a="play" data-id="${t.id}">${P===t.id?'멈춤':'듣기'}</button><button data-a="save" data-id="${t.id}">저장</button><button data-a="drop" data-id="${t.id}" aria-label="지우기">✕</button></div>`).join('')}
+ $('talk').disabled=st.busy||R!=null||!S.say.trim();$('sp').innerHTML=st.models.map(x=>card(x,x===m)).join('')||'<p class="s">저장한 모델이 없어. 말하기에서 먼저 학습해 줘.</p>';
+ const other=st.take&&st.song&&st.takeSong!==st.song;$('sn').textContent=st.song||'아직 없음';$('sing').disabled=!st.song||R!=null||st.busy;$('sing').textContent=T?`녹음 끝내기 ${T.s} / ${T.d}초`:st.take?'다시 부르기':'따라 부르며 녹음';$('tk').textContent=T?'지금 노래하는 중':st.take?`부른 노래 ${st.take}초${other?' (다른 노래: '+st.takeSong+')':''}`:'';$('tk').className=other?'warn':'nm';
+ $('go').disabled=!!T||R!=null||st.busy||!st.song||(S.mode?!m:!st.take||other);$('ro').hidden=!st.hasSong;all('[data-play]').forEach(b=>b.textContent=P===b.dataset.play?'멈추기':'듣기');$('work').hidden=!(st.busy&&(st.kind==='talk'||st.kind==='song'));keep()}
+const shut=()=>{$('edit').hidden=$('ask').hidden=true},go=t=>{S.tab=t;say();shut();ui();main.scrollTop=0},prog=(m,p)=>{pr={m,p};if(st.kind==='learn'||st.kind==='file')stage();else{$('pm').textContent=m;$('pc').textContent=Math.round(p*100)+'%';$('bar').firstChild.style.width=p*100+'%'}},begin=k=>{say();st.busy=true;st.kind=k;prog('준비 중',0);ui()};
+all('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));$('gol').onclick=()=>go('learn');all('.seg button').forEach(b=>b.onclick=()=>{S[b.parentNode.dataset.k]=+b.dataset.v;ui()});
+$('rec').onclick=()=>{const q=step();if(q===3||q===5){A.cancel();$('sm1').textContent='멈추는 중';return}delete $('name').dataset.t;$('name').value='';A.rec()};$('file').onclick=()=>{delete $('name').dataset.t;$('name').value='';A.pick(1)};$('learn').onclick=()=>{begin('learn');A.learn();main.scrollTop=0};
+$('ex').onclick=e=>{const b=e.target.closest('button');if(b)A.play('voices/draft/ex'+b.dataset.i)};$('exall').onclick=()=>A.play('voices/draft/ex');
+$('save').onclick=()=>{const n=$('name').value.trim();if(!n){say('아래에 모델 이름을 적어 줘.');return $('name').focus()}A.saveModel(n)};
+$('list').onclick=e=>{const b=e.target.closest('[data-id]');if(b){S.cur=b.dataset.id;go('model')}};for(const k of['pick','sp'])$(k).onclick=e=>{const b=e.target.closest('[data-id]');if(b){S.cur=b.dataset.id;shut();ui()}};
+$('say').value=S.say;$('say').oninput=e=>{S.say=e.target.value;$('talk').disabled=!S.say.trim();keep()};$('talk').onclick=()=>{begin('talk');A.talk(cur().id,S.say.trim(),[.6,.8,.95][S.tmp])};$('talks').onclick=e=>{const b=e.target.closest('[data-a]');if(b)A[b.dataset.a](b.dataset.id)};
+$('ren').onclick=()=>{shut();$('edit').hidden=false;$('nn').value=cur().n;$('nn').focus()};$('nno').onclick=shut;$('nok').onclick=()=>{const n=$('nn').value.trim();if(!n)return say('이름을 적어 줘.');shut();A.renModel(cur().id,n)};
+$('re').onclick=()=>{S.next=(cur().n+' 2').slice(0,16);go('learn');say('새로 녹음하거나 파일을 골라서 학습하고 저장해 줘.')};
+$('del').onclick=()=>{shut();$('aq').textContent=`"${cur().n}" 모델을 지울까? 만든 말도 같이 지워지고, 되돌릴 수 없어.`;$('ask').hidden=false;$('ask').scrollIntoView({block:'end'})};$('no').onclick=shut;$('yes').onclick=()=>{shut();A.delModel(cur().id)};
+$('ps').onclick=()=>A.pick(2);$('sing').onclick=()=>A.sing();$('stop').onclick=()=>{A.cancel();$('pm').textContent='멈추는 중'};$('go').onclick=()=>{const m=cur();begin('song');S.mode?A.song(JSON.stringify({...LV[S.lv],model:m.id,acap:!!S.acap,oct:S.oct,calm:[0,.6,.9][S.calm]})):A.duet(JSON.stringify({fix:[.55,.85,1][S.fix],rev:[0,.22,.45][S.rev]}))};
 all('[data-play]').forEach(b=>b.onclick=()=>A.play(b.dataset.play));all('[data-save]').forEach(b=>b.onclick=()=>A.save(b.dataset.save));
-function prog(m,p){$('pm').textContent=m;$('pc').textContent=Math.round(p*100)+'%';$('bar').firstChild.style.width=p*100+'%'}
-window.ev=e=>{if(e.n==='state'){st=e;ui()}if(e.n==='prog'){st.busy=true;$('work').hidden=false;prog(e.m,e.p)}if(e.n==='msg')say(e.t);if(e.n==='done')say(e.err||(e.k==='me'?'내 목소리를 넣었어.':e.k==='style'?'말투를 넣었어. 들어 보고 글이 맞는지 확인해 줘.':'완성! '+e.s+'초 걸렸어.'+(e.note||' 듣기를 눌러 봐.')));if(e.n==='rec'){R=e.on?e.k:null;T0=e.s||0;if(e.err)say(e.err);ui()}if(e.n==='take'){T=e.on?e:null;if(e.err)say(e.err);ui()}if(e.n==='play'){P=e.on?e.k:null;ui()}};
+window.ev=e=>{if(e.n==='state'){st=e;ui()}
+ if(e.n==='prog'){if(!st.busy||st.kind!==e.k){st.busy=true;st.kind=e.k;ui()}prog(e.m,e.p)}
+ if(e.n==='msg')say(e.t);if(e.n==='saved'){S.cur=e.id;S.next='';delete $('name').dataset.t;$('name').value='';say(`"${e.t}" 모델을 저장했어. 아래에서 열 수 있어.`);setTimeout(()=>$('lh').scrollIntoView({block:'center'}),50)}
+ if(e.n==='done')say(e.err||(e.k==='learn'?'학습 끝! 예시를 들어 보고 저장해 줘.':e.k==='file'?'목소리를 넣었어. 학습하기를 눌러 줘.':'완성! '+e.s+'초 걸렸어.'+(e.note||' 듣기를 눌러 봐.')));
+ if(e.n==='rec'){R=e.on?e.s||0:null;if(e.err)say(e.err);ui()}if(e.n==='take'){T=e.on?e:null;if(e.err)say(e.err);ui()}if(e.n==='play'){P=e.on?e.k:null;ui()}};
 ui();if(window.A)A.ready();
 }</script></body></html>

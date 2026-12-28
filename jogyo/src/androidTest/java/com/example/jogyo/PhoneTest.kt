@@ -17,28 +17,29 @@ class PhoneTest {
     private fun log(m: String) { android.util.Log.i("PHONE", m) }
     private fun put(n: String) = File(c.filesDir, n).also { f -> ins.context.assets.open(n).use { i -> f.outputStream().use { i.copyTo(it) } } }
     private fun open() = ins.startActivitySync(android.content.Intent(c, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-    @Test fun a_song() {
-        val a = open(); val v = Media.mono22(Media.decode(c, Uri.fromFile(put("me.mp3")), 600) {}); Dsp.writeWav(File(c.filesDir, "me.wav"), listOf(v), Engine.SR); val out = File(c.filesDir, "song.wav"); val t = System.currentTimeMillis()
-        a.makeSong(Uri.fromFile(put("song.mp3")), JSONObject("{\"calm\":0.6}"), out) { _, _ -> }; val r = Dsp.readWav(out); val m = Dsp.rms(r.first[0], 4410).maxOf { it }; log("AI song ${r.first[0].size / 44100}s took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+    private val sp = c.getSharedPreferences("s", 0)
+    private fun dir(n: String) = File(c.filesDir, n)
+    @Test fun a_move() { // 2.3 에서 올라온 녹음이 모델로 옮겨지는지
+        val a = open(); Thread.sleep(1500); dir("voices").listFiles()?.forEach { it.deleteRecursively() }
+        put("ref.wav").copyTo(dir("style0.wav"), true); Dsp.writeWav(dir("me.wav"), listOf(Media.mono22(Media.decode(c, Uri.fromFile(put("me.mp3")), 600) {})), Engine.SR); put("ref.wav").copyTo(dir("talk_1700000000000.wav"), true)
+        sp.edit().putBoolean("moved", false).putString("style0", "어제 친구랑 밥 먹으러 갔는데, 생각보다 맛있어서 깜짝 놀랐어.").putString("talk_1700000000000", "옛날 말").commit(); a.migrate(); a.migrate()
+        val m = a.voices.list(); check(m.size == 1 && a.voices.meta(m[0]).getString("n") == "평소 목소리" && File(m[0], "full.wav").exists() && a.voices.talks(m[0]).size == 1 && !dir("me.wav").exists() && !dir("style0.wav").exists()); log("moved ${a.voices.json().toString().replace(Regex("\\[[0-9,]+\\]"), "[]")}")
+        // 옮겨 온 글이 녹음과 달라도 스스로 바로잡는지
+        a.makeTalk("이번 주말에 같이 영화 보러 갈래? 재미있는 거 새로 나왔대.", m[0], .8f, dir("talk_test4.wav")) { _, _ -> }; val t = a.voices.meta(m[0]).getString("text"); log("fixed text $t"); check("친구랑" !in t)
     }
-    @Test fun b_duet() {
-        val a = open(); val u = Uri.fromFile(put("song.mp3")); val (s, sr) = Media.decode(c, u, 360) {}; val d = sr / 5; val take = File(c.cacheDir, "t.wav"); Dsp.writeWav(take, listOf(FloatArray(s[0].size) { if (it < d) 0f else s[0][it - d] * .5f }), sr)
-        val out = File(c.filesDir, "song.wav"); val t = System.currentTimeMillis(); a.makeDuet(u, take, JSONObject("{}"), out) { _, _ -> }; val m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("duet took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+    @Test fun b_learn() {
+        val a = open(); val (x, sr) = Media.decode(c, Uri.fromFile(put("long.mp3")), 600) {}; a.voices.begin(Dsp.resample(x[0], sr, Talker.SR)); val d = a.voices.draft
+        for (n in 0..1) { val t = System.currentTimeMillis(); a.learn { _, _ -> }; val o = a.voices.meta(d); val e = (0..4).map { (File(d, "ex$it.wav").length() - 44) / 48000f }; log("learn $n ${(System.currentTimeMillis() - t) / 1000}s ${o.getInt("sec")}s part ${o.getInt("nth")}/${o.getInt("parts")} ex $e text ${o.getString("text")}"); check(e.all { it in .08f..2.5f }) }
+        File(d, "ex.wav").copyTo(dir("talk_test.wav"), true); val m = a.voices.store(" 시험 모델 "); check(a.voices.list()[0] == m && a.voices.meta(m).getString("n") == "시험 모델" && !d.exists() && !a.voices.free("시험 모델"))
+        for ((i, s) in listOf("오늘 점심에는 뭐 먹을까요?", "내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.").withIndex()) { val t = System.currentTimeMillis(); val f = File(m, "talk_${t}.wav"); a.makeTalk(s, m, .8f, f) { _, _ -> }; a.voices.addTalk(m, f, s); f.copyTo(dir("talk_test${i + 2}.wav"), true); log("talk $i ${System.currentTimeMillis() - t}ms") }
+        check(a.voices.talks(m).size == 2)
     }
-    @Test fun c_talk() {
-        val a = open(); put("ref.wav").copyTo(File(c.filesDir, "style0.wav"), true); c.getSharedPreferences("s", 0).edit().putString("style0", ins.context.assets.open("ref.txt").reader().readText()).commit()
-        val out = File(c.filesDir, "talk_test.wav"); var t = 0L; var last = ""; a.makeTalk("안녕하세요. 오늘 점심에는 뭐 먹을까요?", 0, .8f, out) { m, p -> if (m != last) { last = m; t = System.currentTimeMillis(); log("step $m $p") } }
-        val r = Dsp.readWav(out); val s = r.first[0].size / 24000f; val m = Dsp.rms(r.first[0], 2400).maxOf { it }; log("talk ${s}s took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(s in 1.2f..9f && m > .02f)
-    }
-    @Test fun d_long() {
-        val a = open(); val (x, sr) = Media.decode(c, Uri.fromFile(put("long.mp3")), 600) {}; log("long file ${x[0].size / sr}s"); var t = System.currentTimeMillis()
-        for (n in 0..1) { a.setStyle(1, x[0], sr, null, n) { _, _ -> }; val f = File(c.filesDir, "style1.wav"); val w = c.getSharedPreferences("s", 0).getString("style1", "")!!; log("part $n ${(f.length() - 44) / 48000f}s took ${(System.currentTimeMillis() - t) / 1000}s text $w"); t = System.currentTimeMillis(); check((f.length() - 44) / 48000 in 4..14 && w.length > 8) }
-        fun mem() = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }.let { "native ${it.nativePss / 1024}MB total ${it.totalPss / 1024}MB" }
-        log("before talk ${mem()}"); for (q in 0..1) { t = System.currentTimeMillis(); a.makeTalk("내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.", 0, .8f, File(c.filesDir, "talk_test3.wav")) { _, _ -> }; log("talk again $q ${System.currentTimeMillis() - t}ms ${mem()}") }
-        a.makeTalk("오늘 점심에는 뭐 먹을까요?", 1, .8f, File(c.filesDir, "talk_test2.wav")) { _, _ -> }
-        // 녹음과 전혀 다른 글이 저장돼 있어도 스스로 바로잡고 쓴 글대로 말하는지
-        val sp = c.getSharedPreferences("s", 0); sp.edit().putString("style0", "어제 친구랑 밥 먹으러 갔는데, 생각보다 맛있어서 깜짝 놀랐어. 다음에 또 같이 가자고 했더니 좋대.").commit()
-        a.makeTalk("이번 주말에 같이 영화 보러 갈래? 재미있는 거 새로 나왔대.", 0, .8f, File(c.filesDir, "talk_test4.wav")) { _, _ -> }; log("wrong text fixed: ${sp.getString("style0", "")} note ${a.note}"); check("친구랑" !in sp.getString("style0", "")!!)
-        a.runOnUiThread { a.web.reload() }; Thread.sleep(2000)
+    @Test fun c_song() {
+        val a = open(); val out = dir("song.wav"); val u = Uri.fromFile(put("song.mp3")); var t = System.currentTimeMillis()
+        a.makeSong(u, JSONObject().put("calm", .6).put("model", a.voices.list()[0].name), out) { _, _ -> }; var m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("AI song took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+        val (s, sr) = Media.decode(c, u, 360) {}; val d = sr / 5; val take = File(c.cacheDir, "t.wav"); Dsp.writeWav(take, listOf(FloatArray(s[0].size) { if (it < d) 0f else s[0][it - d] * .5f }), sr)
+        t = System.currentTimeMillis(); a.makeDuet(u, take, JSONObject("{}"), out) { _, _ -> }; m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("duet took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+        // 화면이 진짜 상태를 받아 그리는지
+        val l = java.util.concurrent.CountDownLatch(1); var r = ""; a.runOnUiThread { a.web.reload() }; Thread.sleep(3500); a.runOnUiThread { a.web.evaluateJavascript("document.getElementById('lh').textContent+'|'+document.getElementById('mn').textContent+'|'+document.querySelectorAll('.t').length") { r = it; l.countDown() } }; l.await(10, java.util.concurrent.TimeUnit.SECONDS); log("screen $r"); check("2개" in r && "시험 모델" in r)
     }
 }

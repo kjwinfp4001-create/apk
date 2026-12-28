@@ -34,6 +34,15 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
         val z = FloatArray(out.sumOf { it.size }); var p = 0; for (x in out) { x.copyInto(z, p); p += x.size }
         val pk = z.maxOfOrNull { abs(it) } ?: 0f; check(pk > .005f) { "말소리가 안 나왔어. 다시 해 줘." }; for (i in z.indices) z[i] *= .9f / pk; return z
     }
+    /** 학습한 목소리로 "가 나 다 라 마" */
+    fun example(ref: File, refText: String, stop: () -> Boolean, hear: (FloatArray) -> String, say: (Float) -> Unit): FloatArray {
+        val rt = refText.trim().let { if (it.last().isLetterOrDigit()) "$it." else it }; var best: FloatArray? = null; var bs = -1f
+        for (k in 0..7) {
+            say(k / 8f); val y = trim(speak(h, "가, 나, 다, 라, 마.".toByteArray(), ref.path.toByteArray(), rt.toByteArray(), threads, .7f, 160) { c -> say((k + minOf(.9f, c / 45f)) / 8f); !stop() } ?: FloatArray(0)); if (stop()) throw Engine.Stopped()
+            val s = y.size / SR.toFloat(); if (s < .8f || s > 10f) continue; val m = Listener.same("가나다라마", hear(y)) + (if (Voices.five(y, SR).second) .3f else 0f); android.util.Log.i("jogyo", "예시 ${k + 1}번째 ${s}초 점수 $m"); if (m > bs) { bs = m; best = y }; if (bs > 1.1f) break
+        }
+        check(best != null && bs >= .6f) { "예시를 제대로 못 말했어. 더 조용한 곳에서 다시 녹음하거나 다른 파일로 해 줘." }; val pk = best.maxOf { abs(it) }.coerceAtLeast(1e-3f); return FloatArray(best.size) { best[it] * .9f / pk }
+    }
     companion object {
         const val SR = 24000
         init { System.loadLibrary("talker") }

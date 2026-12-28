@@ -12,7 +12,7 @@ android {
         ndk { abiFilters += if (System.getenv("E2E") != null) "x86_64" else "arm64-v8a" }
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "2.3"
+        versionName = "3.0"
         buildConfigField("String", "TALK_URL", "\"https://github.com/kjwinfp4001-create/apk/releases/download/jogyo-talk/\"")
         buildConfigField("String", "TALK_FILE", "\"talk-q8.gguf\"")
         buildConfigField("long", "TALK_SIZE", "1051208960L")
