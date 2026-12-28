@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>단어 추가</title>
+<meta name="claude:search" content="선생님용 단어 추가 앱 시연판. 추가 단어장을 만들고 단어, 뜻, 한글 발음, 예문 세 개를 넣거나 고치고 지웁니다. 기본 단어장은 잠겨 있어 보기만 합니다.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Inter:wght@700;800&display=swap">
+<style>
+:root{--bg:#F4F6FB;--card:#fff;--ink:#16213A;--sub:#5B6680;--acc:#2F6BFF;--soft:#E6EDFF;--line:#E3E8F2;--bad:#C2362F;--badb:#FDE8E7;--or:#F08A24}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Noto Sans KR','Malgun Gothic',sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#v{max-width:440px;margin:0 auto;min-height:100vh;padding:20px 18px 28px;display:flex;flex-direction:column;gap:12px}
+h1{margin:0;font-size:24px;line-height:1.25}h2{margin:6px 0 0;font-size:14px;color:var(--sub)}
+.sub{color:var(--sub);font-size:14px;margin:0}
+.top{display:flex;align-items:center;gap:10px}
+.back{border:0;background:var(--card);width:40px;height:40px;border-radius:12px;font-size:20px;cursor:pointer;flex:none}
+.btn{min-height:52px;border:0;border-radius:16px;background:var(--soft);color:var(--acc);font-weight:700;font-size:16px;cursor:pointer;width:100%}
+.btn.p{background:var(--acc);color:#fff}.btn.d{background:var(--badb);color:var(--bad)}
+.btn:focus-visible,.box:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.box{background:var(--card);border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:12px;border:0;width:100%;text-align:left;cursor:pointer}
+.box .w{flex:1}.box b{display:block;font-size:17px}.box small{color:var(--sub);font-size:13px}
+.lock{font-size:12px;font-weight:700;color:var(--sub);background:var(--bg);border-radius:999px;padding:3px 10px;flex:none}
+.cnt{font:800 16px Inter,sans-serif;color:var(--acc);flex:none}
+.in{width:100%;min-height:50px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);padding:0 14px;font-size:16px}
+.in:focus{outline:none;border-color:var(--acc)}
+label{font-size:13px;font-weight:700;color:var(--sub);display:block;margin-bottom:5px}
+.hint{font-size:12px;color:var(--sub);margin-top:4px}
+.sbox{background:var(--card);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.sbox .h{font-size:13px;font-weight:700;color:var(--acc)}
+.err{background:var(--badb);color:var(--bad);border-radius:12px;padding:10px 14px;font-size:14px}
+.hw{color:var(--acc);font-weight:700}
+.pv{font-size:13px;color:var(--sub);min-height:18px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.ov{position:fixed;inset:0;background:rgba(10,15,30,.45);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10}
+.dlg{background:var(--card);border-radius:20px;padding:20px;width:100%;max-width:360px;display:flex;flex-direction:column;gap:12px}
+.toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:30}
+.toast.on{opacity:1}
+.empty{text-align:center;color:var(--sub);padding:28px 0;font-size:14px}
+</style></head><body>
+<div id="v"></div><div class="toast" id="toast"></div>
+<script>
+{
+const P=parent.SHARED||{get:()=>JSON.parse(JSON.stringify(window.__b||{})),set:b=>{window.__b=b}};
+const LEVELS=[['dojae','도제용 영어'],['suneung','수능 영어'],['high','고등 영어'],['mid','중등 영어'],['elem','초등 영어'],['basic','영어 기초']];
+const v=document.getElementById('v');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
+function hlRe(word){const w=word.toLowerCase().trim();const q=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');let stem=w;if(w.length>3&&/[ey]$/.test(w))stem=w.slice(0,-1);const last=stem.slice(-1);
+ return new RegExp('\\b('+q(stem)+'(?:'+q(last)+')?(?:e|y|i)?(?:s|es|d|ed|ing|er|ers|or|ly|ion|ions|ation|ment|ies|ied|ive|ous|al|ally|ance|ence)?)\\b','i')}
+function hl(t,en){if(!en)return esc(t);const m=t.match(hlRe(en));if(!m)return esc(t);return esc(t.slice(0,m.index))+'<span class="hw">'+esc(m[0])+'</span>'+esc(t.slice(m.index+m[0].length))}
+const base=()=>{try{return parent.document.getElementById('stu').contentWindow.BASEWORDS||[]}catch(e){return[]}};
+let books=P.get();
+const save=msg=>{P.set(books);toast(msg)};
+function back(f){return `<button class="back" aria-label="뒤로" data-back="${f}">←</button>`}
+v.addEventListener('click',e=>{const b=e.target.closest('[data-back]');if(b)({home,book:()=>book(cur)}[b.dataset.back])()});
+let cur='',q='';
+function home(){books=P.get();const bw=base();
+ v.innerHTML=`<div><h1>단어 추가</h1><p class="sub">선생님용 · 학생 앱에 바로 나와요</p></div>
+ <h2>추가 단어장 · 고칠 수 있어요</h2>
+ ${Object.keys(books).map(b=>`<button class="box" data-b="${esc(b)}"><span class="w"><b>${esc(b)}</b><small>단어 ${books[b].length}개</small></span><span class="cnt">›</span></button>`).join('')||'<div class="empty">아직 추가 단어장이 없어요</div>'}
+ <button class="btn p" id="nb">+  새 단어장</button>
+ <h2>기본 단어장 · 잠금</h2>
+ ${LEVELS.map(([id,n])=>`<button class="box" data-l="${id}"><span class="w"><b>${n}</b><small>단어 ${bw.filter(w=>w.level===id).length}개</small></span><span class="lock">잠금</span></button>`).join('')}`;
+ v.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{q='';book(b.dataset.b)});
+ v.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>baseBook(b.dataset.l));
+ v.querySelector('#nb').onclick=()=>nameDlg('새 단어장','',n=>{books[n]=[];save('단어장을 만들었어요');book(n)});window.scrollTo(0,0)}
+function baseBook(id){const n=LEVELS.find(x=>x[0]===id)[1];const ws=base().filter(w=>w.level===id);
+ v.innerHTML=`<div class="top">${back('home')}<div><h1>${n}</h1><p class="sub">기본 단어장은 고칠 수 없어요</p></div></div>`+ws.map(w=>`<div class="box" style="cursor:default"><span class="w"><b>${esc(w.en)}</b><small>${esc(w.ko)} · ${esc(w.pron)}</small></span><span class="lock">잠금</span></div>`).join('');window.scrollTo(0,0)}
+function book(name){books=P.get();if(!books[name])return home();cur=name;const all=books[name];const ws=all.filter(w=>!q||(w.en+' '+w.ko).toLowerCase().includes(q.toLowerCase()));
+ v.innerHTML=`<div class="top">${back('home')}<div style="flex:1"><h1>${esc(name)}</h1><p class="sub">단어 ${all.length}개</p></div></div>
+ <input class="in" id="q" placeholder="단어나 뜻 찾기" value="${esc(q)}" aria-label="찾기">
+ <button class="btn p" id="add">+  단어 추가</button>
+ <div id="list">${ws.map(w=>`<button class="box" style="margin-bottom:8px" data-w="${esc(w.en)}"><span class="w"><b>${esc(w.en)}</b><small>${esc(w.ko)} · ${esc(w.pron)} · 예문 ${(w.s||[]).filter(x=>x[0]).length}개</small></span><span class="cnt">›</span></button>`).join('')||`<div class="empty">${q?'찾는 단어가 없어요':'아직 단어가 없어요'}</div>`}</div>
+ <div class="row"><button class="btn" id="rn">이름 바꾸기</button><button class="btn d" id="del">단어장 지우기</button></div>`;
+ const qi=v.querySelector('#q');qi.oninput=()=>{q=qi.value;const p=qi.selectionStart;book(name);const n=v.querySelector('#q');n.focus();n.setSelectionRange(p,p)};
+ v.querySelector('#add').onclick=()=>edit(name,null);
+ v.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>edit(name,b.dataset.w));
+ v.querySelector('#rn').onclick=()=>nameDlg('이름 바꾸기',name,n=>{const nb={};Object.keys(books).forEach(k=>nb[k===name?n:k]=books[k]);books=nb;save('이름을 바꿨어요');book(n)});
+ v.querySelector('#del').onclick=()=>confirmDlg(`‘${name}’ 단어장과 단어 ${all.length}개를 지울까요?`,'지우기',()=>{delete books[name];save('단어장을 지웠어요');home()})}
+function edit(name,en){const old=en?books[name].find(w=>w.en===en):null;const s=old?(old.s||[]):[];
+ const f=(id,lab,val,ph,hint)=>`<div><label for="${id}">${lab}</label><input class="in" id="${id}" value="${esc(val||'')}" placeholder="${ph}">${hint?`<div class="hint">${hint}</div>`:''}</div>`;
+ v.innerHTML=`<div class="top">${back('book')}<h1>${old?'단어 고치기':'단어 추가'}</h1></div><p class="sub">${esc(name)}</p>
+ ${f('en','영어 단어',old&&old.en,'friend')}${f('ko','뜻',old&&old.ko,'친구')}${f('pr','한글 발음',old&&old.pron,'f렌드','없는 소리는 영어 글자로 (예: f, v, r, th)')}
+ ${[0,1,2].map(i=>`<div class="sbox"><span class="h">예문 ${i+1}</span><input class="in" id="s${i}" value="${esc((s[i]||[])[0]||'')}" placeholder="영어 문장"><div class="pv" id="p${i}"></div><input class="in" id="k${i}" value="${esc((s[i]||[])[1]||'')}" placeholder="해석"></div>`).join('')}
+ <div id="er"></div><button class="btn p" id="sv">저장</button>${old?'<button class="btn d" id="dl">이 단어 지우기</button>':''}`;
+ const g=id=>v.querySelector('#'+id),val=id=>g(id).value.trim();
+ const pv=()=>[0,1,2].forEach(i=>{const t=val('s'+i);g('p'+i).innerHTML=t?hl(t,val('en')):''});
+ ['en','s0','s1','s2'].forEach(id=>g(id).addEventListener('input',pv));pv();
+ g('sv').onclick=()=>{const w={en:val('en'),ko:val('ko'),pron:val('pr'),s:[0,1,2].map(i=>[val('s'+i),val('k'+i)])};
+  const e=check(w,name,old);if(e){g('er').innerHTML=`<div class="err">${esc(e)}</div>`;return}
+  const list=books[name];const i=old?list.indexOf(old):-1;if(i>=0)list[i]=w;else list.push(w);save(old?'고쳤어요':'단어를 넣었어요');book(name)};
+ if(old)g('dl').onclick=()=>confirmDlg(`‘${old.en}’을(를) 지울까요?`,'지우기',()=>{books[name]=books[name].filter(x=>x!==old);save('단어를 지웠어요');book(name)});window.scrollTo(0,0)}
+function check(w,name,old){
+ if(!w.en)return'영어 단어를 넣어 주세요';if(!/^[A-Za-z][A-Za-z '\-.]*$/.test(w.en))return'영어 단어는 영어 글자로만 써 주세요';
+ if(!w.ko)return'뜻을 넣어 주세요';if(!w.pron)return'한글 발음을 넣어 주세요';
+ if(books[name].some(x=>x!==old&&x.en.toLowerCase()===w.en.toLowerCase()))return'이 단어장에 이미 있는 단어예요';
+ for(let i=0;i<3;i++){const[s,k]=w.s[i];if(!s||!k)return`예문 ${i+1}과 해석을 모두 넣어 주세요`;if(!hlRe(w.en).test(s))return`예문 ${i+1}에 ‘${w.en}’이(가) 들어가야 해요`}
+ return''}
+function dlg(html,bind){const o=document.createElement('div');o.className='ov';o.innerHTML=`<div class="dlg">${html}</div>`;document.body.appendChild(o);const close=()=>o.remove();o.onclick=e=>{if(e.target===o)close()};bind(o,close)}
+function nameDlg(title,val,ok){dlg(`<b style="font-size:18px">${title}</b><input class="in" id="nn" value="${esc(val)}" placeholder="단어장 이름"><div id="ne"></div><div class="row"><button class="btn" id="c">취소</button><button class="btn p" id="o">확인</button></div>`,(o,close)=>{
+ const i=o.querySelector('#nn');i.focus();o.querySelector('#c').onclick=close;
+ const go=()=>{const n=i.value.trim();const e=!n?'이름을 넣어 주세요':/[\t\n]/.test(n)?'쓸 수 없는 글자가 있어요':n.length>20?'이름은 20글자까지예요':(n!==val&&books[n])?'같은 이름의 단어장이 있어요':'';
+  if(e){o.querySelector('#ne').innerHTML=`<div class="err">${e}</div>`;return}close();if(n!==val)ok(n)};
+ o.querySelector('#o').onclick=go;i.onkeydown=e=>{if(e.key==='Enter')go()}})}
+function confirmDlg(msg,okText,ok){dlg(`<b style="font-size:17px">${esc(msg)}</b><div class="row"><button class="btn" id="c">취소</button><button class="btn d" id="o">${okText}</button></div>`,(o,close)=>{o.querySelector('#c').onclick=close;o.querySelector('#o').onclick=()=>{close();ok()}})}
+const DEMO=[['apple','사과','애p을',['I eat an apple every day.','나는 매일 사과를 먹어요.'],['This apple is sweet.','이 사과는 달아요.'],['Can I have an apple?','사과 하나 먹어도 돼요?']],
+ ['orange','오렌지','오린지',['I like orange juice.','나는 오렌지 주스를 좋아해요.'],['This orange is big.','이 오렌지는 커요.'],['Peel the orange.','오렌지 껍질을 까세요.']],
+ ['school','학교','스쿨',['I go to school by bus.','나는 버스로 학교에 가요.'],['Our school is big.','우리 학교는 커요.'],['School starts at nine.','학교는 9시에 시작해요.']]];
+window.teacherAPI={reset(){q='';home()},home(){q='';home()},
+ demoFill(){books=P.get();let name=Object.keys(books)[0];if(!name){books['우리 반 단어']=[];P.set(books);name='우리 반 단어'}
+  const d=DEMO.find(x=>!books[name].some(w=>w.en===x[0]))||DEMO[0];q='';edit(name,null);
+  const set=(id,val)=>{const e=v.querySelector('#'+id);if(e){e.value=val;e.dispatchEvent(new Event('input'))}};
+  set('en',d[0]);set('ko',d[1]);set('pr',d[2]);[0,1,2].forEach(i=>{set('s'+i,d[3+i][0]);set('k'+i,d[3+i][1])});return d[0]},
+ demoSave(){const b=v.querySelector('#sv');if(b){b.click();return true}return false}};
+home();
+}
+</script></body></html>
