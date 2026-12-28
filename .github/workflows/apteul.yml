@@ -30,7 +30,8 @@ jobs:
           sudo apt-get install -y -q wireguard-tools
           umask 077; wg genkey | tee s | wg pubkey > sp; wg genkey | tee c | wg pubkey > cp
           sudo ip link add wg0 type wireguard && sudo ip addr add 10.66.0.1/24 dev wg0
-          sudo wg set wg0 listen-port 51820 private-key s peer "$(cat cp)" allowed-ips 10.66.0.2/32 && sudo ip link set wg0 up
+          sudo wg set wg0 listen-port 51820 private-key /dev/stdin peer "$(cat cp)" allowed-ips 10.66.0.2/32 < s
+          sudo ip link set wg0 up; sudo wg show; sudo wg show wg0 listen-port | grep -q 51820
           printf '[Interface]\n# 시험\nPrivateKey = %s\nAddress = 10.66.0.2/32\nDNS = 10.66.0.1\n\n[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = 10.0.2.2:51820\n' "$(cat c)" "$(cat sp)" > wg.conf
           python3 -c "import PIL" || pip install -q pillow
           nohup python3 apteul/test/site.py > site.log 2>&1 &
