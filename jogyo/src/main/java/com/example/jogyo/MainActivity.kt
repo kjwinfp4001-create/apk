@@ -29,6 +29,13 @@ class MainActivity : Activity() {
     private var song: Uri? = null
     private var player: MediaPlayer? = null
     @Volatile private var halt = false
+    /** 말하기 AI 는 한 번 켜면 3분 동안 켜 두고, 안 쓰거나 메모리가 모자라면 내려놓음 (job 줄에서만 만짐) */
+    private var talker: Talker? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private val rest = Runnable { dropTalker() }
+    private fun dropTalker() { if (!job.isShutdown) job.execute { talker?.close(); talker = null } }
+    private val threads get() = Runtime.getRuntime().availableProcessors().let { if (it >= 6) 4 else (it - 1).coerceAtLeast(2) }
+    override fun onTrimMemory(level: Int) { super.onTrimMemory(level); @Suppress("DEPRECATION") if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_MODERATE) dropTalker() }
     @Volatile private var taking = false
     private val take get() = File(filesDir, "take.wav")
     private val pack by lazy { Pack(File(filesDir, "talk")) }
@@ -46,7 +53,7 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 30) window.setDecorFitsSystemWindows(false)
         web.addJavascriptInterface(Js(), "A"); web.loadUrl("file:///android_asset/index.html")
     }
-    override fun onDestroy() { recording = false; taking = false; halt = true; engine?.stop = true; stopPlay(); job.shutdown(); super.onDestroy() }
+    override fun onDestroy() { recording = false; taking = false; halt = true; engine?.stop = true; stopPlay(); ui.removeCallbacks(rest); job.execute { talker?.close(); talker = null }; job.shutdown(); super.onDestroy() }
     fun ev(n: String, vararg p: Pair<String, Any?>) { val o = JSONObject(); o.put("n", n); p.forEach { o.put(it.first, it.second) }; runOnUiThread { if (!isDestroyed) web.evaluateJavascript("ev($o)", null) } }
     private fun name(u: Uri) = try { contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (_: Exception) { null } ?: "고른 파일"
     private fun state() { ev("state", "me" to if (me.exists()) prefs.getString("me", "저장된 내 목소리") else null, "song" to song?.let { name(it) }, "hasSong" to File(filesDir, "song.wav").exists(), "take" to if (take.exists()) (take.length() - 44) / 88200 else 0, "takeSong" to prefs.getString("takeSong", ""), "busy" to busy, "pack" to pack.ready(), "packMb" to pack.leftMb(),
@@ -54,11 +61,13 @@ class MainActivity : Activity() {
 
     private fun talks() = (filesDir.listFiles { f -> f.name.startsWith("talk_") } ?: emptyArray()).sortedByDescending { it.name }
 
-    fun newEngine() = Engine({ n -> assets.openFd(n).use { f -> f.createInputStream().channel.use { it.map(FileChannel.MapMode.READ_ONLY, f.startOffset, f.length) } } }, Runtime.getRuntime().availableProcessors().coerceIn(2, 5))
+    fun newEngine() = Engine({ n -> assets.openFd(n).use { f -> f.createInputStream().channel.use { it.map(FileChannel.MapMode.READ_ONLY, f.startOffset, f.length) } } }, threads)
     private fun work(kind: String, f: ((String, Float) -> Unit) -> Unit) {
         if (busy || recording || taking) return; busy = true; halt = false
         runOnUiThread { stopPlay(); window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); try { startForegroundService(Intent(this, WorkService::class.java)) } catch (_: Exception) {} }
         job.execute {
+            android.os.Process.setThreadPriority(6) // 화면이 먼저 움직이게 양보
+            if (kind != "talk") { talker?.close(); talker = null }
             var last = 0L; var lm = ""; val t0 = SystemClock.elapsedRealtime()
             val say = { m: String, p: Float -> val t = SystemClock.elapsedRealtime(); if (m != lm || t - last > 150) { last = t; lm = m; ev("prog", "m" to m, "p" to p) } }
             val err = try { f(say); null } catch (e: Engine.Stopped) { "멈췄어." } catch (e: OutOfMemoryError) { "메모리가 모자라. 더 짧은 노래로 해 줘." } catch (e: Throwable) { android.util.Log.e("jogyo", "실패", e); if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "실패했어." else "실패: ${e.javaClass.simpleName} ${e.message}" }
@@ -81,7 +90,7 @@ class MainActivity : Activity() {
             Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), 4).use { l -> for (q in c.indices) { if (halt) throw Engine.Stopped(); val i = (nth + q).mod(c.size); val z = cut(c[i]); val w = l.text(z, Talker.SR); val n = w.count { it in '가'..'힣' }; android.util.Log.i("jogyo", "받아쓰기 $i ${z.size / Talker.SR}초 글자 $n"); if (n >= z.size / Talker.SR * 2) { best = z; t = w; at = i; break }; say("뭐라고 했는지 받아 적는 중", (q + 1f) / c.size) } }
             require(best.isNotEmpty()) { "한국말이 또렷하게 들리는 부분이 없어. 반주나 잡음이 없는 파일로 해 줘." }
         }
-        require(best.size > Talker.SR * 3) { "3초 넘게 또렷하게 말해 줘." }; Dsp.writeWav(style(k), listOf(best), Talker.SR); prefs.edit().putString("style$k", t.trim()).putInt("nth$k", at).putInt("parts$k", if (text != null) 0 else c.size).apply()
+        require(best.size > Talker.SR * 3) { "3초 넘게 또렷하게 말해 줘." }; File(filesDir, "style$k.wav.ctx").delete(); Dsp.writeWav(style(k), listOf(best), Talker.SR); prefs.edit().putString("style$k", t.trim()).putInt("nth$k", at).putInt("parts$k", if (text != null) 0 else c.size).apply()
         if (text == null && c.size > 1) { if (nth == 0) Dsp.writeWav(long(k), listOf(y), Talker.SR) } else long(k).delete()
     }
     private fun song44(u: Uri, say: (String, Float) -> Unit): List<FloatArray> = Media.decode(this, u, 360) { say("노래 읽는 중", it) }.let { (c, s) -> if (s == 44100) c else c.map { x -> Dsp.resample(x, s, 44100) } }
@@ -95,8 +104,9 @@ class MainActivity : Activity() {
         val lag = e.duet(c[0], c[1], Dsp.readWav(take).first[0], o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); Dsp.writeWav(out, c, 44100)
     }
     fun makeTalk(text: String, k: Int, temp: Float, out: File, say: (String, Float) -> Unit) {
-        check(style(k).exists()) { "먼저 이 말투로 녹음해 줘." }; require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; pack.fetch({ halt }, say); say("AI 켜는 중", 0f)
-        Talker(pack.dir, Runtime.getRuntime().availableProcessors().coerceIn(2, 4)).use { Dsp.writeWav(out, listOf(it.talk(text, style(k), prefs.getString("style$k", "")!!, temp, { halt }, say) {}), Talker.SR) }
+        check(style(k).exists()) { "먼저 이 말투로 녹음해 줘." }; require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; pack.fetch({ halt }, say); if (talker == null) say("AI 켜는 중", 0f)
+        val t = talker ?: Talker(pack.dir, threads).also { talker = it }; val g = SystemClock.elapsedRealtime()
+        try { Dsp.writeWav(out, listOf(t.talk(text, style(k), prefs.getString("style$k", "")!!, temp, { halt }, say)), Talker.SR) } finally { ui.removeCallbacks(rest); ui.postDelayed(rest, 180_000) }; android.util.Log.i("jogyo", "말하기 ${SystemClock.elapsedRealtime() - g}ms")
     }
     private fun stopPlay() { player?.release(); player = null; ev("play", "on" to false) }
     /** 마이크 → 44100Hz. more() 가 false 거나 maxSec 이 되면 끝 */

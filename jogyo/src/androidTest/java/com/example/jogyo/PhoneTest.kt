@@ -33,6 +33,8 @@ class PhoneTest {
     @Test fun d_long() {
         val a = open(); val (x, sr) = Media.decode(c, Uri.fromFile(put("long.mp3")), 600) {}; log("long file ${x[0].size / sr}s"); var t = System.currentTimeMillis()
         for (n in 0..1) { a.setStyle(1, x[0], sr, null, n) { _, _ -> }; val f = File(c.filesDir, "style1.wav"); val w = c.getSharedPreferences("s", 0).getString("style1", "")!!; log("part $n ${(f.length() - 44) / 48000f}s took ${(System.currentTimeMillis() - t) / 1000}s text $w"); t = System.currentTimeMillis(); check((f.length() - 44) / 48000 in 4..14 && w.length > 8) }
+        fun mem() = android.os.Debug.MemoryInfo().also { android.os.Debug.getMemoryInfo(it) }.let { "native ${it.nativePss / 1024}MB total ${it.totalPss / 1024}MB" }
+        log("before talk ${mem()}"); for (q in 0..1) { t = System.currentTimeMillis(); a.makeTalk("내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.", 0, .8f, File(c.filesDir, "talk_test3.wav")) { _, _ -> }; log("talk again $q ${System.currentTimeMillis() - t}ms ${mem()}") }
         a.makeTalk("오늘 점심에는 뭐 먹을까요?", 1, .8f, File(c.filesDir, "talk_test2.wav")) { _, _ -> }
         a.runOnUiThread { a.web.reload() }; Thread.sleep(2000)
     }

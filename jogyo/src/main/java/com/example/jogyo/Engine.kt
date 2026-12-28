@@ -10,7 +10,7 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
     var stop = false
     class Stopped : Exception("멈춤")
     private val env = OrtEnvironment.getEnvironment()
-    private fun open(name: String) = OrtSession.SessionOptions().use { o -> o.setIntraOpNumThreads(threads); o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT); env.createSession(model(name), o) }
+    private fun open(name: String) = OrtSession.SessionOptions().use { o -> o.setIntraOpNumThreads(threads); o.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT); o.addConfigEntry("session.intra_op.allow_spinning", "0"); env.createSession(model(name), o) }
     private fun t(d: FloatArray, vararg s: Long) = OnnxTensor.createTensor(env, FloatBuffer.wrap(d), s)
     private fun check() { if (stop) throw Stopped() }
 
