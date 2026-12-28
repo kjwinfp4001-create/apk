@@ -5,7 +5,7 @@ plugins {
 android {
     namespace = "com.example.infiniteplay"
     compileSdk = 34
-    System.getenv("ANDROID_NDK_HOME")?.let { ndkPath = it }
+    System.getenv("ANDROID_NDK_HOME")?.let { ndkVersion = File(it).name }
     defaultConfig {
         applicationId = "com.example.infiniteplay"
         minSdk = 29
