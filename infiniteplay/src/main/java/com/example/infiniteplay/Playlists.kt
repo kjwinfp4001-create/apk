@@ -309,7 +309,7 @@ class Playlists(private val a: MainActivity) {
     private fun menu(p: Plist) {
         AlertDialog.Builder(a).setTitle(p.name).setItems(arrayOf("이름·곡 바꾸기", "재생목록 지우기")) { _, i ->
             if (i == 0) openEdit(p.id)
-            else AlertDialog.Builder(a).setTitle("\"${p.name}\" 지울까?").setMessage("파일은 그대로 남아요")
+            else AlertDialog.Builder(a).setTitle("\"${p.name}\" 지울까요?").setMessage("파일은 그대로 남아요")
                 .setPositiveButton("지우기") { _, _ -> Store.dropPlist(p.id) }
                 .setNegativeButton("취소", null).show()
         }.setNegativeButton("닫기", null).show()
@@ -318,7 +318,7 @@ class Playlists(private val a: MainActivity) {
     /** '전체 파일'에서 꾹 눌러 바로 담기 */
     fun askAdd(s: Item) {
         val all = Store.plists()
-        AlertDialog.Builder(a).setTitle("어디에 담을까?").setItems((all.map { it.name } + "새 재생목록").toTypedArray()) { _, i ->
+        AlertDialog.Builder(a).setTitle("어디에 담을까요?").setItems((all.map { it.name } + "새 재생목록").toTypedArray()) { _, i ->
             val p = all.getOrNull(i)
             when {
                 p == null -> openEdit(null, listOf(s.id))

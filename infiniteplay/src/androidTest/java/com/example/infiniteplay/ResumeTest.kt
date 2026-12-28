@@ -88,7 +88,7 @@ class ResumeTest : Phone() {
         // 5) 재생목록 지우기, 듣던 파일까지 전부 빼기
         ui { a.openList(true) }
         until(15, "다시 연결") { a.ctl != null }
-        ui { a.resume(id) }
+        ui { if (!a.going()) a.resume(id) } // 앞 시험부터 듣던 중이면 그대로
         until(10, "재생") { a.ctl!!.isPlaying }
         assertTrue(tap(By.desc("삭제"), 10) && tap(By.text("밤에 듣기"), 10) && tap(By.text("1개 삭제"), 10) && tap(By.text("지우기"), 10))
         until(5, "재생목록 지우기") { Store.plists().isEmpty() && a.ctl!!.mediaItemCount == 0 }

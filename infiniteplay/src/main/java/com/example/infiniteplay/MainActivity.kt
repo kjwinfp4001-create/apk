@@ -382,7 +382,7 @@ class MainActivity : Activity() {
         when {
             c.isEmpty() -> say("지울 것을 고르세요")
             pl.one.visibility == View.VISIBLE -> { pl.dropSongs(c); endCut() }
-            mine -> AlertDialog.Builder(this).setTitle("재생목록 ${c.size}개 지울까?").setMessage("파일은 그대로 남아요")
+            mine -> AlertDialog.Builder(this).setTitle("재생목록 ${c.size}개 지울까요?").setMessage("파일은 그대로 남아요")
                 .setPositiveButton("지우기") { _, _ -> cut = null; c.forEach { Store.dropPlist(it) }; refresh() }
                 .setNegativeButton("취소", null).show()
             else -> askFiles(Store.ordered().filter { it.id in c })
@@ -396,7 +396,7 @@ class MainActivity : Activity() {
             when {
                 i == 0 -> drop(list)
                 own.isEmpty() -> askSystem(other)
-                else -> AlertDialog.Builder(this).setTitle("폰에서 지울까?").setMessage("$name\n되돌릴 수 없어요")
+                else -> AlertDialog.Builder(this).setTitle("폰에서 지울까요?").setMessage("$name\n되돌릴 수 없어요")
                     .setPositiveButton("삭제") { _, _ ->
                         val app = applicationContext
                         thread {
