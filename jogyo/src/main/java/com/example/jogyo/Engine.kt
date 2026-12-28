@@ -63,7 +63,7 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         val f = if (calm > 0) Dsp.calm(f0, calm, 5, 3) else f0; val k = java.io.File(keep, "$tag-$up"); keep.listFiles { q -> q.isDirectory && q.name != k.name }?.forEach { it.deleteRecursively() }; k.mkdirs()
         val y = singer.sing(x, f, me24, up, k, say); say("합치는 중", .5f); val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f)
         val out = listOf(l, r); for (ch in 0..1) { val o = out[ch]; val wet = if (acapella) null else Dsp.reverb(z, 44100, ch); for (i in o.indices) o[i] = (if (acapella) 0f else o[i] - vo[ch][i]) + z[i] + (if (wet != null) .08f * wet[i] else 0f) }
-        val pk = out.maxOf { q -> q.maxOf { abs(it) } }; if (pk > .98f) for (q in out) for (i in q.indices) q[i] *= .98f / pk
+        Dsp.limit(out, 44100)
         k.deleteRecursively(); say("합치는 중", 1f); return out
     }
     /**
@@ -82,7 +82,7 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         // 내 목소리를 노래 시간에 맞춰 놓고, 크기를 원곡 목소리에 맞춤 → 반주와의 비율이 원곡과 같음
         val off = lag * 220; val lead = FloatArray(l.size) { (vo[0][it] + vo[1][it]) / 2 }; val mine = Dsp.follow(FloatArray(l.size) { hp.getOrElse(it + off) { 0f } }, lead, 44100, .8f)
         for (ch in 0..1) { val x = if (ch == 0) l else r; val wet = if (reverb > 0) Dsp.reverb(mine, 44100, ch) else null; for (i in x.indices) x[i] = x[i] - vo[ch][i] + mine[i] + (if (wet != null) reverb * wet[i] else 0f) }
-        val pk = max(l.maxOf { abs(it) }, r.maxOf { abs(it) }); if (pk > .98f) for (q in listOf(l, r)) for (i in q.indices) q[i] *= .98f / pk
+        Dsp.limit(listOf(l, r), 44100)
         say("합치는 중", 1f); return lag * .005f
     }
     companion object { const val SR = 22050 }

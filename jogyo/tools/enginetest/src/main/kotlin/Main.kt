@@ -20,7 +20,7 @@ fun main(a:Array<String>){
   for(mix in listOf(false,true)){if(mix&&System.getenv("NOMIX")!=null)break;val keep=File("keep_$mix").also{it.deleteRecursively()};var last="";var t0=System.currentTimeMillis();val s0=t0;val log=StringBuilder()
     val S=Singer(File(M),4){false};val L=FloatArray(n){vox[it]+if(mix)acc[it] else 0f};val o=E.song(L,L.copyOf(),me,!mix,0,0f,S,keep,"t"){m,_->if(m!=last){log.append(" $last ${(System.currentTimeMillis()-t0)/100/10.0}");t0=System.currentTimeMillis();last=m}}
     println("앱엔진 ${a[2]}${if(mix) " 섞음" else ""} 노래 ${n/44100}초 → ${(System.currentTimeMillis()-s0)/1000}초:$log")
-    val v=if(mix){val q=Dsp.readWav(File(keep,"vo.wav")).first;val w=FloatArray(n){(q[0][it]+q[1][it])/2};println("앱엔진 분리 뒤 SDR %.1f".format(sdr(vox,w)));FloatArray(n){o[0][it]-(vox[it]+acc[it]-w[it])}} else o[0]
+    val v=if(mix){val q=Dsp.readWav(File(keep,"vo.wav")).first;val w=FloatArray(n){(q[0][it]+q[1][it])/2};println("앱엔진 분리 뒤 SDR %.1f".format(sdr(vox,w)));val ac=FloatArray(n){vox[it]+acc[it]-w[it]};println("앱엔진 전체 크기 섞기 전후 %.1fdB".format(20*log10(sqrt(o[0].sumOf{(it*it).toDouble()}/L.sumOf{(it*it).toDouble()}))));FloatArray(n){val s=it/11025*11025;s.toFloat()}.let{_->val v=FloatArray(n);var s=0;while(s<n){val e=min(n,s+11025);var p=0.0;var q=1e-9;for(i in s until e){p+=o[0][i]*ac[i];q+=ac[i]*ac[i]};val g=(p/q).coerceIn(.5,1.0).toFloat();for(i in s until e)v[i]=(o[0][i]-g*ac[i])/g;s=e};v}} else o[0]
     println("앱엔진 크기 ${a[2]}: "+level(vox,v));Dsp.writeWav(File(out,a[2].replaceFirst("_",(if(mix)"섞음" else "")+"_")+".wav"),listOf(v),44100);if(mix)Dsp.writeWav(File(out,"mix.wav"),o,44100)}
   println("앱엔진 메모리 "+File("/proc/self/status").readLines().filter{it.startsWith("VmHWM")||it.startsWith("RssAnon")}.joinToString(" "))
 }

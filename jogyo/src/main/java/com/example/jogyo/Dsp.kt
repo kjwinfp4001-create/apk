@@ -180,6 +180,16 @@ object Dsp {
         return FloatArray(y.size) { val q = it.toFloat() / hop; val i = min(q.toInt(), n - 1); val j = min(i + 1, n - 1); val f = q - q.toInt(); y[it] * (gs[i] * (1 - f) + gs[j] * f) }
     }
 
+    /** 넘치는 순간만 부드럽게 줄임(양쪽·목소리·반주 똑같이) → 전체 크기와 비율이 그대로 */
+    fun limit(ch: List<FloatArray>, sr: Int, top: Float = .98f) {
+        val h = sr / 400; val n = ch[0].size; val T = n / h + 1; val g = FloatArray(T) { 1f }
+        for (x in ch) for (i in x.indices) { val a = abs(x[i]); if (a > top) { val t = i / h; if (top / a < g[t]) g[t] = top / a } }
+        val m = FloatArray(T) { t -> var v = 1f; for (k in max(0, t - 5)..min(T - 1, t + 5)) if (g[k] < v) v = g[k]; v } // 앞뒤 12ms 를 미리 보고
+        for (t in 1 until T) m[t] = min(m[t], m[t - 1] + (1 - m[t - 1]) * .04f) // 천천히 돌아옴
+        val s = FloatArray(T) { t -> var v = 0f; for (k in t - 4..t + 4) v += m[k.coerceIn(0, T - 1)]; v / 9 }
+        for (x in ch) for (i in x.indices) { val t = i / h; val f = (i - t * h) / h.toFloat(); x[i] = (x[i] * (s[t] * (1 - f) + s[min(t + 1, T - 1)] * f)).coerceIn(-1f, 1f) }
+    }
+
     /** 소리 있는 곳의 평균 음색(대역별 세기, dB) */
     fun tone(x: FloatArray, sr: Int): FloatArray {
         val n = 1024; val f = Fft(n); val w = hann(n); val re = FloatArray(n); val im = FloatArray(n); val e = rms(x, 512); val th = pct(e, .95) * .15f; val s = DoubleArray(n / 2 + 1); var c = 0
