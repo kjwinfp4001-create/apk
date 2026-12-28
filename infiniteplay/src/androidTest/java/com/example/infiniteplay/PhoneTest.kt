@@ -64,7 +64,8 @@ class PhoneTest {
 
         // 1) 파일 창에서 진짜로 골라 넣기
         val d = UiDevice.getInstance(ins)
-        d.findObject(By.text("파일 추가")).click()
+        d.findObject(By.text("Wait"))?.click() // 에뮬레이터가 느릴 때 뜨는 창
+        d.wait(Until.findObject(By.text("파일 추가")), 15000).click()
         val f = d.wait(Until.findObject(By.textStartsWith("picked")), 20000)
         shot("1-picker")
         assertTrue("파일 창에 파일이 안 보임", f != null)

@@ -1,10 +1,13 @@
 #!/bin/bash
 # 에뮬레이터에서 앱을 깔고 PhoneTest를 돌린 뒤 화면 사진을 꺼낸다
 P=com.example.infiniteplay
+adb shell settings put global hide_error_dialogs 1
 adb install -r -g InfinitePlay.apk
 adb install -r -t test.apk
 adb push infiniteplay/src/androidTest/assets/a.mp3 /sdcard/Download/picked.mp3
 adb shell content call --uri content://media --method scan_file --arg /sdcard/Download/picked.mp3
+sleep 25
+adb shell am force-stop com.google.android.apps.nexuslauncher
 adb logcat -c
 adb shell am instrument -w $P.test/androidx.test.runner.AndroidJUnitRunner | tee result.txt
 mkdir -p shots
