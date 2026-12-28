@@ -5,6 +5,7 @@ fun mono(p:String,sr:Int):FloatArray{val(c,s)=Dsp.readWav(File(p));return Dsp.re
 fun cos(a:FloatArray,b:FloatArray):Float{var x=0f;var y=0f;var z=0f;for(i in a.indices){x+=a[i]*b[i];y+=a[i]*a[i];z+=b[i]*b[i]};return x/sqrt(y*z)}
 fun sdr(a:FloatArray,b:FloatArray):Double{var s=0.0;var n=1e-9;for(i in a.indices){s+=a[i]*a[i];n+=(a[i]-b[i]).pow(2)};return 10*log10(s/n)}
 fun main(a:Array<String>){
+  if(System.getenv("LISTEN")!=null){val m=System.getenv("M");Listener(File("$m/listen.onnx"),File("$m/listen-tokens.txt"),4).use{l->for(p in a){val(c,sr)=Dsp.readWav(File(p));val t0=System.currentTimeMillis();if(c[0].size<sr*14)println("듣기 $p | "+l.text(c[0],sr)+" | ${System.currentTimeMillis()-t0}ms") else for((i,r) in Listener.pick(c[0],sr,3).withIndex()){val z=c[0].copyOfRange(r[0],r[1]);println("듣기 고른 부분 $p $i ${r[0]/sr}~${r[1]/sr}초/${c[0].size/sr}초 | "+l.text(z,sr));Dsp.writeWav(File("cut_"+File(p).nameWithoutExtension+"_$i.wav"),listOf(z),sr)}}};return}
   // FFT 확인
   val f=Dsp.Fft(4096);val x=FloatArray(4096){sin(2*PI*37*it/4096).toFloat()};f.forward(x,FloatArray(4096));println("fft "+x.maxOf{abs(it)})
   val E=Engine({n->java.io.RandomAccessFile(System.getenv("M")+"/"+n,"r").channel.let{it.map(java.nio.channels.FileChannel.MapMode.READ_ONLY,0,it.size())}},4);val out=File(System.getenv("OUT")).also{it.mkdirs()}

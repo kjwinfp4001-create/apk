@@ -5,10 +5,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
-/** 말하기 AI 파일을 처음 한 번만 받음. 끊기면 이어 받고, 다 받으면 SHA-256 으로 확인 */
-class Pack(val dir: File) {
+/** AI 파일을 처음 한 번만 받음. 끊기면 이어 받고, 다 받으면 SHA-256 으로 확인 */
+class Pack(val dir: File, ears: Boolean = false) {
     private class F(val url: String, val name: String, val size: Long, val sha: String)
-    private val files = listOf(
+    private val files = if (ears) listOf(F("listen.onnx", "listen.onnx", BuildConfig.LISTEN_SIZE, BuildConfig.LISTEN_SHA), F("listen-tokens.txt", "listen-tokens.txt", BuildConfig.TOKENS_SIZE, BuildConfig.TOKENS_SHA)) else listOf(
         F(BuildConfig.TALK_FILE, "qwen3-tts-0.6b-q8_0.gguf", BuildConfig.TALK_SIZE, BuildConfig.TALK_SHA),
         F("talk-codec.gguf", "qwen3-tts-tokenizer-f16.gguf", BuildConfig.CODEC_SIZE, BuildConfig.CODEC_SHA))
     private fun ok(f: F) = File(dir, f.name).length() == f.size
@@ -16,7 +16,7 @@ class Pack(val dir: File) {
     fun leftMb() = files.filter { !ok(it) }.sumOf { it.size - File(dir, it.name + ".part").length() } / 1_000_000
     fun fetch(stop: () -> Boolean, say: (String, Float) -> Unit) {
         if (ready()) return; dir.mkdirs(); val all = files.sumOf { it.size }
-        check(dir.usableSpace > leftMb() * 1_000_000 + 300_000_000) { "저장 공간이 모자라. ${leftMb() / 1000 + 1}GB 넘게 비워 줘." }
+        check(dir.usableSpace > leftMb() * 1_000_000 + 300_000_000) { "저장 공간이 모자라. ${leftMb() + 300}MB 넘게 비워 줘." }
         for (f in files) { if (ok(f)) continue; val p = File(dir, f.name + ".part"); var tries = 0
             while (p.length() < f.size) {
                 try {

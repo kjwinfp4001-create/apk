@@ -30,4 +30,10 @@ class PhoneTest {
         val out = File(c.filesDir, "talk_test.wav"); var t = 0L; var last = ""; a.makeTalk("안녕하세요. 오늘 점심에는 뭐 먹을까요?", 0, .8f, out) { m, p -> if (m != last) { last = m; t = System.currentTimeMillis(); log("step $m $p") } }
         val r = Dsp.readWav(out); val s = r.first[0].size / 24000f; val m = Dsp.rms(r.first[0], 2400).maxOf { it }; log("talk ${s}s took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(s in 1.2f..9f && m > .02f)
     }
+    @Test fun d_long() {
+        val a = open(); val (x, sr) = Media.decode(c, Uri.fromFile(put("long.mp3")), 600) {}; log("long file ${x[0].size / sr}s"); var t = System.currentTimeMillis()
+        for (n in 0..1) { a.setStyle(1, x[0], sr, null, n) { _, _ -> }; val f = File(c.filesDir, "style1.wav"); val w = c.getSharedPreferences("s", 0).getString("style1", "")!!; log("part $n ${(f.length() - 44) / 48000f}s took ${(System.currentTimeMillis() - t) / 1000}s text $w"); t = System.currentTimeMillis(); check((f.length() - 44) / 48000 in 4..14 && w.length > 8) }
+        a.makeTalk("오늘 점심에는 뭐 먹을까요?", 1, .8f, File(c.filesDir, "talk_test2.wav")) { _, _ -> }
+        a.runOnUiThread { a.web.reload() }; Thread.sleep(2000)
+    }
 }

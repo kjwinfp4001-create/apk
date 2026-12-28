@@ -2,7 +2,7 @@ name: 자동 조교 AI 시험
 on:
   workflow_dispatch:
   push:
-    paths: ["jogyo/tools/enginetest/**", "jogyo/src/main/java/com/example/jogyo/Dsp.kt", "jogyo/src/main/java/com/example/jogyo/Engine.kt", ".github/workflows/jogyo-test.yml"]
+    paths: ["jogyo/tools/enginetest/**", "jogyo/src/main/java/com/example/jogyo/Dsp.kt", "jogyo/src/main/java/com/example/jogyo/Engine.kt", "jogyo/src/main/java/com/example/jogyo/Listener.kt", ".github/workflows/jogyo-test.yml"]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,12 +16,9 @@ jobs:
         with: { python-version: "3.11" }
       - run: |
           set -o pipefail
-          mkdir -p w/m w/out; cd w
-          for f in se conv sep; do curl -fsSL -o m/$f.onnx https://github.com/${{ github.repository }}/releases/download/jogyo-models/$f.onnx; done
-          git clone -q --depth 1 https://github.com/Plachtaa/seed-vc
-          sudo apt-get -qq install -y ffmpeg >/dev/null
-          ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/TECHNO*)" -c:a pcm_s16le s1.wav; ffmpeg -loglevel error -i "$(ls seed-vc/examples/source/Wiz*)" -c:a pcm_s16le s2.wav
-          for i in 1 2 3 4; do ffmpeg -loglevel error -i seed-vc/examples/reference/s${i}p1.wav -c:a pcm_s16le r$i.wav; done
-          gradle -q -p ../jogyo/tools/enginetest installDist
-          export DUET=1 M=$PWD/m OUT=$PWD/out
-          for k in "s1 r1" "s2 r3"; do set -- $k; echo "== $k"; ../jogyo/tools/enginetest/build/install/t/bin/t $1.wav $2.wav 0 _$1$2; done
+          mkdir -p w/m w/out; cd w; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q datasets soundfile librosa openai-whisper; sudo apt-get -qq install -y ffmpeg >/dev/null
+          for f in listen.onnx listen-tokens.txt; do curl -fsSL -o m/$f https://github.com/${{ github.repository }}/releases/download/jogyo-talk/$f; done
+          python ../jogyo/tools/exp/refs.py
+          gradle -q -p ../jogyo/tools/enginetest installDist; export LISTEN=1 M=$PWD/m
+          ../jogyo/tools/enginetest/build/install/t/bin/t k0.wav k1.wav k2.wav k3.wav long0.wav long1.wav long2.wav long3.wav
+          python -c "import whisper,glob;m=whisper.load_model('medium');[print('듣기 위스퍼', f, m.transcribe(f, language='ko', fp16=False)['text']) for f in sorted(glob.glob('cut_*.wav'))]"

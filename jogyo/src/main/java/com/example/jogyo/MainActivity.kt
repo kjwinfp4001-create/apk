@@ -32,6 +32,8 @@ class MainActivity : Activity() {
     @Volatile private var taking = false
     private val take get() = File(filesDir, "take.wav")
     private val pack by lazy { Pack(File(filesDir, "talk")) }
+    private val ears by lazy { Pack(File(filesDir, "ears"), true) }
+    private fun long(k: Int) = File(filesDir, "long$k.wav")
     private fun style(k: Int) = File(filesDir, "style$k.wav")
     private val prefs by lazy { getSharedPreferences("s", 0) }
     private val me get() = File(filesDir, "me.wav")
@@ -48,7 +50,7 @@ class MainActivity : Activity() {
     fun ev(n: String, vararg p: Pair<String, Any?>) { val o = JSONObject(); o.put("n", n); p.forEach { o.put(it.first, it.second) }; runOnUiThread { if (!isDestroyed) web.evaluateJavascript("ev($o)", null) } }
     private fun name(u: Uri) = try { contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } } catch (_: Exception) { null } ?: "고른 파일"
     private fun state() { ev("state", "me" to if (me.exists()) prefs.getString("me", "저장된 내 목소리") else null, "song" to song?.let { name(it) }, "hasSong" to File(filesDir, "song.wav").exists(), "take" to if (take.exists()) (take.length() - 44) / 88200 else 0, "takeSong" to prefs.getString("takeSong", ""), "busy" to busy, "pack" to pack.ready(), "packMb" to pack.leftMb(),
-        "styles" to JSONArray((0..2).map { if (style(it).exists()) (style(it).length() - 44) / 48000 else 0 }), "talks" to JSONArray(talks().map { JSONObject().put("id", it.nameWithoutExtension).put("t", prefs.getString(it.nameWithoutExtension, "")) })) }
+        "styles" to JSONArray((0..2).map { if (style(it).exists()) (style(it).length() - 44) / 48000 else 0 }), "texts" to JSONArray((0..2).map { prefs.getString("style$it", "") }), "parts" to JSONArray((0..2).map { if (long(it).exists()) prefs.getInt("parts$it", 0) else 0 }), "nths" to JSONArray((0..2).map { prefs.getInt("nth$it", 0) }), "earsMb" to if (ears.ready()) 0 else ears.leftMb(), "talks" to JSONArray(talks().map { JSONObject().put("id", it.nameWithoutExtension).put("t", prefs.getString(it.nameWithoutExtension, "")) })) }
 
     private fun talks() = (filesDir.listFiles { f -> f.name.startsWith("talk_") } ?: emptyArray()).sortedByDescending { it.name }
 
@@ -65,15 +67,23 @@ class MainActivity : Activity() {
             ev("done", "k" to kind, "err" to err, "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
         }
     }
-    private fun setMe(x: FloatArray, sr: Int, label: String) { val y = Dsp.resample(x, sr, Engine.SR); require(Dsp.voicedOnly(y, Engine.SR, 60).size > Engine.SR * 3) { "목소리가 3초보다 짧아. 더 길게 해 줘." }; Dsp.writeWav(me, listOf(y), Engine.SR); prefs.edit().putString("me", "$label · ${y.size / Engine.SR}초").apply() }
+    private fun setMe(x: FloatArray, sr: Int, label: String) { val y = Dsp.resample(x, sr, Engine.SR).let { if (it.size > Engine.SR * 60) Dsp.voicedOnly(it, Engine.SR, 60) else it }; require(Dsp.voicedOnly(y, Engine.SR, 60).size > Engine.SR * 3) { "목소리가 3초보다 짧아. 더 길게 해 줘." }; Dsp.writeWav(me, listOf(y), Engine.SR); prefs.edit().putString("me", "$label · ${y.size / Engine.SR}초").apply() }
     /** 노래용 내 목소리. 말투 녹음도 있으면 같이 배움 */
     private fun myVoice(): FloatArray { val f = (listOf(me) + (0..2).map { style(it) }).filter { it.exists() }; check(f.isNotEmpty()) { "먼저 내 목소리를 넣어 줘." }; val x = f.map { val (c, sr) = Dsp.readWav(it); val y = Dsp.resample(c[0], sr, Engine.SR); val p = y.maxOf { v -> kotlin.math.abs(v) }.coerceAtLeast(1e-3f); FloatArray(y.size) { i -> y[i] * .8f / p } }; val z = FloatArray(x.sumOf { it.size }); var n = 0; for (y in x) { y.copyInto(z, n); n += y.size }; return z }
-    private fun setStyle(k: Int, x: FloatArray, sr: Int, text: String) {
-        require(text.count(Char::isLetterOrDigit) >= 5) { "녹음에서 말한 글을 적어 줘." }; val y = Dsp.resample(x, sr, Talker.SR); val h = Talker.SR / 100; val e = Dsp.rms(y, h); val th = maxOf(Dsp.pct(e, .95) * .06f, 1e-3f); val a = maxOf(0, (e.indexOfFirst { it > th } - 10) * h); val b = minOf(y.size, (e.indexOfLast { it > th } + 25) * h)
-        require(b - a > Talker.SR * 3) { "3초 넘게 또렷하게 말해 줘." }; require(b - a < Talker.SR * 20) { "20초보다 짧게 해 줘. 10초쯤이 제일 좋아." }; val z = y.copyOfRange(a, b) + FloatArray(Talker.SR / 4); val p = z.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-3f); for (i in z.indices) z[i] *= .8f / p
-        Dsp.writeWav(style(k), listOf(z), Talker.SR); prefs.edit().putString("style$k", text.trim()).apply()
+    /** 말투 녹음 저장. text 가 null 이면 앱이 받아 적음. 길면 제일 또렷한 10초쯤만 씀. nth = 몇 번째로 좋은 부분 */
+    fun setStyle(k: Int, x: FloatArray, sr: Int, text: String?, nth: Int, say: (String, Float) -> Unit) {
+        val y = if (sr == Talker.SR) x else Dsp.resample(x, sr, Talker.SR); say("좋은 부분 찾는 중", .5f); val c = Listener.pick(y, Talker.SR); require(c.isNotEmpty()) { "말소리를 못 찾았어. 더 크고 또렷한 걸로 해 줘." }
+        fun cut(r: IntArray): FloatArray { val z = y.copyOfRange(r[0], r[1]); val p = z.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-3f); val f = Talker.SR / 200; for (i in z.indices) z[i] *= .8f / p * minOf(1f, i / f.toFloat(), (z.size - 1 - i) / f.toFloat()); return z + FloatArray(Talker.SR / 4) }
+        var best: FloatArray; var t: String; var at = nth.mod(c.size)
+        if (text != null) { best = cut(intArrayOf(c.minOf { it[0] }, c.maxOf { it[1] })); t = text; require(t.count(Char::isLetterOrDigit) >= 5) { "읽을 글을 적어 줘." } }
+        else {
+            ears.fetch({ halt }, say); say("뭐라고 했는지 받아 적는 중", 0f); best = FloatArray(0); t = ""
+            Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), 4).use { l -> for (q in c.indices) { if (halt) throw Engine.Stopped(); val i = (nth + q).mod(c.size); val z = cut(c[i]); val w = l.text(z, Talker.SR); val n = w.count { it in '가'..'힣' }; android.util.Log.i("jogyo", "받아쓰기 $i ${z.size / Talker.SR}초 글자 $n"); if (n >= z.size / Talker.SR * 2) { best = z; t = w; at = i; break }; say("뭐라고 했는지 받아 적는 중", (q + 1f) / c.size) } }
+            require(best.isNotEmpty()) { "한국말이 또렷하게 들리는 부분이 없어. 반주나 잡음이 없는 파일로 해 줘." }
+        }
+        require(best.size > Talker.SR * 3) { "3초 넘게 또렷하게 말해 줘." }; Dsp.writeWav(style(k), listOf(best), Talker.SR); prefs.edit().putString("style$k", t.trim()).putInt("nth$k", at).putInt("parts$k", if (text != null) 0 else c.size).apply()
+        if (text == null && c.size > 1) { if (nth == 0) Dsp.writeWav(long(k), listOf(y), Talker.SR) } else long(k).delete()
     }
-
     private fun song44(u: Uri, say: (String, Float) -> Unit): List<FloatArray> = Media.decode(this, u, 360) { say("노래 읽는 중", it) }.let { (c, s) -> if (s == 44100) c else c.map { x -> Dsp.resample(x, s, 44100) } }
     fun makeSong(u: Uri, o: JSONObject, out: File, say: (String, Float) -> Unit) {
         val v = myVoice(); val c = song44(u, say)
@@ -98,9 +108,9 @@ class MainActivity : Activity() {
     private fun record(k: Int, text: String) {
         if (busy || recording || taking) return; recording = true; stopPlay(); ev("rec", "on" to true, "k" to k, "s" to 0)
         Thread {
-            var err: String? = null
-            try { var x = FloatArray(44100 * 15); var n = 0; mic(if (k < 0) 60 else 22, { recording }, { b, c -> if (n + c > x.size) x = x.copyOf(x.size * 2); for (i in 0 until c) x[n + i] = b[i] / 32768f; n += c }, { ev("rec", "on" to true, "k" to k, "s" to it) }); if (k < 0) setMe(x.copyOf(n), 44100, "직접 녹음") else setStyle(k, x.copyOf(n), 44100, text) } catch (e: Exception) { err = e.message ?: "녹음 실패" }
-            recording = false; ev("rec", "on" to false, "k" to k, "err" to err); state()
+            var err: String? = null; var longRec: FloatArray? = null
+            try { var x = FloatArray(44100 * 15); var n = 0; mic(if (k < 0) 60 else 120, { recording }, { b, c -> if (n + c > x.size) x = x.copyOf(x.size * 2); for (i in 0 until c) x[n + i] = b[i] / 32768f; n += c }, { ev("rec", "on" to true, "k" to k, "s" to it) }); if (k < 0) setMe(x.copyOf(n), 44100, "직접 녹음") else if (n > 44100 * 20) longRec = x.copyOf(n) else setStyle(k, x.copyOf(n), 44100, text, 0) { _, _ -> } } catch (e: Exception) { err = e.message ?: "녹음 실패" }
+            recording = false; ev("rec", "on" to false, "k" to k, "err" to err); state(); longRec?.let { z -> work("style") { say -> setStyle(k, z, 44100, null, 0, say) } }
         }.start()
     }
     /** 이어폰으로 노래를 들으며 따라 부르기 */
@@ -121,16 +131,17 @@ class MainActivity : Activity() {
     private var after: (() -> Unit)? = null
     private fun withMic(f: () -> Unit) { if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) f() else { after = f; requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 7) } }
     override fun onRequestPermissionsResult(c: Int, p: Array<out String>, g: IntArray) { if (c == 7) { if (g.firstOrNull() == PackageManager.PERMISSION_GRANTED) after?.invoke() else ev("msg", "t" to "마이크 권한이 필요해."); after = null } }
-    private var pickText = ""
     @Deprecated("") override fun onActivityResult(q: Int, r: Int, d: Intent?) {
         val u = d?.data ?: return; if (r != RESULT_OK) return
-        if (q == 2) { song = u; state() } else work("me") { say -> val (c, s) = Media.decode(this, u, 600) { say("목소리 읽는 중", it) }; val x = FloatArray(c[0].size) { (c[0][it] + c[1][it]) / 2 }; if (q == 1) setMe(x, s, name(u)) else setStyle(q - 10, x, s, pickText) }
+        if (q == 2) { song = u; state() } else work(if (q == 1) "me" else "style") { say -> val (c, s) = Media.decode(this, u, 600) { say("목소리 읽는 중", it) }; val x = FloatArray(c[0].size) { (c[0][it] + c[1][it]) / 2 }; if (q == 1) setMe(x, s, name(u)) else setStyle(q - 10, x, s, null, 0, say) }
     }
 
     inner class Js {
         @JavascriptInterface fun ready() = state()
         @JavascriptInterface fun pick(k: Int) = runOnUiThread { try { @Suppress("DEPRECATION") startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"), k) } catch (_: Exception) { ev("msg", "t" to "파일 고르기를 열 수 없어.") } }
-        @JavascriptInterface fun pickStyle(k: Int, text: String) { pickText = text; pick(10 + k) }
+        @JavascriptInterface fun pickStyle(k: Int) = pick(10 + k)
+        @JavascriptInterface fun styleText(k: Int, text: String) { if (style(k).exists()) prefs.edit().putString("style$k", text.trim()).apply() }
+        @JavascriptInterface fun nextPart(k: Int) = work("style") { say -> check(long(k).exists()) { "긴 파일을 먼저 골라 줘." }; setStyle(k, Dsp.readWav(long(k)).first[0], Talker.SR, null, prefs.getInt("nth$k", 0) + 1, say) }
         @JavascriptInterface fun rec(k: Int, text: String) = runOnUiThread { if (recording) recording = false else withMic { record(k, text) } }
         @JavascriptInterface fun sing() = runOnUiThread { if (taking) taking = false else withMic { this@MainActivity.sing() } }
         @JavascriptInterface fun song(o: String) { val u = song ?: return; work("song") { makeSong(u, JSONObject(o), File(filesDir, "song.wav"), it) } }

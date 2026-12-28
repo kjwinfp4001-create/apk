@@ -33,7 +33,7 @@ jobs:
           sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
           git clone -q --depth 1 https://github.com/Plachtaa/seed-vc /tmp/s; sudo apt-get -qq install -y ffmpeg >/dev/null
           A=jogyo/src/androidTest/assets; mkdir -p $A; ffmpeg -loglevel error -t 12 -i "$(ls /tmp/s/examples/source/Wiz*)" -ac 2 -b:a 192k $A/song.mp3; ffmpeg -loglevel error -i /tmp/s/examples/reference/s4p1.wav $A/me.mp3
-          pip install -q datasets soundfile librosa; (cd /tmp && python $GITHUB_WORKSPACE/jogyo/tools/exp/refs.py && cp k0.wav $GITHUB_WORKSPACE/$A/ref.wav && python -c "import json;open('$GITHUB_WORKSPACE/$A/ref.txt','w').write(json.load(open('meta.json'))['0'])")
+          pip install -q datasets soundfile librosa; (cd /tmp && python $GITHUB_WORKSPACE/jogyo/tools/exp/refs.py && cp k0.wav $GITHUB_WORKSPACE/$A/ref.wav && ffmpeg -loglevel error -i long2.wav -ar 44100 -b:a 128k $GITHUB_WORKSPACE/$A/long.mp3 && python -c "import json;open('$GITHUB_WORKSPACE/$A/ref.txt','w').write(json.load(open('meta.json'))['0'])")
           E2E=1 gradle -q :jogyo:assembleDebug :jogyo:assembleDebugAndroidTest --no-daemon
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -52,11 +52,12 @@ jobs:
             adb shell am instrument -w com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt
             adb logcat -d | grep -E "PHONE|jogyo|talker|chromium|FATAL" | tail -40
             adb exec-out run-as com.example.jogyo cat files/talk_test.wav > talk_test.wav || true
-            grep -q "OK (3 tests)" t.txt
+            adb exec-out run-as com.example.jogyo cat files/talk_test2.wav > talk_test2.wav || true
+            grep -q "OK (4 tests)" t.txt
       - name: 받아쓰기로 발음 확인
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q openai-whisper
-          python -c "import whisper;print('PHONE 받아쓰기', whisper.load_model('small').transcribe('talk_test.wav', language='ko', fp16=False)['text'])"
+          python -c "import whisper;m=whisper.load_model('small');[print('PHONE 받아쓰기', f, m.transcribe(f, language='ko', fp16=False)['text']) for f in ('talk_test.wav','talk_test2.wav')]"
       - run: rm -rf jogyo/.cxx jogyo/build; gradle :jogyo:assembleDebug --no-daemon
       - run: cp jogyo/build/outputs/apk/debug/jogyo-debug.apk Jogyo.apk; unzip -l Jogyo.apk | grep -E "onnx|\.so"; ls -l Jogyo.apk
       - uses: softprops/action-gh-release@v2
@@ -65,5 +66,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           make_latest: "false"
           name: "자동 조교 ${{ github.run_number }}"
-          body: "음색 변환: OpenVoice V2 (MyShell, MIT). 말하기: Qwen3-TTS 0.6B (Apache-2.0), qwen3-tts.cpp (MIT). 반주 분리: UVR MDX-Net 9482 (Ultimate Vocal Remover)."
+          body: "음색 변환: OpenVoice V2 (MyShell, MIT). 말하기: Qwen3-TTS 0.6B (Apache-2.0), qwen3-tts.cpp (MIT). 받아쓰기: SenseVoice Small (FunASR). 반주 분리: UVR MDX-Net 9482 (Ultimate Vocal Remover)."
           files: Jogyo.apk
