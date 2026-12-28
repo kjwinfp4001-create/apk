@@ -4,10 +4,11 @@ N = len(json.load(open('meta.json'))['who']); v = VoiceEncoder('cpu'); w = whisp
 E = lambda y: v.embed_utterance(preprocess_wav(y, source_sr=16000)); S = [L(f'song{i}.wav') for i in range(N)]; ES = [E(x) for x in S]; ER = [E(np.concatenate([L(f'ref{i}.wav'), L(f'chk{i}.wav')])) for i in range(N)]
 tx = lambda y: re.sub(r'[^가-힣a-z]', '', w.transcribe(y, language='ko', fp16=False, temperature=0)['text'].lower()); T = [tx(x) for x in S]
 f0 = lambda y: parselmouth.Sound(y.astype(float), 16000).to_pitch(.01, 70, 1000).selected_array['frequency']; F = [f0(x) for x in S]
-try: mos = torch.hub.load('South-Twilight/SingMOS:v1.1.2', 'singing_ssl_mos_v1', trust_repo=True)
+try: mos = torch.hub.load('singmos', 'singmos_pro', source='local')
 except Exception as e:
     print('점수 노래 품질 채점 못 씀', repr(e)[:300]); mos = None
-M = lambda y: float(mos(torch.tensor(y)[None], torch.tensor([len(y)]))) if mos else 0
+@torch.no_grad()
+def M(y): return float(mos(torch.tensor(y)[None], torch.tensor([len(y)]))) if mos else 0
 for i in range(N): print('점수 원곡 %d: 품질 %.2f, 같은 사람(말) 닮음 %.3f, 가사 %s' % (i, M(S[i]), ES[i] @ ER[i], T[i]))
 A = collections.defaultdict(list)
 for p in sorted(glob.glob('o/*.wav')):

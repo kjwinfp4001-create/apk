@@ -23,7 +23,11 @@ def gen(m, mf, c, p, n, cfg, z):
     if not mf: torch.manual_seed(0); return f.reverse_diffusion(c, p, n_timesteps=n, cfg=cfg)
     for i in range(n): x = x + h * f.diff_estimator(torch.cat([p, x], 1), torch.tensor([[i * h, h]]), c, torch.ones(1, c.shape[1]))[:, k:]
     return x
-if __name__ == '__main__':
+if __name__ == '__main__' and sys.argv[1] == 'f0':
+    from modules.rmvpe import RMVPE
+    R = RMVPE(hf_hub_download('lj1995/VoiceConversionWebUI', 'rmvpe.pt'), is_half=False, device='cpu'); N = len(json.load(open('meta.json'))['who'])
+    json.dump({k: [float(v) for v in R.infer_from_audio(torch.tensor(librosa.load(k + '.wav', sr=16000)[0]), thred=.03)[::2]] for i in range(N) for k in (f'ref{i}', f'song{i}')}, open('f0.json', 'w'))
+elif __name__ == '__main__':
     from modules.rmvpe import RMVPE
     R = RMVPE(hf_hub_download('lj1995/VoiceConversionWebUI', 'rmvpe.pt'), is_half=False, device='cpu'); f0 = lambda y: R.infer_from_audio(torch.tensor(librosa.resample(y, orig_sr=24000, target_sr=16000)), thred=.03)[::2].copy()
     m, mf = load(sys.argv[1]); N = len(json.load(open('meta.json'))['who']); L = lambda p: librosa.load(p, sr=24000)[0]; os.makedirs('o', exist_ok=True)
