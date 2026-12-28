@@ -57,7 +57,7 @@ jobs:
             adb exec-out run-as com.example.jogyo cat files/talk_test4.wav > talk_test4.wav || true
             for k in 00 01 10 11; do adb exec-out run-as com.example.jogyo cat files/lang_$k.wav > lang_$k.wav; done || true
             adb exec-out run-as com.example.jogyo cat files/song_test.wav > song_test.wav || true
-            grep -q "OK (4 tests)" t.txt
+            grep -q "OK (5 tests)" t.txt
       - name: 받아쓰기로 발음 확인
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q openai-whisper

@@ -26,9 +26,19 @@ class Voices(private val dir: File) {
         val o = meta(draft).put("n", n); File(draft, "src.wav").delete(); put(draft, o); var t = System.currentTimeMillis(); while (File(dir, "m_$t").exists()) t++
         val d = File(dir, "m_$t"); check(draft.renameTo(d)) { "저장 실패" }; return d
     }
-    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })) })
+    /** 직접 부른 노래가 모이는 곳 */
+    val duet = File(dir, "duet")
+    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })).put("s", songs(d)).put("mb", mb(d)) })
     fun talks(d: File) = (d.listFiles { f -> f.name.startsWith("talk_") && f.name.endsWith(".wav") } ?: emptyArray()).sortedByDescending { it.name }
-    fun addTalk(d: File, f: File, text: String) { val o = meta(d); val t = o.optJSONObject("talks") ?: JSONObject(); t.put(f.name, text.take(80)); talks(d).drop(12).forEach { t.remove(it.name); it.delete() }; put(d, o.put("talks", t)) }
+    fun addTalk(d: File, f: File, text: String) = note(d, "talks", f.name, text.take(80))
+    private fun songFiles(d: File) = (d.listFiles { f -> f.name.startsWith("song_") && f.name.endsWith(".m4a") } ?: emptyArray()).sortedByDescending { it.name }
+    /** 만든 노래. 지울 때까지 계속 남음 */
+    fun songs(d: File): JSONArray { val o = meta(d).optJSONObject("songs"); return JSONArray(songFiles(d).map { val q = o?.optJSONObject(it.name); JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", q?.optString("t") ?: "노래").put("s", q?.optInt("s") ?: 0) }) }
+    fun mb(d: File) = (songFiles(d).sumOf { it.length() } + 500_000) / 1_000_000
+    fun newSong(d: File): File { d.mkdirs(); var t = System.currentTimeMillis(); while (File(d, "song_$t.m4a").exists()) t++; return File(d, "song_$t.m4a") }
+    fun addSong(d: File, f: File, title: String, sec: Int) = note(d, "songs", f.name, JSONObject().put("t", title.take(80)).put("s", sec))
+    private fun note(d: File, k: String, n: String, v: Any?) { val o = meta(d); val t = o.optJSONObject(k) ?: JSONObject(); if (v == null) t.remove(n) else t.put(n, v); put(d, o.put(k, t)) }
+    fun drop(f: File) { val d = f.parentFile!!; f.delete(); note(d, if (f.name.startsWith("song_")) "songs" else "talks", f.name, null) }
 
     companion object {
         /** 화면에 그릴 소리 무늬 44칸(8~100) */

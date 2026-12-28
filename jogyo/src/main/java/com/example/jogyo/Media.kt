@@ -33,5 +33,22 @@ object Media {
             require(n > sr / 2) { "소리가 너무 짧아." }; return listOf(l.copyOf(n), r.copyOf(n)) to sr
         } finally { try { codec?.stop() } catch (_: Exception) {}; codec?.release(); ex.release() }
     }
+    /** 소리를 m4a(AAC)로 남김 */
+    fun encode(out: java.io.File, ch: List<FloatArray>, sr: Int, kbps: Int = 256) {
+        val C = ch.size; val n = ch[0].size; val tmp = java.io.File(out.path + ".tmp"); val f = MediaFormat.createAudioFormat("audio/mp4a-latm", sr, C); f.setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC); f.setInteger(MediaFormat.KEY_BIT_RATE, kbps * 1000); f.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
+        val e = MediaCodec.createEncoderByType("audio/mp4a-latm"); val m = MediaMuxer(tmp.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4); var ok = false
+        try {
+            e.configure(f, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE); e.start(); var p = 0; var track = -1; val info = MediaCodec.BufferInfo(); var fed = false
+            while (true) {
+                if (!fed) { val i = e.dequeueInputBuffer(5000); if (i >= 0) { val b = e.getInputBuffer(i)!!.order(ByteOrder.nativeOrder()); b.clear(); val k = minOf(n - p, b.remaining() / 2 / C, 2048); val t = p * 1_000_000L / sr
+                    for (q in p until p + k) for (x in ch) b.putShort((x[q].coerceIn(-1f, 1f) * 32767).toInt().toShort()); p += k; fed = p >= n; e.queueInputBuffer(i, 0, k * 2 * C, t, if (fed) MediaCodec.BUFFER_FLAG_END_OF_STREAM else 0) } }
+                val o = e.dequeueOutputBuffer(info, if (fed) 5000 else 0)
+                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) { track = m.addTrack(e.outputFormat); m.start() }
+                else if (o >= 0) { val b = e.getOutputBuffer(o)!!; if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) { b.position(info.offset); b.limit(info.offset + info.size); m.writeSampleData(track, b, info) }; e.releaseOutputBuffer(o, false); if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break }
+            }
+            m.stop(); ok = true
+        } finally { try { e.stop() } catch (_: Exception) {}; e.release(); try { m.release() } catch (_: Exception) {}; if (!ok) tmp.delete() }
+        check(tmp.renameTo(out)) { "노래를 저장하지 못했어." }
+    }
     fun mono22(p: Pair<List<FloatArray>, Int>): FloatArray { val (c, sr) = p; return Dsp.resample(FloatArray(c[0].size) { (c[0][it] + c.last()[it]) / 2 }, sr, Engine.SR) }
 }
