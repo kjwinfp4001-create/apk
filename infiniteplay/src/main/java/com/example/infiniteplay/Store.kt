@@ -109,9 +109,9 @@ object Store {
         return new
     }
 
-    fun remove(id: String) {
-        items.removeAll { it.id == id }
-        for (i in lists.indices) lists[i] = lists[i].copy(songs = lists[i].songs - id)
+    fun remove(ids: Set<String>) {
+        items.removeAll { it.id in ids }
+        for (i in lists.indices) lists[i] = lists[i].copy(songs = lists[i].songs - ids)
         save()
     }
 
@@ -129,8 +129,11 @@ object Store {
 
     /** 고른 파일의 이름·종류·길이를 읽는다. 앱을 다시 켜도 열리게 권한을 잡아 둔다. (백그라운드 스레드) */
     fun read(c: Context, uri: Uri): Item? = try {
-        if (uri.scheme == "content")
+        if (uri.scheme == "content") try { // 쓰기 권한까지 있으면 나중에 앱에서 파일도 지울 수 있다
+            c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        } catch (e: SecurityException) {
             c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
         var name = uri.lastPathSegment ?: "이름 없음"
         if (uri.scheme == "content") c.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) name = it.getString(0) ?: name

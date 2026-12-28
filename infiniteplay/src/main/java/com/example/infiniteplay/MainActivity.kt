@@ -18,12 +18,14 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.MediaStore
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -45,6 +47,7 @@ object Ui {
     const val LIGHT = 0xFFEAF4F1.toInt()
     const val MUTED = 0xFFB4D3CE.toInt()
     const val PALE = 0xFFCFE3DF.toInt()
+    const val RED = 0xFFC23B26.toInt()
 }
 
 class MainActivity : Activity() {
@@ -72,6 +75,14 @@ class MainActivity : Activity() {
     lateinit var pl: Playlists
         private set
     private var mine = false // 목록 화면에서 '재생목록' 쪽을 보는 중
+    private lateinit var cutBtn: ImageButton
+    private lateinit var cutBar: View
+    private lateinit var cutAll: TextView
+    private lateinit var cutGo: TextView
+
+    /** 삭제할 것 고르는 중이면 고른 것들, 아니면 null */
+    var cut: Set<String>? = null
+        private set
     private var lapText: TextView? = null
     private val bars = HashMap<String, Pair<TextView, View>>()
     private var drawnFor: Any? = null
@@ -129,6 +140,7 @@ class MainActivity : Activity() {
 
     @Deprecated("뒤로 가기")
     override fun onBackPressed() {
+        if (cut != null) return endCut()
         if (pl.back()) return
         if (listPage.visibility == View.VISIBLE && Store.ordered().isNotEmpty()) show(playPage)
         else @Suppress("DEPRECATION") super.onBackPressed()
@@ -277,7 +289,8 @@ class MainActivity : Activity() {
         timerBtn.imageTintList = ColorStateList.valueOf(if (timed) Ui.DARK else Ui.LIGHT)
         clockTick()
 
-        val key = listOf(Store.ordered(), if (on) cur?.id else null, Conv.state.keys.toList(), mine,
+        paintCut()
+        val key = listOf(Store.ordered(), if (on) cur?.id else null, Conv.state.keys.toList(), mine, cut,
             if (mine) listOf(Store.plists(), queueKey(), going) else null)
         if (key != drawnFor) {
             drawnFor = key
@@ -301,10 +314,128 @@ class MainActivity : Activity() {
 
     fun show(page: View) {
         for (p in listOf(playPage, listPage, pl.one, pl.edit)) p.visibility = if (p === page) View.VISIBLE else View.GONE
+        val was = cut != null
+        cut = null
         nav.visibility = if (page === pl.edit) View.GONE else View.VISIBLE
         tabPlay.setTextColor(if (page === playPage) Ui.AMBER else 0xFFA5C9C3.toInt())
         tabList.setTextColor(if (page !== playPage) Ui.AMBER else 0xFFA5C9C3.toInt())
         if (page !== pl.edit) getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(page.windowToken, 0)
+        if (was) refresh() else paintCut()
+    }
+
+    // ───────── 삭제 ─────────
+
+    private fun cuttable(): List<String> = when {
+        pl.one.visibility == View.VISIBLE -> pl.songIds()
+        mine -> Store.plists().map { it.id }
+        else -> Store.ordered().map { it.id }.filter { it !in Conv.state }
+    }
+
+    fun startCut() {
+        cut = emptySet()
+        refresh()
+    }
+
+    fun endCut() {
+        cut = null
+        refresh()
+    }
+
+    fun flip(id: String) {
+        val c = cut ?: return
+        if (id !in cuttable()) return say("변환 중이라 지금은 못 지움")
+        cut = if (id in c) c - id else c + id
+        refresh()
+    }
+
+    private fun paintCut() {
+        val can = cuttable()
+        cut = cut?.intersect(can.toSet())
+        val c = cut
+        val inOne = pl.one.visibility == View.VISIBLE
+        cutBar.visibility = if (c != null) View.VISIBLE else View.GONE
+        if (pl.edit.visibility != View.VISIBLE) nav.visibility = if (c != null) View.GONE else View.VISIBLE
+        cutBtn.visibility = if (c == null && can.isNotEmpty()) View.VISIBLE else View.GONE
+        addBtn.text = if (c != null) "취소" else if (mine) "새 재생목록" else "파일 추가"
+        pl.paintCut(c != null, can.isNotEmpty())
+        if (c == null) return
+        cutAll.text = if (c.size == can.size && can.isNotEmpty()) "모두 풀기" else "모두 고르기"
+        cutGo.text = "${c.size}개 ${if (inOne) "빼기" else "삭제"}"
+        cutGo.alpha = if (c.isEmpty()) 0.5f else 1f
+    }
+
+    private fun buildCutBar() = row().apply {
+        setPadding(dp(24), dp(12), dp(24), dp(16))
+        cutAll = button("", 17f, Ui.LIGHT, edge(0xFF8DB8B2.toInt())) {
+            val can = cuttable().toSet()
+            cut = if (cut == can) emptySet() else can
+            refresh()
+        }
+        cutGo = button("", 19f, 0xFFFFFFFF.toInt(), ColorDrawable(Ui.RED)) { goCut() }
+        addView(cutAll, lp(128, 60, r = 10))
+        addView(cutGo, lp(0, 60, 1f))
+        visibility = View.GONE
+    }
+
+    private fun goCut() {
+        val c = cut ?: return
+        when {
+            c.isEmpty() -> say("지울 것을 고르세요")
+            pl.one.visibility == View.VISIBLE -> { pl.dropSongs(c); endCut() }
+            mine -> AlertDialog.Builder(this).setTitle("재생목록 ${c.size}개 지울까?").setMessage("파일은 그대로 남아요")
+                .setPositiveButton("지우기") { _, _ -> cut = null; c.forEach { Store.dropPlist(it) }; refresh() }
+                .setNegativeButton("취소", null).show()
+            else -> askFiles(Store.ordered().filter { it.id in c })
+        }
+    }
+
+    private fun askFiles(list: List<Item>) {
+        val name = if (list.size == 1) list[0].name else "파일 ${list.size}개"
+        AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("목록에서만 빼기", "폰에서 파일까지 삭제")) { _, i ->
+            val (own, other) = list.partition { Kill.direct(this, it) }
+            when {
+                i == 0 -> drop(list)
+                own.isEmpty() -> askSystem(other)
+                else -> AlertDialog.Builder(this).setTitle("폰에서 지울까?").setMessage("$name\n되돌릴 수 없어요")
+                    .setPositiveButton("삭제") { _, _ ->
+                        val app = applicationContext
+                        thread {
+                            val left = own.filter { !Kill.now(app, it) }
+                            main.post { drop(own - left.toSet()); askSystem(other + left) }
+                        }
+                    }.setNegativeButton("취소", null).show()
+            }
+        }.setNegativeButton("취소", null).show()
+    }
+
+    /** 앱이 바로 못 지우는 파일은 안드로이드의 '삭제 허용' 창으로 */
+    private fun askSystem(list: List<Item>) {
+        val (gone, rest) = list.partition { Kill.gone(this, it) }
+        drop(gone)
+        val got = if (Build.VERSION.SDK_INT < 30) emptyList() else rest.mapNotNull { i -> Kill.media(this, i)?.let { i.id to it } }
+        val no = rest.size - got.size
+        if (no > 0) Toast.makeText(this, "${no}개는 여기서 못 지움. '내 파일' 앱에서 지워 주세요", Toast.LENGTH_LONG).show()
+        if (got.isEmpty() || Build.VERSION.SDK_INT < 30) return
+        asked = got.map { it.first }.toSet()
+        try {
+            startIntentSenderForResult(MediaStore.createDeleteRequest(contentResolver, got.map { it.second }).intentSender, 3, null, 0, 0, 0)
+        } catch (e: Exception) { say("폰에서 못 지움") }
+    }
+
+    private fun drop(list: List<Item>) {
+        if (list.isEmpty()) return
+        cut = null
+        list.forEach { Kill.release(this, it) }
+        Store.remove(list.map { it.id }.toSet())
+        say("${list.size}개 삭제")
+    }
+
+    /** 고르는 중에 줄 오른쪽에 붙는 네모 */
+    fun check(on: Boolean, amber: Boolean) = ImageView(this).apply {
+        background = if (on) ColorDrawable(Ui.RED) else edge(if (amber) Ui.DARK else 0xFF8DB8B2.toInt())
+        scaleType = ImageView.ScaleType.CENTER
+        if (on) setImageResource(R.drawable.ic_check)
+        contentDescription = if (on) "고름" else "안 고름"
     }
 
     fun openList(lists: Boolean = false) {
@@ -373,6 +504,8 @@ class MainActivity : Activity() {
         tabPlay = button("재생", 17f, Ui.MUTED, ColorDrawable(0)) { show(playPage) }
         bar.addView(tabList, lp(0, -1, 1f))
         bar.addView(tabPlay, lp(0, -1, 1f))
+        cutBar = buildCutBar()
+        root.addView(cutBar, lp(-1, -2))
         root.addView(nav, lp(-1, 64))
         return root
     }
@@ -416,7 +549,9 @@ class MainActivity : Activity() {
         val p = col().apply { setPadding(0, dp(14), 0, 0) }
         val head = row().apply { setPadding(dp(24), 0, dp(24), 0) }
         head.addView(words("목록", 28f, Ui.LIGHT, face = font), lp(0, -2, 1f))
-        addBtn = button("파일 추가", 16f, Ui.DARK, ColorDrawable(Ui.AMBER)) { if (mine) pl.openEdit(null) else pick() }.apply { setPadding(dp(18), 0, dp(18), 0) }
+        cutBtn = icon(R.drawable.ic_trash, "삭제", Ui.CARD) { startCut() }
+        head.addView(cutBtn, lp(48, 48, r = 10))
+        addBtn = button("파일 추가", 16f, Ui.DARK, ColorDrawable(Ui.AMBER)) { if (cut != null) endCut() else if (mine) pl.openEdit(null) else pick() }.apply { setPadding(dp(18), 0, dp(18), 0) }
         head.addView(addBtn, lp(-2, 48))
         p.addView(head, lp(-1, 48))
         val tabs = row().apply { setPadding(dp(24), 0, dp(24), 0) }
@@ -461,7 +596,7 @@ class MainActivity : Activity() {
         }, lp(0, 44, 1f))
         val side = words(if (on) "" else clock(it.dur), 16f, if (on) Ui.DARK else Ui.MUTED)
         if (on) lapText = side
-        r.addView(side, lp(-2, -2, l = 14))
+        cut.let { c -> if (c == null) r.addView(side, lp(-2, -2, l = 14)) else r.addView(check(it.id in c, on), lp(32, 32, l = 14)) }
         box.addView(r)
         if (it.id in Conv.state) box.addView(convBar(it, side), lp(-1, 10, l = 8, r = 8, b = 10))
         tap(box, it)
@@ -481,10 +616,10 @@ class MainActivity : Activity() {
         val busy = it.id in Conv.state
         val side = words(clock(it.dur), 16f, if (busy || on) 0xFFFFC469.toInt() else 0xFFC4DEDA.toInt())
         if (on && !busy) lapText = side
-        r.addView(side, lp(-2, -2, l = 14))
+        cut.let { c -> if (c == null) r.addView(side, lp(-2, -2, l = 14)) else r.addView(check(it.id in c, false), lp(32, 32, l = 14)) }
         box.addView(r, lp(-1, -2))
         if (busy) box.addView(convBar(it, side), lp(-1, 10, t = 14, b = 2))
-        else {
+        else if (cut == null) {
             val b = row()
             b.addView(button("소리만 재생", 16f, Ui.DARK, ColorDrawable(Ui.LIGHT)) { playRow(it) }, lp(0, -1, 1f, r = 5))
             b.addView(button("mp3로 변환", 16f, Ui.LIGHT, edge(0xFF8DB8B2.toInt())) { convert(it) }, lp(0, -1, 1f, l = 5))
@@ -504,8 +639,8 @@ class MainActivity : Activity() {
 
     private fun tap(v: View, it: Item) {
         v.isFocusable = true
-        v.setOnClickListener { _ -> playRow(it) }
-        v.setOnLongClickListener { _ -> menu(it); true }
+        v.setOnClickListener { _ -> if (cut != null) flip(it.id) else playRow(it) }
+        v.setOnLongClickListener { _ -> if (cut != null) flip(it.id) else menu(it); true }
     }
 
     // ───────── 고르기 창 ─────────
@@ -515,13 +650,13 @@ class MainActivity : Activity() {
         val names = ArrayList<String>()
         if (busy) names += "변환 취소" else if (!it.mp3) names += "mp3로 변환"
         names += "재생목록에 담기"
-        if (!busy) names += "목록에서 빼기"
+        if (!busy) names += "삭제"
         AlertDialog.Builder(this).setTitle(it.name).setItems(names.toTypedArray()) { _, i ->
             when (names[i]) {
                 "변환 취소" -> Conv.stop += it.id
                 "mp3로 변환" -> convert(it)
                 "재생목록에 담기" -> pl.askAdd(it)
-                else -> Store.remove(it.id)
+                else -> askFiles(listOf(it))
             }
         }.setNegativeButton("닫기", null).show()
     }
@@ -552,6 +687,11 @@ class MainActivity : Activity() {
 
     @Deprecated("파일 고르기 결과")
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        if (req == 3) {
+            if (res == RESULT_OK) drop(Store.ordered().filter { it.id in asked })
+            asked = emptySet()
+            return
+        }
         if (req != 1 || res != RESULT_OK || data == null) return
         val clip = data.clipData
         val uris: List<Uri> = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data.data)
@@ -569,4 +709,8 @@ class MainActivity : Activity() {
     }
 
     fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+
+    private companion object {
+        var asked: Set<String> = emptySet() // 안드로이드 창에 삭제를 물어본 것들
+    }
 }

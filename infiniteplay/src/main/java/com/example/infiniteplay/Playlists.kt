@@ -26,6 +26,8 @@ class Playlists(private val a: MainActivity) {
     // 안
     private var openId: String? = null
     private lateinit var oneTitle: TextView
+    private lateinit var oneCut: View
+    private lateinit var oneEdit: TextView
     private lateinit var oneBody: LinearLayout
     private lateinit var oneScroll: ScrollView
     private lateinit var songs: LinearLayout
@@ -64,11 +66,24 @@ class Playlists(private val a: MainActivity) {
         if (p == null) { if (one.visibility == View.VISIBLE) a.openList(true); return }
         if (dragging) return
         val here = a.queueKey() == p.id
-        val key = listOf(p, Store.list(p.id), here && a.going(), a.place(p.id)?.song)
+        val key = listOf(p, Store.list(p.id), here && a.going(), a.place(p.id)?.song, a.cut)
         if (key != oneKey) {
             oneKey = key
             drawOne(p)
         }
+    }
+
+    // ───────── 빼기 ─────────
+
+    fun songIds(): List<String> = Store.plist(openId)?.songs ?: emptyList()
+
+    fun dropSongs(ids: Set<String>) {
+        Store.plist(openId)?.let { Store.putPlist(it.copy(songs = it.songs - ids)) }
+    }
+
+    fun paintCut(on: Boolean, can: Boolean) {
+        oneCut.visibility = if (!on && can) View.VISIBLE else View.GONE
+        oneEdit.text = if (on) "취소" else "편집"
     }
 
     // ───────── 모음 ─────────
@@ -95,8 +110,8 @@ class Playlists(private val a: MainActivity) {
                 background = a.press(ColorDrawable(if (on) Ui.AMBER else Ui.DARK))
                 setPadding(a.dp(10), a.dp(10), a.dp(10), a.dp(10))
                 isFocusable = true
-                setOnClickListener { open(p.id) }
-                setOnLongClickListener { menu(p); true }
+                setOnClickListener { if (a.cut != null) a.flip(p.id) else open(p.id) }
+                setOnLongClickListener { if (a.cut != null) a.flip(p.id) else menu(p); true }
             }
             val label = a.col().apply {
                 setBackgroundColor(if (on) Ui.CREAM else Ui.PALE)
@@ -108,7 +123,9 @@ class Playlists(private val a: MainActivity) {
             listLive += sub to { line(p) }
             label.addView(sub, a.lp(-2, -2, t = 3))
             box.addView(label, a.lp(0, 72, 1f))
-            box.addView(a.icon(if (going) R.drawable.ic_pause else R.drawable.ic_play, "${p.name} ${if (going) "일시정지" else "재생"}",
+            val c = a.cut
+            if (c != null) box.addView(a.check(p.id in c, on), a.lp(32, 32, l = 14, r = 6))
+            else box.addView(a.icon(if (going) R.drawable.ic_pause else R.drawable.ic_play, "${p.name} ${if (going) "일시정지" else "재생"}",
                 if (on) Ui.DARK else Ui.CARD) { if (p.songs.isEmpty()) open(p.id) else a.resume(p.id) }
                 .apply { setColorFilter(if (on) Ui.AMBER else Ui.LIGHT) }, a.lp(60, 72, l = 10))
             rows.addView(box, a.lp(-1, -2, t = 4, b = 8))
@@ -133,7 +150,10 @@ class Playlists(private val a: MainActivity) {
         head.addView(backBtn(), a.lp(48, 48))
         oneTitle = a.words("", 28f, Ui.LIGHT, face = a.font).apply { ellipsize = TextUtils.TruncateAt.END; setSingleLine() }
         head.addView(oneTitle, a.lp(0, -2, 1f, l = 12, r = 12))
-        head.addView(a.button("편집", 16f, Ui.LIGHT, ColorDrawable(Ui.CARD)) { Store.plist(openId)?.let { menu(it) } }.apply { setPadding(a.dp(16), 0, a.dp(16), 0) }, a.lp(-2, 48))
+        oneCut = a.icon(R.drawable.ic_trash, "삭제", Ui.CARD) { a.startCut() }
+        head.addView(oneCut, a.lp(48, 48, r = 8))
+        oneEdit = a.button("편집", 16f, Ui.LIGHT, ColorDrawable(Ui.CARD)) { if (a.cut != null) a.endCut() else Store.plist(openId)?.let { menu(it) } }.apply { setPadding(a.dp(16), 0, a.dp(16), 0) }
+        head.addView(oneEdit, a.lp(-2, 48))
         p.addView(head, a.lp(-1, 48))
         oneBody = a.col().apply { setPadding(a.dp(24), a.dp(10), a.dp(24), a.dp(24)) }
         oneScroll = ScrollView(a).apply { addView(oneBody) }
@@ -151,7 +171,7 @@ class Playlists(private val a: MainActivity) {
         val at = a.place(p.id)
         val here = a.queueKey() == p.id
         val going = here && a.going()
-        if (all.isNotEmpty()) {
+        if (all.isNotEmpty() && a.cut == null) {
             val top = a.row()
             if (at != null) {
                 val big = a.col().apply {
@@ -172,7 +192,7 @@ class Playlists(private val a: MainActivity) {
         }
         all.forEachIndexed { i, s -> songs.addView(songRow(p, i, s, at?.song == s.id), a.lp(-1, 60, b = 8)) }
         oneBody.addView(songs, a.lp(-1, -2))
-        oneBody.addView(a.button("곡 담기", 17f, Ui.LIGHT, a.edge(EDGE)) { openEdit(p.id) }, a.lp(-1, 52, t = 10))
+        if (a.cut == null) oneBody.addView(a.button("곡 담기", 17f, Ui.LIGHT, a.edge(EDGE)) { openEdit(p.id) }, a.lp(-1, 52, t = 10))
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -183,12 +203,14 @@ class Playlists(private val a: MainActivity) {
             setPadding(a.dp(8), 0, a.dp(4), 0)
             isFocusable = true
             setOnClickListener {
-                if (a.queueKey() == p.id && a.song() == s.id) { if (!a.going()) a.toggle() }
+                if (a.cut != null) a.flip(s.id)
+                else if (a.queueKey() == p.id && a.song() == s.id) { if (!a.going()) a.toggle() }
                 else if (a.place(p.id)?.song == s.id) a.resume(p.id)
                 else a.play(p.id, s.id)
             }
             setOnLongClickListener {
-                AlertDialog.Builder(a).setTitle(s.name).setItems(arrayOf("이 재생목록에서 빼기")) { _, _ ->
+                if (a.cut != null) a.flip(s.id)
+                else AlertDialog.Builder(a).setTitle(s.name).setItems(arrayOf("이 재생목록에서 빼기")) { _, _ ->
                     Store.plist(p.id)?.let { Store.putPlist(it.copy(songs = it.songs - s.id)) }
                 }.setNegativeButton("닫기", null).show()
                 true
@@ -201,6 +223,10 @@ class Playlists(private val a: MainActivity) {
         label.addView(a.words("${i + 1}", 21f, 0xFF4F5F55.toInt(), face = a.font), a.lp(-2, -2, r = 10))
         label.addView(a.words(s.name, 21f, Ui.DARK, face = a.font).apply { ellipsize = TextUtils.TruncateAt.MIDDLE; setSingleLine() }, a.lp(0, -2, 1f))
         r.addView(label, a.lp(0, 44, 1f))
+        a.cut?.let { c ->
+            r.addView(a.check(s.id in c, on), a.lp(32, 32, l = 12, r = 8))
+            return r
+        }
         val f = { clock(if (on) a.place(p.id)?.pos ?: 0L else s.dur) }
         val time = a.words(f(), 16f, ink)
         if (on) oneLive += time to f

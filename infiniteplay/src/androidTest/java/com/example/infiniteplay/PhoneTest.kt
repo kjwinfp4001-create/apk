@@ -86,14 +86,7 @@ class PhoneTest : Phone() {
     fun b_pick() {
         val a = open()
         val before = ui { a.openList(); Store.ordered().size }
-        assertTrue(tap(By.text("파일 추가"), 15))
-        if (!tap(By.textStartsWith("picked"), 10)) { // '최근'에 없으면 다운로드 폴더로
-            tap(By.desc("Show roots"), 8)
-            Thread.sleep(1500)
-            tap(By.text("Downloads"), 8)
-            shot("8-picker")
-            assertTrue("파일 창에 파일이 안 보임", tap(By.textStartsWith("picked"), 15))
-        }
+        pick("picked")
         until(15, "고른 파일이 목록에") { Store.ordered().size == before + 1 }
         val p = ui { Store.ordered().first { it.name.startsWith("picked") } }
         assertTrue("$p", p.uri.startsWith("content:") && p.dur > 2500 && !p.video)

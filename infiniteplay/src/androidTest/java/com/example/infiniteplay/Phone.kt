@@ -5,10 +5,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import org.junit.After
+import org.junit.Assert.assertTrue
 import java.io.File
 
 /** 폰 시험에서 같이 쓰는 도구 */
@@ -61,6 +63,16 @@ abstract class Phone {
     fun close() {
         ui { act?.finish() }
         Thread.sleep(1500)
+    }
+
+    /** 파일 창에서 진짜로 골라 넣기 */
+    protected fun pick(name: String) {
+        assertTrue(tap(By.text("파일 추가"), 15))
+        if (tap(By.textStartsWith(name), 10)) return
+        tap(By.desc("Show roots"), 8) // '최근'에 없으면 다운로드 폴더로
+        Thread.sleep(1500)
+        tap(By.text("Downloads"), 8)
+        assertTrue("파일 창에 $name 이 안 보임", tap(By.textStartsWith(name), 15))
     }
 
     protected fun tap(s: BySelector, sec: Int): Boolean {
