@@ -19,5 +19,5 @@ jobs:
           l() { F=; for s in $S; do F="$F $2/src/$s.cpp"; done; g++ -w -O3 -march=armv8.2-a+dotprod+fp16 -std=c++17 $3 -I$2/src -I$2/ggml/include ../jogyo/tools/bench/bench.cpp $F g$4/src/libggml.a g$4/src/libggml-cpu.a g$4/src/libggml-base.a -lpthread -ldl -o $1; }
           b 0 ""; b 1 "-DGGML_LLAMAFILE=ON"; l old_ old "" 0; l new0 new -DNEWP 0; l new1 new -DNEWP 1
           g++ -w -O2 -std=c++17 -Inew/ggml/include ../jogyo/tools/bench/quant.cpp g1/src/libggml.a g1/src/libggml-cpu.a g1/src/libggml-base.a -lpthread -ldl -o quant
-          sudo apt-get -qq install -y ffmpeg >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q datasets soundfile librosa openai-whisper
+          (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q datasets soundfile librosa openai-whisper
           python ../jogyo/tools/exp/refs.py; python -u ../jogyo/tools/bench/check.py
