@@ -31,7 +31,8 @@ class Listener(model: File, tokens: File, threads: Int) : AutoCloseable {
         /** 칼디 방식 80칸 로그멜 */
         fun fbank(x: FloatArray): FloatArray {
             val n = if (x.size < 400) 0 else 1 + (x.size - 400) / 160; val out = FloatArray(n * 80); val w = FloatArray(400) { (.54 - .46 * cos(2 * PI * it / 399)).toFloat() }; val fft = Dsp.Fft(512); val re = FloatArray(512); val im = FloatArray(512)
-            fun mel(f: Double) = 1127 * ln(1 + f / 700); val lo = mel(20.0); val st = (mel(8000.0) - lo) / 81
+            fun mel(f: Double) = 1127 * ln(1 + f / 700)
+            val lo = mel(20.0); val st = (mel(8000.0) - lo) / 81
             val wt = Array(80) { m -> FloatArray(257) { k -> val v = mel(k * 31.25); val l = lo + m * st; val c = l + st; val r = c + st; if (k == 256 || v <= l || v >= r) 0f else (if (v <= c) (v - l) / st else (r - v) / st).toFloat() } }
             val p = FloatArray(257)
             for (t in 0 until n) {
