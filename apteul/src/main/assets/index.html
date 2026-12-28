@@ -124,7 +124,7 @@ function knife(){const k=$('#kn');if(!k)return;let x0=null,d=0;
  k.onpointerdown=e=>{x0=e.clientX;d=0;k.setPointerCapture(e.pointerId);k.style.transition='none'};
  k.onpointermove=e=>{if(x0===null)return;const w=$('.line').clientWidth-90;d=Math.max(-w,Math.min(0,e.clientX-x0));k.style.transform=`translateX(${d}px)`;if(d<=-w*.88){x0=null;cut()}};
  k.onpointerup=k.onpointercancel=()=>{if(x0===null)return;x0=null;k.style.transition='transform .2s';k.style.transform=''}}
-A.addEventListener('click',e=>{const t=e.target.closest('button,[data-close]');if(!t||cutting)return;const d=t.dataset;
+A.addEventListener('click',e=>{let t=e.target.closest('button,[data-close],.row');if(t&&t.matches('.row'))t=t.querySelector('.sw');if(!t||cutting)return;const d=t.dataset;
  if(d.go)go(d.go);
  else if(d.sel){S.sel=d.sel;draw()}
  else if(d.run){S.sel=null;draw();B.open(d.run)}
