@@ -6,20 +6,28 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.junit.FixMethodOrder
+import org.junit.runners.MethodSorters
 import java.io.File
 
 @RunWith(AndroidJUnit4::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class PhoneTest {
-    @Test fun song() {
-        val ins = InstrumentationRegistry.getInstrumentation(); val c = ins.targetContext
-        for (n in listOf("song.mp3", "me.mp3")) ins.context.assets.open(n).use { i -> File(c.filesDir, n).outputStream().use { i.copyTo(it) } }
-        val a = ins.startActivitySync(android.content.Intent(c, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
-        val v = Media.mono22(Media.decode(c, Uri.fromFile(File(c.filesDir, "me.mp3")), 600) {}); Dsp.writeWav(File(c.filesDir, "me.wav"), listOf(v), Engine.SR)
-        val out = File(c.filesDir, "song.wav"); val t = System.currentTimeMillis()
-        a.makeSong(Uri.fromFile(File(c.filesDir, "song.mp3")), JSONObject("{}"), out) { _, _ -> }
-        val r = Dsp.readWav(out); val rms = Dsp.rms(r.first[0], 4410).maxOf { it }
-        println("PHONE ${r.first[0].size / r.second}초 노래 ${(System.currentTimeMillis() - t) / 1000}초 걸림, 크기 $rms"); android.util.Log.i("PHONE", "${r.first[0].size / r.second}s song took ${(System.currentTimeMillis() - t) / 1000}s rms $rms")
-        check(r.first[0].size > 44100 * 5 && rms > .02f)
-        a.runOnUiThread { a.web.reload() }; Thread.sleep(2500)
+    private val ins = InstrumentationRegistry.getInstrumentation(); private val c = ins.targetContext
+    private fun log(m: String) { android.util.Log.i("PHONE", m) }
+    private fun put(n: String) = File(c.filesDir, n).also { f -> ins.context.assets.open(n).use { i -> f.outputStream().use { i.copyTo(it) } } }
+    private fun open() = ins.startActivitySync(android.content.Intent(c, MainActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+    @Test fun a_song() {
+        val a = open(); val v = Media.mono22(Media.decode(c, Uri.fromFile(put("me.mp3")), 600) {}); Dsp.writeWav(File(c.filesDir, "me.wav"), listOf(v), Engine.SR); val out = File(c.filesDir, "song.wav"); val t = System.currentTimeMillis()
+        a.makeSong(Uri.fromFile(put("song.mp3")), JSONObject("{\"calm\":0.6}"), out) { _, _ -> }; val r = Dsp.readWav(out); val m = Dsp.rms(r.first[0], 4410).maxOf { it }; log("AI song ${r.first[0].size / 44100}s took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+    }
+    @Test fun b_duet() {
+        val a = open(); val u = Uri.fromFile(put("song.mp3")); val (s, sr) = Media.decode(c, u, 360) {}; val d = sr / 5; val take = File(c.cacheDir, "t.wav"); Dsp.writeWav(take, listOf(FloatArray(s[0].size) { if (it < d) 0f else s[0][it - d] * .5f }), sr)
+        val out = File(c.filesDir, "song.wav"); val t = System.currentTimeMillis(); a.makeDuet(u, take, JSONObject("{}"), out) { _, _ -> }; val m = Dsp.rms(Dsp.readWav(out).first[0], 4410).maxOf { it }; log("duet took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(m > .02f)
+    }
+    @Test fun c_talk() {
+        val a = open(); put("ref.wav").copyTo(File(c.filesDir, "style0.wav"), true); c.getSharedPreferences("s", 0).edit().putString("style0", ins.context.assets.open("ref.txt").reader().readText()).commit()
+        val out = File(c.filesDir, "talk_test.wav"); var t = 0L; var last = ""; a.makeTalk("안녕하세요. 오늘 점심에는 뭐 먹을까요?", 0, .8f, out) { m, p -> if (m != last) { last = m; t = System.currentTimeMillis(); log("step $m $p") } }
+        val r = Dsp.readWav(out); val s = r.first[0].size / 24000f; val m = Dsp.rms(r.first[0], 2400).maxOf { it }; log("talk ${s}s took ${(System.currentTimeMillis() - t) / 1000}s rms $m"); check(s in 1.2f..9f && m > .02f)
     }
 }

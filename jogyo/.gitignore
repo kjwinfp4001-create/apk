@@ -1,2 +1,5 @@
 src/main/assets/*.onnx
 src/androidTest/assets/
+src/main/cpp/q/
+.cxx/
+build/

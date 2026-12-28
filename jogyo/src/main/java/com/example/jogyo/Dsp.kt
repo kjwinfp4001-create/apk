@@ -130,6 +130,39 @@ object Dsp {
         return out
     }
 
+    private fun smooth(x: FloatArray, on: BooleanArray, r: Int): FloatArray { // 끊긴 곳(on=false)은 넘지 않음
+        val o = x.copyOf(); var i = 0
+        while (i < x.size) { if (!on[i]) { i++; continue }; var j = i; while (j < x.size && on[j]) j++
+            val c = DoubleArray(j - i + 1); for (k in i until j) c[k - i + 1] = c[k - i] + x[k]
+            for (k in i until j) { val a = max(i, k - r); val b = min(j, k + r + 1); o[k] = ((c[b - i] - c[a - i]) / (b - a)).toFloat() }; i = j }
+        return o
+    }
+    /** 떨림·꺾기를 amt 만큼 덜어낸 음높이 */
+    fun calm(f: FloatArray, amt: Float): FloatArray { val on = BooleanArray(f.size) { f[it] > 0 }; val l = FloatArray(f.size) { if (on[it]) ln(f[it]) else 0f }; val s = smooth(smooth(l, on, 18), on, 10); return FloatArray(f.size) { if (on[it]) exp(l[it] + (s[it] - l[it]) * amt) else 0f } }
+
+    /** 내 노래(ft)가 원곡(f)보다 몇 칸 늦은지. 음이름과 소리 크기가 가장 잘 겹치는 곳 */
+    fun lag(f: FloatArray, ft: FloatArray, e: FloatArray, et: FloatArray, maxLag: Int): Int {
+        val a = max(pct(e, .95) * .1f, 1e-4f); val b = max(pct(et, .95) * .1f, 1e-4f); var best = 0; var bs = -1e18
+        for (d in -20..maxLag) { var s = 0.0; var n = 0; var t = max(0, -d); while (t < f.size && t + d < ft.size) { val x = f[t]; val y = ft[t + d]; val u = t < e.size && e[t] > a; val v = t + d < et.size && et[t + d] > b; if (x > 0 && y > 0) { val c = 12 * log2(y / x); s += max(-.4, 1.0 - abs(c - (c / 12).roundToInt() * 12)) }; s += if (u == v) .25 else -.25; n++; t += 2 }; s /= max(1, n); if (s > bs) { bs = s; best = d } }
+        return best
+    }
+    /** 내 음높이를 원곡 멜로디(옥타브는 나한테 가까운 쪽)로 amt 만큼 당김. 내 떨림과 말투는 남김 */
+    fun tune(me: FloatArray, song: FloatArray, amt: Float): FloatArray {
+        val n = me.size; val on = BooleanArray(n) { me[it] > 0 }; val near = FloatArray(n); var last = 0f; var age = 999
+        for (i in 0 until n) { if (song[i] > 0) { last = song[i]; age = 0 } else age++; near[i] = if (age < 40) last else 0f }
+        last = 0f; age = 999; for (i in n - 1 downTo 0) { if (song[i] > 0) { last = song[i]; age = 0 } else age++; if (near[i] == 0f && age < 40) near[i] = last }
+        val lm = FloatArray(n) { if (on[it]) 12 * log2(me[it] / 440) else 0f }; val r = if (amt > .9f) 6 else 14; val sm = smooth(lm, on, r)
+        // 구간마다 옥타브 하나로 정해 튀지 않게
+        val oct = FloatArray(n); var i = 0
+        while (i < n) { if (!on[i]) { i++; continue }; var j = i; while (j < n && on[j]) j++; val d = (i until j).filter { near[it] > 0 }.map { sm[it] - 12 * log2(near[it] / 440) }.sorted(); val o = if (d.isEmpty()) 0f else (d[d.size / 2] / 12).roundToInt() * 12f; for (k in i until j) oct[k] = o; i = j }
+        val tg = FloatArray(n) { if (!on[it]) 0f else if (near[it] > 0) 12 * log2(near[it] / 440) + oct[it] else sm[it].roundToInt().toFloat() }; val ts = smooth(tg, on, if (amt > .9f) 5 else 12)
+        val c = smooth(FloatArray(n) { if (!on[it]) 0f else { val d = ts[it] - sm[it]; if (abs(d) > 5) 0f else d * amt } }, on, 5)
+        return FloatArray(n) { if (on[it]) me[it] * 2f.pow(c[it] / 12) else 0f }
+    }
+    fun reverb(x: FloatArray, sr: Int): List<FloatArray> = List(2) { ch ->
+        val o = FloatArray(x.size); for ((k, ms) in listOf(29.7, 37.1, 41.1, 43.7).withIndex()) { val d = (sr * (ms + ch * .9) / 1000).toInt(); val b = FloatArray(d); var p = 0; var lp = 0f; val g = .80f - k * .01f; for (i in x.indices) { val y = b[p]; lp += .45f * (y - lp); b[p] = x[i] + lp * g; o[i] += y * .25f; p = if (p + 1 == d) 0 else p + 1 } }
+        for (ms in listOf(5.0, 1.7)) { val d = (sr * (ms + ch * .2) / 1000).toInt(); val b = FloatArray(d); var p = 0; for (i in o.indices) { val y = b[p]; val v = o[i] + y * .7f; b[p] = v; o[i] = y - v * .7f; p = if (p + 1 == d) 0 else p + 1 } }; o }
+
     /** 소리 있는 곳의 평균 음색(대역별 세기, dB) */
     fun tone(x: FloatArray, sr: Int): FloatArray {
         val n = 1024; val f = Fft(n); val w = hann(n); val re = FloatArray(n); val im = FloatArray(n); val e = rms(x, 512); val th = pct(e, .95) * .15f; val s = DoubleArray(n / 2 + 1); var c = 0

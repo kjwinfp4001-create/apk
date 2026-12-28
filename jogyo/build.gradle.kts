@@ -12,7 +12,14 @@ android {
         ndk { abiFilters += if (System.getenv("E2E") != null) "x86_64" else "arm64-v8a" }
         targetSdk = 34
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = "1.0"
+        versionName = "2.0"
+        buildConfigField("String", "TALK_URL", "\"https://github.com/kjwinfp4001-create/apk/releases/download/jogyo-talk/\"")
+        buildConfigField("String", "TALK_FILE", "\"talk-q8.gguf\"")
+        buildConfigField("long", "TALK_SIZE", "1051208960L")
+        buildConfigField("String", "TALK_SHA", "\"8b4b06e91c3641f0a33947d5d35266204b3d73551f42707382724f4b0ccc3d72\"")
+        buildConfigField("long", "CODEC_SIZE", "341157120L")
+        buildConfigField("String", "CODEC_SHA", "\"f553f984c8c82ef1881f4fdb6ff0f68c02f3ac710fd971b63d044cf6ab1c5fd2\"")
+        externalNativeBuild { cmake { arguments += listOf("-DANDROID_STL=c++_static", "-DCMAKE_BUILD_TYPE=Release"); targets += "talker" } }
     }
     // 처음부터 고정 서명 → 지우지 않고 업데이트
     signingConfigs {
@@ -23,6 +30,9 @@ android {
             keyPassword = "android"
         }
     }
+    buildFeatures { buildConfig = true }
+    ndkVersion = "27.2.12479018"
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
     androidResources { noCompress += "onnx" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

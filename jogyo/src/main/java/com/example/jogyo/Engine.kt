@@ -80,7 +80,7 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         prog(1f); return out
     }
 
-    var push = .6f; var passes = 2; var eq = .8f
+    var push = .6f; var passes = 2; var eq = .8f; var calm = 0f
     /** 더 닮게: 원래 가수에서 나 쪽으로 조금 더 밀고, 필요하면 두 번 돌리고, 평균 음색을 맞춤 */
     fun toMe(x: FloatArray, voice22: FloatArray, me: FloatArray, tau: Float, say: (Float) -> Unit): FloatArray {
         var y = x
@@ -99,19 +99,32 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         val y = toMe(m, voice22, me, tau) { say("내 목소리로 바꾸는 중", it) }; check()
         // AI가 음높이를 내 평소 목소리 쪽으로 끌고 가므로, 원래 멜로디로 다시 맞춤
         val fy = Dsp.pitch(y, SR, hop) { say("음정 맞추는 중", it) }; check()
-        val z = Dsp.shift(y, SR, fy, hop, FloatArray(f.size) { f[it] * up })
+        val g = if (calm > 0) Dsp.calm(f, calm) else f // 원래 가수의 꺾기·떨림 덜어내기
+        val z = Dsp.shift(y, SR, fy, hop, FloatArray(f.size) { g[it] * up })
         val c = Dsp.resample(z, SR, 44100); say("합치는 중", 1f)
         val fix = run { var q = 0.0; var w = 0.0; for (v in m) q += v * v; for (v in z) w += v * v; sqrt((q + 1e-9) / (w + 1e-9)).toFloat().coerceIn(.3f, 3f) }
         val out = listOf(l, r); for (ch in 0..1) { val x = out[ch]; for (i in x.indices) x[i] = (if (acapella) 0f else x[i] - vo[ch][i]) + (if (i < c.size) c[i] * fix else 0f) }
         val pk = out.maxOf { q -> q.maxOf { abs(it) } }; if (pk > .98f) for (q in out) for (i in q.indices) q[i] *= .98f / pk
         return out
     }
-    /** 읽어 준 소리(22050Hz)를 내 목소리로 */
-    fun talk(x: FloatArray, voice22: FloatArray, tau: Float, say: (String, Float) -> Unit): FloatArray {
-        say("내 목소리 배우는 중", 0f); val me = feature(voice22); val hop = 110
-        val f = Dsp.pitch(x, SR, hop); val b = Dsp.median(f); val mine = Dsp.median(Dsp.pitch(voice22.copyOf(min(voice22.size, SR * 20)), SR, 220)); check()
-        val y = toMe(x, voice22, me, tau) { say("내 목소리로 바꾸는 중", it) }; val k = if (b > 0 && mine > 0) mine / b else 1f
-        val z = Dsp.shift(y, SR, Dsp.pitch(y, SR, hop), hop, FloatArray(f.size) { f[it] * k }); val pk = z.maxOf { abs(it) }.coerceAtLeast(1e-3f); for (i in z.indices) z[i] *= .85f / pk; return z
+    /**
+     * 직접 부르기: 내가 따라 부른 소리의 음정만 원곡 멜로디에 맞추고 반주와 합침. 목소리·발음·말투는 진짜 내 것.
+     * take = 노래를 틀어 놓고 녹음한 44100Hz 소리, fix = 음정 맞추는 세기 0~1. 결과는 l, r 자리에 씀
+     */
+    fun duet(l: FloatArray, r: FloatArray, take: FloatArray, fix: Float, reverb: Float, say: (String, Float) -> Unit): Float {
+        val vo = separate(l, r) { say("반주와 목소리 나누는 중", it) }; val hop = 110
+        val m = Dsp.resample(FloatArray(l.size) { (vo[0][it] + vo[1][it]) / 2 }, 44100, SR); val f = Dsp.pitch(m, SR, hop) { say("원곡 멜로디 읽는 중", it) }; check()
+        val t22 = Dsp.resample(take, 44100, SR); val ft = Dsp.pitch(t22, SR, hop) { say("내 노래 읽는 중", it) }; check(); require(ft.count { it > 0 } > 200) { "부른 목소리를 못 찾았어. 더 크게 불러 줘." }
+        say("박자 맞추는 중", 0f); val lag = Dsp.lag(f, ft, Dsp.rms(m, hop), Dsp.rms(t22, hop), 160) // 녹음이 늦은 만큼(5ms 단위)
+        val z = Dsp.shift(take, 44100, ft, 220, Dsp.tune(ft, FloatArray(ft.size) { f.getOrElse(it - lag) { 0f } }, fix)); check(); say("합치는 중", .5f)
+        val hp = run { var a = 0f; var b = 0f; val k = (2 * PI * 80 / 44100).toFloat(); FloatArray(z.size) { a += k * (z[it] - a); b += k * (z[it] - a - b); z[it] - a - b } } // 낮은 웅웅거림 빼기
+        val e = Dsp.rms(hp, 441); val gate = max(Dsp.pct(e, .95) * .05f, 2e-4f); val loud = Dsp.pct(e, .8); val comp = FloatArray(e.size) { val x = max(e[it], 1e-5f); if (x < gate) (x / gate) * (loud / gate).pow(.35f) else (loud / x).pow(.35f) }
+        var a = 0f; for (i in hp.indices) { val g = comp[min(e.size - 1, i / 441)]; a += (g - a) * .002f; hp[i] *= a }
+        val want = Dsp.pct(Dsp.rms(m, 220), .8); val have = Dsp.pct(Dsp.rms(hp, 441), .8); val g = if (want > .01f) want / max(have, 1e-4f) else .12f / max(have, 1e-4f)
+        val wet = if (reverb > 0) Dsp.reverb(hp, 44100) else null; val off = lag * 220
+        for (ch in 0..1) { val x = if (ch == 0) l else r; for (i in x.indices) { val q = i + off; val v = if (q in hp.indices) hp[q] + (if (wet != null) reverb * wet[ch][q] else 0f) else 0f; x[i] = x[i] - vo[ch][i] + v * g } }
+        val pk = max(l.maxOf { abs(it) }, r.maxOf { abs(it) }); if (pk > .98f) for (q in listOf(l, r)) for (i in q.indices) q[i] *= .98f / pk
+        say("합치는 중", 1f); return lag * .005f
     }
     companion object { const val SR = 22050 }
 }
