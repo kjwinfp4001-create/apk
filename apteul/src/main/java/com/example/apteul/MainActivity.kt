@@ -29,7 +29,7 @@ class MainActivity : Activity() {
     private var share: String? = null
 
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
+        super.onCreate(b); Jar.sweep(this)
         share = link(intent)
         val root = FrameLayout(this); web = WebView(this); web.setBackgroundColor(0xFF0E6B53.toInt()); root.setBackgroundColor(0xFF0E6B53.toInt()); root.addView(web)
         if (Build.VERSION.SDK_INT >= 30) {
@@ -79,19 +79,30 @@ class MainActivity : Activity() {
             .put("up", Vpn.isUp()).put("share", share ?: "").toString().also { share = null }
         @JavascriptInterface fun save(json: String, id: String) {
             Store.write(this@MainActivity, JSONObject(json))
-            Store.app(this@MainActivity, id)?.let { sm.updateShortcuts(listOf(shortcut(this@MainActivity, it))) }
+            Store.app(this@MainActivity, id)?.let { sm.updateShortcuts(listOf(shortcut(this@MainActivity, it))); if (it.optString("wipe") != "all") Jar.mark(this@MainActivity, id, false) }
         }
         @JavascriptInterface fun pin(id: String) {
             val a = Store.app(this@MainActivity, id) ?: return
             if (!sm.isRequestPinShortcutSupported) { say("이 홈 화면은 아이콘 추가가 안 됨"); return }
             runOnUiThread { try { sm.requestPinShortcut(shortcut(this@MainActivity, a), null) } catch (e: Exception) { say("홈 화면에 추가 못 함") } }
         }
-        @JavascriptInterface fun remove(id: String) = sm.disableShortcuts(listOf(id), "삭제된 앱")
+        @JavascriptInterface fun remove(id: String) { sm.disableShortcuts(listOf(id), "삭제된 앱"); runOnUiThread { Jar.wipe(id) } }
         @JavascriptInterface fun open(id: String) = runOnUiThread { startActivity(runIntent(this@MainActivity, id)) }
-        @JavascriptInterface fun icon(url: String) { thread {
-            val (b, n) = try { Icons.fetch(this@MainActivity, url) } catch (e: Exception) { null to "" }
-            js("got", url, b?.let { Icons.data(it) } ?: "", n)
-        } }
+        /** VPN 파일이 있으면 아이콘도 VPN으로만 가져옴 */
+        @JavascriptInterface fun icon(url: String) = runOnUiThread {
+            val c = this@MainActivity
+            fun go(after: () -> Unit) { thread {
+                val (b, n) = try { Icons.fetch(c, url) } catch (e: Exception) { null to "" }
+                js("got", url, b?.let { Icons.data(it) } ?: "", n, false); runOnUiThread(after)
+            } }
+            if (!Vpn.file(c).exists() || Vpn.other(c)) go {}
+            else if (VpnService.prepare(c) != null) js("got", url, "", "", true)
+            else {
+                Vpn.users++
+                val end = { Vpn.users--; if (Vpn.users == 0 && Store.read(c).optBoolean("off", true)) Vpn.down() }
+                Vpn.up(c, url) { e -> if (e == null) go(end) else { end(); js("got", url, "", "", true) } }
+            }
+        }
         @JavascriptInterface fun pickConf() = runOnUiThread { try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2) } catch (e: Exception) { say("파일 앱이 없음") } }
         @JavascriptInterface fun dropConf() { Vpn.down(); Vpn.file(this@MainActivity).delete() }
         @JavascriptInterface fun vpnOff() = Vpn.down()

@@ -47,13 +47,16 @@ object Vpn : Tunnel {
             val r = if (isUp()) null else try {
                 val b = be ?: GoBackend(app).also { be = it }
                 b.setState(this, Tunnel.State.UP, config(file(app).readText())); wanted = true
-                if (answers(b, url)) null else { stop(); "VPN 서버가 답이 없음" }
+                if (answers(app, b, url)) null else { stop(); "VPN 서버가 답이 없음" }
             } catch (e: Exception) { android.util.Log.e("Apteul", "vpn", e); stop(); "VPN을 켤 수 없음" }
             ui.post { done(r) }
         }
     }
-    private fun answers(b: GoBackend, url: String): Boolean {
+    private fun answers(c: Context, b: GoBackend, url: String): Boolean {
         val u = URL(url); val end = SystemClock.elapsedRealtime() + 12000
+        // 길이 VPN으로 바뀐 걸 보고 나서야 첫 접속 (새어 나감 막기)
+        val cm = c.getSystemService(ConnectivityManager::class.java)
+        while (cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) { if (SystemClock.elapsedRealtime() > end) return false; Thread.sleep(50) }
         while (SystemClock.elapsedRealtime() < end) {
             try { Socket().use { it.connect(InetSocketAddress(u.host, if (u.port > 0) u.port else u.defaultPort), 3000) } } catch (e: Exception) { }
             if (b.getStatistics(this).totalRx() > 0) return true

@@ -35,15 +35,17 @@ class RunActivity : Activity() {
     private var tint = Color.WHITE
     private var video: View? = null; private var videoEnd: WebChromeClient.CustomViewCallback? = null
     private val url get() = a.getString("url"); private val full get() = a.optBoolean("full", true); private val vpn get() = a.optBoolean("vpn") && !bare
+    private val id get() = a.getString("id"); private val all get() = a.optString("wipe") == "all"
 
     override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
+        super.onCreate(b); Jar.sweep(this)
         a = intent.data?.lastPathSegment?.let { Store.app(this, it) } ?: run { a = JSONObject(); Toast.makeText(this, "삭제된 앱", Toast.LENGTH_SHORT).show(); finishAndRemoveTask(); return }
         @Suppress("DEPRECATION") setTaskDescription(ActivityManager.TaskDescription(a.getString("name"), Icons.home(a).let { Bitmap.createBitmap(it, 66, 66, 300, 300) }))
         root = FrameLayout(this); root.setBackgroundColor(Color.WHITE)
-        web = WebView(this); root.addView(web)
+        web = WebView(this); Jar.attach(web, id); root.addView(web)
         cover = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Icons.INK); isClickable = true; visibility = View.GONE }
         root.addView(cover); setContentView(root); bars(); site()
+        if (all) { Jar.mark(this, id, true); if (b == null) { web.clearCache(true); Jar.wipe(id) } }
     }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
 
@@ -71,6 +73,8 @@ class RunActivity : Activity() {
     // ---- 켜고 끄기
     override fun onStart() {
         super.onStart(); if (!::web.isInitialized) return
+        Store.app(this, id)?.let { a = it } ?: run { finishAndRemoveTask(); return }
+        Jar.mark(this, id, all); hide(full); root.requestApplyInsets()
         on = true
         if (vpn) { if (!counted) { counted = true; Vpn.users++ }; if (!asking) connect() }
         else { if (Vpn.users == 0 && Vpn.isUp() && Store.read(this).optBoolean("off", true)) Vpn.down(); open() }
@@ -111,7 +115,7 @@ class RunActivity : Activity() {
     // ---- 사이트
     private fun site() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false; mediaPlaybackRequiresUserGesture = true }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        Jar.cookies(id).setAcceptThirdPartyCookies(web, false) // 광고·추적 쿠키 막기
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url; if (u.scheme == "http" || u.scheme == "https") return false
@@ -159,7 +163,7 @@ class RunActivity : Activity() {
     /** 앱틀이 직접 받아야 VPN을 탐 */
     private fun download(u: String, ua: String, cd: String?, mime: String?) {
         if (!u.startsWith("http")) { say("이 파일은 못 받음"); return }
-        val name = URLUtil.guessFileName(u, cd, mime); val ck = CookieManager.getInstance().getCookie(u); val ref = web.url; busy++; say("받는 중: $name")
+        val name = URLUtil.guessFileName(u, cd, mime); val ck = Jar.cookies(id).getCookie(u); val ref = web.url; busy++; say("받는 중: $name")
         thread {
             try {
                 val c = URL(u).openConnection() as HttpURLConnection
@@ -184,7 +188,7 @@ class RunActivity : Activity() {
         if (q == 2) { asking = false; if (r == RESULT_OK) connect() else fail("VPN 허용이 필요함") }
     }
     @Deprecated("") override fun onBackPressed() { if (video != null) videoEnd?.onCustomViewHidden() else if (cover.visibility != View.VISIBLE && web.canGoBack()) web.goBack() else finish() }
-    override fun onDestroy() { if (::web.isInitialized) { root.removeView(web); web.destroy() }; super.onDestroy() }
+    override fun onDestroy() { if (::web.isInitialized) { if (isFinishing) { web.stopLoading(); web.clearCache(true) }; root.removeView(web); web.destroy(); if (isFinishing && all) Jar.wipe(id) }; super.onDestroy() }
 
     companion object {
         private const val YEL = 0xFFFFC72C.toInt()

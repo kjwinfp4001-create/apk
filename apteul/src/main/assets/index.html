@@ -67,6 +67,7 @@ h1{margin:0;font-size:30px;line-height:44px;font-weight:700;letter-spacing:-.03e
 .menu .sheet{gap:0;padding-top:8px}.menu .sheet button{min-height:56px;text-align:left;font-size:18px;font-weight:700;border-bottom:1px solid #D5DEDA}
 .menu .sheet button:last-child{border:0;color:#B3261E}
 .pg .site h2 img{width:72px;height:72px;object-fit:cover}
+.two{padding-right:10px;white-space:nowrap}.two span{display:flex}.two button{min-height:44px;padding:0 10px;font-size:15px;font-weight:500;border:2px solid #5C8D80}.two button+button{border-left:0}.two [aria-pressed=true]{background:var(--cut);border-color:var(--cut);color:var(--ink);font-weight:700}
 .link{min-height:44px;font-weight:700;text-decoration:underline;text-align:left}
 </style>
 </head>
@@ -100,7 +101,7 @@ make:()=>{const f=S.f,e=!!f.id;return`<div class="top" style="padding-left:6px;g
 ${e?'<div style="height:12px"></div>':`<div class="line"><svg class="knife" id="kn" role="img" aria-label="왼쪽으로 밀어서 자르는 칼" viewBox="0 0 128 46"><path d="M0 23L20 13H38V33H11Z" fill="#E6EAEE"/><path d="M34 9H128V37H34Z" fill="#FFC72C"/><path d="M52 18H92V28H52Z" fill="#16181D"/></svg></div>`}
 <div class="pg" id="pv"></div>
 <div class="form"><label class="nm">이름<input class="fld" id="nm" maxlength="20" autocomplete="off" value="${esc(f.name)}"></label><div class="opts" id="op" role="group" aria-label="아이콘"></div><input type="file" id="gal" accept="image/*" hidden>
-<div class="row">열면 VPN 켜기${sw('vpn',f.vpn,'열면 VPN 켜기')}</div><div class="row">폰 버튼까지 숨기기${sw('full',f.full,'폰 버튼까지 숨기기')}</div></div></div>
+<div class="row">열면 VPN 켜기${sw('vpn',f.vpn,'열면 VPN 켜기')}</div><div class="row">폰 버튼까지 숨기기${sw('full',f.full,'폰 버튼까지 숨기기')}</div><div class="row two" role="group" aria-label="닫으면">닫으면<span><button type="button" id="w-keep" data-w="keep" aria-pressed="${f.wipe!=='all'}">로그인만 남김</button><button type="button" id="w-all" data-w="all" aria-pressed="${f.wipe==='all'}">전부 지움</button></span></div></div></div>
 <div style="padding:12px 20px 24px"><button class="big" id="cut">${e?'저장':'자르기'}</button></div>`},
 set:()=>`<div class="top" style="padding-left:6px;gap:2px"><button class="ib" aria-label="뒤로" data-go="${S.f?'make':'home'}">${ln(D.back)}</button><h1 style="font-size:23px">VPN 설정</h1></div><div class="ruler" aria-hidden="true"></div>
 <div class="body"><div class="form"><div class="row"><span>WireGuard 설정 파일<small style="overflow-wrap:anywhere">${esc(S.conf||'아직 없음')}</small></span><button data-conf style="min-height:44px;padding:0 16px;background:var(--cut);color:var(--ink);font-weight:700;white-space:nowrap">${S.conf?'빼기':'파일 넣기'}</button></div>
@@ -111,9 +112,9 @@ function draw(){A.innerHTML=V[S.view]();if(S.view==='make'){paint();knife()}if(S
 function paint(){const f=S.f,c=col(f.url);$('#pv').innerHTML=`<div class="site" style="background:${c[0]};color:${c[1]}"><h2><span>${esc(f.name||word(f.url)||'사이트')}</span>${f.sic?`<img alt="" src="${esc(f.sic)}">`:''}</h2><p style="width:58%"></p><p style="width:42%"></p></div>`;
  $('#op').innerHTML=[['site','사이트',ico({...f,icon:'site'},22)],['pic','갤러리',f.pic?ico({...f,icon:'pic'}):ln(D.pic)],['letter','글자',ico({...f,icon:'letter'},22)]].map(([k,t,h])=>`<button type="button" id="ic-${k}" data-ic="${k}" aria-pressed="${f.icon===k}"><span class="k">${h}</span>${t}</button>`).join('')}
 function look(ms){clearTimeout(W);const u=S.f.url;if(okUrl(u))W=setTimeout(()=>B.icon(full(u)),ms)}
-window.got=(u,img,name)=>{const f=S.f;if(!f||S.view==='home'||full(f.url)!==u)return;f.sic=img;if(f.auto&&name){f.name=name;if($('#nm'))$('#nm').value=name}if(S.view==='make')paint()};
+window.got=(u,img,name,bad)=>{if(bad&&S.view==='make'&&S.f&&full(S.f.url)===u)say('VPN 연결 안 돼서 아이콘 못 가져옴');const f=S.f;if(!f||S.view==='home'||full(f.url)!==u)return;f.sic=img;if(f.auto&&name){f.name=name;if($('#nm'))$('#nm').value=name}if(S.view==='make')paint()};
 function go(v){S.view=v;S.sel=null;if(v==='home')S.f=null;draw()}
-function make(u){S.f={url:u,name:word(u),auto:true,icon:'site',sic:'',pic:'',vpn:false,full:true};S.view='make';S.sel=null;draw();look(0)}
+function make(u){S.f={url:u,name:word(u),auto:true,icon:'site',sic:'',pic:'',vpn:false,full:true,wipe:'keep'};S.view='make';S.sel=null;draw();look(0)}
 let cutting=false;
 function cut(){if(cutting)return;const f=S.f,k=$('#kn');if(!okUrl(f.url)){$('#er').hidden=false;$('#url').focus();if(k)k.style.transform='';return}
  const a=flat({...f,url:full(f.url),name:f.name.trim()||word(f.url)});delete a.auto;
@@ -132,6 +133,7 @@ A.addEventListener('click',e=>{let t=e.target.closest('button,[data-close],.row'
  else if(d.edit){const a=S.apps.find(x=>x.id===d.edit);S.f={...a,auto:false};S.sel=null;S.view='make';draw();if(!a.sic)look(0)}
  else if(d.del){if(!d.sure){d.sure=1;t.textContent='한 번 더 누르면 삭제'}else{S.apps=S.apps.filter(x=>x.id!==d.del);save();B.remove(d.del);go('home');say('삭제됨 (홈 화면 아이콘은 직접 지우기)')}}
  else if(d.ic){if(d.ic==='pic'&&(!S.f.pic||S.f.icon==='pic'))$('#gal').click();else{S.f.icon=d.ic;paint()}}
+ else if(d.w){S.f.wipe=d.w;for(const b of document.querySelectorAll('[data-w]'))b.setAttribute('aria-pressed',b===t)}
  else if('conf'in d){if(S.conf){B.dropConf();S.conf='';S.up=false;draw()}else B.pickConf()}
  else if('proton'in d)B.proton();
  else if('down'in d){B.vpnOff();S.up=false;draw();say('VPN 꺼짐')}
