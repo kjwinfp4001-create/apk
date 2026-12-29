@@ -65,7 +65,7 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         if (key == AUTO && oct == 0 && need() > 6 && up > -1) up--
         val ky = if (key == AUTO) -need().coerceIn(0, 6) else key.coerceIn(-6, 0); usedKey = ky; usedUp = up; if (ky < 0) { val g = 2f.pow(ky / 12f); for (i in f0.indices) f0[i] *= g }
         val f = if (calm > 0) Dsp.calm(f0, calm, 5, 3) else f0; val k = java.io.File(keep, "$tag-$up-$ky"); keep.listFiles { q -> q.isDirectory && q.name != k.name }?.forEach { it.deleteRecursively() }; k.mkdirs()
-        val y = singer.sing(x, f, me24, up, k, say); val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f); check()
+        val y = singer.sing(x, f, me24, up, k, 0, say); val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f); check()
         if (!acapella) Dsp.key(l, r, 44100, ky) { say("반주 키 낮추는 중", it) }; check(); say("합치는 중", .5f)
         val out = listOf(l, r); for (ch in 0..1) { val o = out[ch]; val wet = if (acapella) null else Dsp.reverb(z, 44100, ch); for (i in o.indices) o[i] += z[i] + (if (wet != null) .08f * wet[i] else 0f) }
         Dsp.limit(out, 44100)
