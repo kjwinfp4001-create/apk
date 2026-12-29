@@ -1,0 +1,35 @@
+name: ai음성변환기 고음 범위
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/high/**", ".github/workflows/jogyo-range.yml"]
+env: { TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1" }
+jobs:
+  data:
+    if: contains(github.event.head_commit.message, '[고음 범위]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg) >/dev/null; mkdir -p w/a w/b; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q "datasets<4" soundfile librosa openai-whisper huggingface_hub praat-parselmouth
+          (cd w/a; python -u ../../jogyo/tools/high/data.py); cd w/b; python ../../jogyo/tools/big/refs.py
+      - uses: actions/upload-artifact@v4
+        with: { name: range, path: w, retention-days: 3 }
+  run:
+    needs: data
+    runs-on: ubuntu-24.04-arm
+    strategy: { fail-fast: false, matrix: { s: [0, 1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: range, path: w }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: |
+          mv w/a a; mv w/b b; cd a; mkdir m; B=https://github.com/${{ github.repository }}/releases/download/jogyo-sing; (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv python3-dev gcc) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q soundfile librosa praat-parselmouth s3prl "setuptools<81"
+          git clone -q https://github.com/South-Twilight/SingMOS singmos; git -C singmos checkout -q 1554e8685967498fbe56f1651286c853de5c1644; for f in hear.onnx cond.onnx mel.onnx flow.onnx flow.onnx.data voc.onnx voc.onnx.data; do curl -fsSL -o m/sing-$f $B/sing-$f; done; gradle -q -p ../jogyo/tools/enginetest installDist
+          python -u ../jogyo/tools/high/range.py ${{ matrix.s }}

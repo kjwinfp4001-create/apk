@@ -75,6 +75,13 @@ object Dsp {
     }
 
     /** YIN + 비터비 음높이. 0 = 무성음 */
+    /** 소리가 얼마나 맑은지(0~1): f = 20ms 마다 있어야 할 음높이. 그 주기로 겹쳐 봤을 때 같은 정도. 음이 없는 곳은 -1, .91 아래면 갈라진 소리 */
+    fun clear(x: FloatArray, sr: Int, f: FloatArray): FloatArray = FloatArray(f.size) { t ->
+        val hz = f[t]; val w = (sr * .03f).toInt(); val c = t * sr / 50 + sr / 100; val s = c - w / 2; val p = if (hz > 0) sr / hz else 0f; if (hz <= 0 || s < 0 || s + w + p * 1.1f + 2 >= x.size) -1f else {
+            var best = 0f
+            for (L in floor(p * .94f).toInt()..ceil(p * 1.06f).toInt()) { var ab = 0.0; var aa = 1e-9; var bb = 1e-9; for (i in s until s + w) { val a = x[i]; val b = x[i + L]; ab += a * b; aa += a * a; bb += b * b }; val r = (ab / sqrt(aa * bb)).toFloat(); if (r > best) best = r }
+            best }
+    }
     fun pitch(x: FloatArray, sr: Int, hop: Int, fmin: Double = 70.0, fmax: Double = 900.0, prog: (Float) -> Unit = {}): FloatArray {
         val T = x.size / hop; if (T == 0) return FloatArray(0)
         val a = (sr / fmax).toInt(); val b = ceil(sr / fmin).toInt(); val W = sr / 40; val K = 4; val S = K + 1

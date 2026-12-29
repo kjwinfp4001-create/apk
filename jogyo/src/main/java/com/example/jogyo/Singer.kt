@@ -22,7 +22,7 @@ class Singer(private val dir: File, private val threads: Int, private val stop: 
      * x24 = 24000Hz 원곡 목소리, f = 그 음높이(20ms 마다, 0=무성음), me24 = 내 목소리, up = 옥타브.
      * keep 폴더에 만든 부분을 그때그때 남겨서 멈추거나 꺼져도 이어서 만듦
      */
-    fun sing(x24: FloatArray, f: FloatArray, me24: FloatArray, up: Int, keep: File, say: (String, Float) -> Unit): FloatArray {
+    fun sing(x24: FloatArray, f: FloatArray, me24: FloatArray, up: Int, keep: File, seed: Long = 0, say: (String, Float) -> Unit): FloatArray {
         val me = me24.copyOf(min(me24.size, SR * 12) / 480 * 480); val fm = at50(me, SR); val P = me.size / 480; val out = FloatArray(x24.size); val segs = parts(x24, f); if (segs.isEmpty()) return out
         val mels = arrayOfNulls<FloatArray>(segs.size); for ((i, s) in segs.withIndex()) mels[i] = load(File(keep, "m$i"), (s[1] - s[0]) * 128); val all = segs.sumOf { it[1] - it[0] }.toFloat()
         if (mels.any { it == null }) {
@@ -33,7 +33,7 @@ class Singer(private val dir: File, private val threads: Int, private val stop: 
             // 2) 새로 부르기
             val m = "모델이 부르는 중"; say(m, 0f); var done = segs.indices.filter { mels[it] != null }.sumOf { segs[it][1] - segs[it][0] }.toFloat()
             open("sing-cond.onnx").use { co -> open("sing-flow.onnx").use { s ->
-                for ((i, g) in segs.withIndex()) { if (mels[i] != null) continue; val n = g[1] - g[0]; val T = P + n; val r = Random(7L + g[0]); val z = FloatArray(n * 128) { r.nextGaussian().toFloat() }
+                for ((i, g) in segs.withIndex()) { if (mels[i] != null) continue; val n = g[1] - g[0]; val T = P + n; val r = Random(7L + g[0] + seed * 1000003); val z = FloatArray(n * 128) { r.nextGaussian().toFloat() }
                     val cond = co.go(mapOf("h" to t(hm + hs[i], 1, T.toLong(), 512), "f" to OnnxTensor.createTensor(env, LongBuffer.wrap(bins(fm, 0).copyOf(P) + bins(FloatArray(n) { q -> f.getOrElse(g[0] + q) { 0f } }, up)), longArrayOf(1, T.toLong())))); hs[i] = FloatArray(0)
                     t(cond, 1, T.toLong(), 1024).use { c -> for (k in 0 until STEPS) { check(); say(m, (done + n * k / STEPS.toFloat()) / all); val x = FloatArray(T * 128); pm.copyInto(x, 0, 0, P * 128); z.copyInto(x, P * 128)
                         t(x, 1, T.toLong(), 128).use { a -> t(floatArrayOf(k / STEPS.toFloat(), 1f / STEPS), 1, 2).use { b -> s.run(mapOf("x" to a, "c" to c, "t" to b)).use { q -> val v = (q[0] as OnnxTensor).floatBuffer; for (j in z.indices) z[j] += v.get(P * 128 + j) / STEPS } } } } }
