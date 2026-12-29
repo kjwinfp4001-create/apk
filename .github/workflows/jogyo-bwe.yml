@@ -1,0 +1,22 @@
+name: ai음성변환기 고음질 AI
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/bwe/**", ".github/workflows/jogyo-bwe.yml"]
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[고음질 비교]')
+    runs-on: ubuntu-latest
+    permissions: { actions: read, contents: read }
+    env: { GH_TOKEN: "${{ github.token }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: |
+          mkdir w; cd w; gh run download 52408647842 -R ${{ github.repository }} -n o-talk-q8-6 -D talk; gh run download 52326265964 -R ${{ github.repository }} -n o -D sing; ls sing
+          pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q "vocos @ git+https://github.com/langtech-bsc/vocos.git@matcha" librosa soundfile huggingface_hub torchmetrics requests pyyaml
+          git clone -q https://github.com/ysharma3501/LavaSR lava; git -C lava checkout -q 33ac040892519c1bb4aed7eb32e79af51cc29e2a
+          python -u ../jogyo/tools/bwe/test.py
+      - uses: actions/upload-artifact@v4
+        with: { name: wide, path: w/wide, retention-days: 3 }
