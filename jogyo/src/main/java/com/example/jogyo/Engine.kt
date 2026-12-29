@@ -71,6 +71,15 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         Dsp.limit(out, 44100)
         k.deleteRecursively(); say("합치는 중", 1f); return out
     }
+    /**
+     * 말투 따라 하기: x24 = 억양을 따라 할 말(24000Hz), me24 = 모델 목소리. 억양·빠르기·쉬는 곳·셈여림은 그대로, 목소리만 바꿈.
+     * 말은 노래와 달리 음을 꼭 맞출 필요가 없으니, 평균 높이를 모델 목소리에 맞춰 통째로 옮김
+     */
+    fun speak(x24: FloatArray, me24: FloatArray, singer: Singer, keep: java.io.File, say: (String, Float) -> Unit): FloatArray {
+        val f = Singer.at50(x24, Singer.SR) { say("말투 읽는 중", it) }; check(); val a = Dsp.median(f); require(a > 0) { "말소리가 안 들려. 조금 더 크게 말해 줘." }; val b = Dsp.median(Singer.at50(me24, Singer.SR)); val g = if (b > 0) (b / a).coerceIn(.4f, 2.5f) else 1f; for (i in f.indices) f[i] *= g
+        keep.deleteRecursively(); keep.mkdirs(); val y = singer.sing(x24, f, me24, 0, keep) { m, p -> say(when { m.startsWith("노래") -> "말 듣는 중"; m.startsWith("모델") -> "그 말투로 말하는 중"; else -> m }, p) }; keep.deleteRecursively()
+        val z = Dsp.follow(y, x24, Singer.SR, .3f); val pk = z.maxOfOrNull { abs(it) } ?: 0f; check(pk > 1e-3f) { "말소리가 안 나왔어. 다시 해 줘." }; for (i in z.indices) z[i] *= .9f / pk; return z
+    }
     /** 이번에 실제로 쓴 키(반음)와 옥타브 */
     var usedKey = 0; private set
     var usedUp = 0; private set
