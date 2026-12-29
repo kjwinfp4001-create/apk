@@ -48,7 +48,7 @@ if not find('시험 가게', 4): sh('input swipe 900 1200 100 1200 200'); time.s
 tap('시험 가게'); time.sleep(5); shot('열림'); x = ui()
 ok('아이콘 누르면 사이트', 'RunActivity' in top(), top().strip()); ok('화면에 사이트', '쪽 /' in x); ok('VPN 안 켬', not tun())
 v = sh('dumpsys window | grep -E "statusBars|navigationBars" | head -40'); ok('폰 막대 숨음', bool(re.search(r'type=statusBars[^\n]*visible=false', v)) or 'visible=false' in v, v[:300])
-tap('둘째 쪽'); time.sleep(2); ok('링크는 안에서', '쪽 /two' in ui()); sh('input keyevent 4'); time.sleep(2); ok('뒤로 = 앞쪽', '쪽 /' in ui() and '쪽 /two' not in ui())
+ok('광고 막힘', '광고 막힘' in x); ok('빈 광고 칸 숨김', '칸 숨김 숨김' in x, re.findall('칸 [^"]*', x)); tap('둘째 쪽'); time.sleep(2); ok('링크는 안에서', '쪽 /two' in ui()); sh('input keyevent 4'); time.sleep(2); ok('뒤로 = 앞쪽', '쪽 /' in ui() and '쪽 /two' not in ui())
 def openapp(n):
     sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap(n); tap('열기'); time.sleep(4); return ui()
 def state(x): return re.findall(r'(쿠키|저장) (있음|없음)', x)
@@ -65,8 +65,8 @@ if 'IP 10.66.0.2' not in x:
 sh('input keyevent 3'); time.sleep(4); ok('닫으면 VPN 꺼짐', not tun())
 sh('input keyevent 187'); time.sleep(3); shot('최근앱'); sh('input keyevent 3'); time.sleep(1)
 # 전부 지움: 닫으면 그 앱만 깨끗, 다른 앱은 그대로
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap('시험 가게'); tap('고치기'); time.sleep(1); tap('w-all'); shot('전부지움'); tap('cut'); time.sleep(1)
-x = openapp('시험 가게'); sh('input keyevent 4'); time.sleep(3)
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap('시험 가게'); tap('고치기'); time.sleep(1); tap('광고 막기'); tap('w-all'); shot('전부지움'); tap('cut'); time.sleep(1)
+x = openapp('시험 가게'); ok('광고 막기 끄면 안 막음', '칸 보임 보임' in x, re.findall('(?:칸|광고) [^"]*', x)); sh('input keyevent 4'); time.sleep(3)
 x = openapp('시험 가게'); ok('전부 지움: 뒤로 닫으면 지워짐', state(x) == [('쿠키', '없음'), ('저장', '없음')], state(x))
 sh('input keyevent 3'); time.sleep(1); x = openapp('시험 가게'); ok('홈 버튼은 안 닫힘', 'RunActivity' in top())
 sh('input keyevent 3'); time.sleep(1); sh('input keyevent 187'); time.sleep(3); sh('input swipe 540 1300 540 200 150'); time.sleep(3); shot('밀어서닫기'); sh('input keyevent 3'); print('밀어 닫은 뒤:', sh(f'pidof {PKG}').strip() or '꺼짐', sh(f'run-as {PKG} ls app_webview'))

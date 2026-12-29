@@ -17,7 +17,10 @@ import android.provider.MediaStore
 import android.view.*
 import android.webkit.*
 import android.widget.*
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -36,6 +39,8 @@ class RunActivity : Activity() {
     private var video: View? = null; private var videoEnd: WebChromeClient.CustomViewCallback? = null
     private val url get() = a.getString("url"); private val full get() = a.optBoolean("full", true); private val vpn get() = a.optBoolean("vpn") && !bare
     private val id get() = a.getString("id"); private val all get() = a.optString("wipe") == "all"
+    private val ads get() = a.optBoolean("ads", true)
+    @Volatile private var page = ""; private val gone = HashSet<String>()
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Jar.sweep(this)
@@ -116,9 +121,22 @@ class RunActivity : Activity() {
     private fun site() {
         web.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; useWideViewPort = true; loadWithOverviewMode = true; builtInZoomControls = true; displayZoomControls = false; allowFileAccess = false; allowContentAccess = false; mediaPlaybackRequiresUserGesture = true }
         Jar.cookies(id).setAcceptThirdPartyCookies(web, false) // 광고·추적 쿠키 막기
+        val early = WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT); val base = if (ads) assets.open("ads.css").bufferedReader().use { it.readText() } else ""
+        if (ads) { thread { Ads.load(applicationContext) }; if (early) WebViewCompat.addDocumentStartJavaScript(web, css(base), setOf("*")) }
         web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? {
+                if (r.isForMainFrame) { page = r.url.host?.lowercase() ?: ""; return null }
+                if (!ads) return null
+                Ads.load(applicationContext)
+                val u = r.url; val h = u.host
+                if (!Ads.blocked(h, (u.encodedPath ?: "/") + (u.encodedQuery?.let { "?$it" } ?: ""), page)) return null
+                if (h != null && h.matches(Regex("[\\w.-]+")) && "text/html" in (r.requestHeaders["Accept"] ?: "")) v.post { if (gone.add(h)) v.evaluateJavascript(css("iframe[src*=\"//$h\"]{display:none!important}"), null) }
+                return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+            }
+            override fun onPageStarted(v: WebView, u: String, i: Bitmap?) { page = Uri.parse(u).host?.lowercase() ?: ""; gone.clear() }
+            override fun onPageCommitVisible(v: WebView, u: String) { if (ads) { Ads.load(applicationContext); v.evaluateJavascript(css((if (early) "" else base) + "\n" + Ads.css(page)), null) } }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
-                val u = r.url; if (u.scheme == "http" || u.scheme == "https") return false
+                val u = r.url; if (u.scheme == "http" || u.scheme == "https") return ads && !r.hasGesture() && !r.isRedirect && Ads.blocked(u.host, u.encodedPath ?: "/", page) // 저절로 넘어가는 광고
                 if (!r.hasGesture() && !r.isRedirect) return true
                 try {
                     val i = Intent.parseUri(u.toString(), Intent.URI_INTENT_SCHEME).apply { addCategory(Intent.CATEGORY_BROWSABLE); component = null; selector = null; flags = Intent.FLAG_ACTIVITY_NEW_TASK }
@@ -189,6 +207,9 @@ class RunActivity : Activity() {
     }
     @Deprecated("") override fun onBackPressed() { if (video != null) videoEnd?.onCustomViewHidden() else if (cover.visibility != View.VISIBLE && web.canGoBack()) web.goBack() else finish() }
     override fun onDestroy() { if (::web.isInitialized) { if (isFinishing) { web.stopLoading(); web.clearCache(true) }; root.removeView(web); web.destroy(); if (isFinishing && all) Jar.wipe(id) }; super.onDestroy() }
+
+    /** 사이트 보안 규칙에 안 걸리게 스타일 넣기 */
+    private fun css(t: String) = "(function(t){try{var s=new CSSStyleSheet();s.replaceSync(t);document.adoptedStyleSheets=document.adoptedStyleSheets.concat(s)}catch(x){}})(${JSONObject.quote(t)})"
 
     companion object {
         private const val YEL = 0xFFFFC72C.toInt()
