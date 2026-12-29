@@ -18,18 +18,19 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: range, path: w, retention-days: 3 }
   run:
-    needs: data
+    if: contains(github.event.head_commit.message, '[고음 범위2]')
+    permissions: { actions: read, contents: read }
     runs-on: ubuntu-24.04-arm
     strategy: { fail-fast: false, matrix: { s: [0, 1, 2] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: range, path: w }
+        with: { name: range, path: w, run-id: 52501203896, github-token: "${{ github.token }}" }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.7" }
       - run: |
-          mv w/a a; mv w/b b; cd a; mkdir m; B=https://github.com/${{ github.repository }}/releases/download/jogyo-sing; (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv python3-dev gcc) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q soundfile librosa praat-parselmouth s3prl "setuptools<81"
+          mv w/a a; mv w/b b; cd a; mkdir m; B=https://github.com/${{ github.repository }}/releases/download/jogyo-sing; (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv python3-dev gcc) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch==2.5.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cpu; pip install -q 'numpy<2' soundfile librosa praat-parselmouth s3prl "setuptools<81"
           git clone -q https://github.com/South-Twilight/SingMOS singmos; git -C singmos checkout -q 1554e8685967498fbe56f1651286c853de5c1644; for f in hear.onnx cond.onnx mel.onnx flow.onnx flow.onnx.data voc.onnx voc.onnx.data; do curl -fsSL -o m/sing-$f $B/sing-$f; done; gradle -q -p ../jogyo/tools/enginetest installDist
           python -u ../jogyo/tools/high/range.py ${{ matrix.s }}

@@ -3,8 +3,10 @@ import sys, os, re, subprocess, collections, numpy as np, librosa, torch, parsel
 I = sys.argv[1]; os.makedirs('o', exist_ok=True); V = [f'ref{i}.wav' for i in range(3)] + [f'../b/r{i}_6.wav' for i in range(6)]
 for i, p in enumerate(V):
     import soundfile as sf; sf.write(f'v{i}.wav', librosa.load(p, sr=24000)[0][:24000 * 9], 24000, 'PCM_16')
-q = subprocess.run(['../jogyo/tools/enginetest/build/install/t/bin/t', f'song{I}.wav', I] + [f'v{i}.wav' for i in range(9)], env={**os.environ, 'HIGH': '1', 'M': os.getcwd() + '/m'}, capture_output=True, text=True); print(q.stderr[-500:]); D = [l.split() for l in q.stdout.splitlines() if l.startswith('고음 앱')]
-mos = torch.hub.load('singmos', 'singmos_pro', source='local'); ld = lambda p, sr: librosa.load(p, sr=sr)[0]
+q = subprocess.run(['../jogyo/tools/enginetest/build/install/t/bin/t', f'song{I}.wav', I] + [f'v{i}.wav' for i in range(9)], env={**os.environ, 'HIGH': '1', 'M': os.getcwd() + '/m'}, capture_output=True, text=True); print(q.stderr[-500:], q.stdout, flush=True); D = [l.split() for l in q.stdout.splitlines() if l.startswith('고음 앱')]
+try: mos = torch.hub.load('singmos', 'singmos_pro', source='local')
+except Exception as e: print('품질 못 잼', e); mos = lambda *a: 0
+ld = lambda p, sr: librosa.load(p, sr=sr)[0]
 @torch.no_grad()
 def Q(y): return float(mos(torch.tensor(y[:256000])[None], torch.tensor([min(len(y), 256000)])))
 def P(y):
