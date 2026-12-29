@@ -73,4 +73,12 @@ class PhoneTest {
             val y = Dsp.resample(x[0], sr, 44100); val v = a.newEngine().separate(y, y.copyOf()) {}; val p = Dsp.median(Singer.at50(v[0], 44100)); e.add(p); log("key $k ${(System.currentTimeMillis() - t) / 1000}s len ${x[0].size / sr.toFloat()} pitch $p note ${a.note} rms ${Dsp.rms(y, 4410).average()}"); f.copyTo(dir("key_${kotlin.math.abs(k)}.m4a"), true) }
         val d = 12 * kotlin.math.log2(e[1] / e[0]); log("key moved $d"); check(d in -4.7f..-3.3f)
     }
+    @Test fun h_follow() { // 말투 따라 하기: 길이·억양·말이 들려준 것과 같은지, 배경 지우기도 되는지, 긴 글을 이어 말하는지
+        val a = open(); val m = a.voices.list().first { a.voices.meta(it).getString("n") == "시험 모델" }; val (r, sr) = Dsp.readWav(put("ref.wav")); val x = Dsp.resample(r[0], sr, Talker.SR); Dsp.writeWav(dir("say.wav"), listOf(x), Talker.SR); val f0 = Singer.at50(x, Talker.SR)
+        val l = Listener(File(a.ears.dir, "listen.onnx"), File(a.ears.dir, "listen-tokens.txt"), 4); val want = l.text(x, Talker.SR); val n0 = a.voices.talks(m).size
+        for (cl in listOf(false, true)) { val t = System.currentTimeMillis(); a.followInto(m, cl) { _, _ -> }; val o = a.voices.talks(m); val f = m.listFiles()!!.filter { it.name.startsWith("talk_") && it.name.endsWith(".wav") }.maxByOrNull { it.name.filter(Char::isDigit).toLong() }!!; val y = Dsp.readWav(f).first[0]; val g = Singer.at50(y, Talker.SR); val got = l.text(y, Talker.SR); val s = Listener.same(want, got)
+            log("follow clean=$cl ${(System.currentTimeMillis() - t) / 1000}s len ${y.size / 24000f}/${x.size / 24000f} pitch ${Dsp.median(f0)} → ${Dsp.median(g)} same $s heard $got n ${o.size}"); check(kotlin.math.abs(y.size - x.size) < 4800 && s > .6f); f.copyTo(dir("follow_$cl.wav"), true) }
+        check(a.voices.talks(m).size == n0 + 2); val long = "야, 나 오늘 진짜 웃긴 일 있었어. 아침에 버스를 탔는데 사람이 너무 많은 거야. 그래서 겨우 서 있었는데, 옆에 있던 아저씨가 갑자기 노래를 부르기 시작했어."
+        val t = System.currentTimeMillis(); val f = dir("long_talk.wav"); a.makeTalk(long, m, .8f, f) { _, _ -> }; val y = Dsp.readWav(f).first[0]; val got = l.text(y, Talker.SR); l.close(); log("long talk ${(System.currentTimeMillis() - t) / 1000}s len ${y.size / 24000f} same ${Listener.same(long, got)} $got"); check(Listener.same(long, got) > .6f)
+    }
 }

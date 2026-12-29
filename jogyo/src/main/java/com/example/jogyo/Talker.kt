@@ -16,20 +16,28 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
 
     /** ref = 24000Hz 내 녹음, refText = 그 녹음에서 말한 글(빈 글이면 목소리 색만 씀), refLang = 녹음 언어. 말할 언어는 글자를 보고 문장마다 정함 */
     fun talk(text: String, ref: File, refText: String, refLang: String, temp: Float, stop: () -> Boolean, hear: (FloatArray, String) -> String, say: (String, Float) -> Unit): FloatArray {
-        val s = split(text); val refSec = (ref.length() - 44) / 48000f - .5f; val slow = if (refText.isBlank()) 1f else (refSec / refText.count { it.isLetterOrDigit() }.coerceAtLeast(1) / pace(refLang)).coerceIn(.55f, 2f)
-        val total = s.sumOf { it.count(Char::isLetterOrDigit) }.coerceAtLeast(1); val rt = dot(refText); var past = 0; val out = ArrayList<FloatArray>()
+        val s = join(split(text)); val refSec = (ref.length() - 44) / 48000f - .5f; val slow = if (refText.isBlank()) 1f else (refSec / refText.count { it.isLetterOrDigit() }.coerceAtLeast(1) / pace(refLang)).coerceIn(.55f, 2f)
+        val total = s.sumOf { g -> g.sumOf { it.count(Char::isLetterOrDigit) } }.coerceAtLeast(1); val rt = dot(refText); var past = 0; val out = ArrayList<FloatArray>()
         unsure = 0
-        for ((i, t) in s.withIndex()) {
-            val n = t.count(Char::isLetterOrDigit); val g = lang(t); val want = n * pace(g) * slow + .3f; var best: FloatArray? = null; var bs = -1f; var heard = 0; val label = if (s.size > 1) "내 말투로 말하는 중 (${i + 1}/${s.size})" else "내 말투로 말하는 중"
-            for (k in 0..7) { // 길이가 이상하거나, 받아 적어 봤을 때 쓴 글과 다르면 → 다시
+        /** 한 번에 말하기. 길이가 이상하거나, 받아 적어 봤을 때 쓴 글과 다르면 → 다시 (빈 소리는 tries 번, 들어 본 건 hears 번까지) */
+        fun one(t: String, tries: Int, hears: Int): Pair<FloatArray?, Float> {
+            val n = t.count(Char::isLetterOrDigit); val g = lang(t); val want = n * pace(g) * slow + .3f; var best: FloatArray? = null; var bs = -1f; var heard = 0; val label = "내 말투로 말하는 중"
+            for (k in 0 until tries) {
                 say(if (k == 0) label else "다시 말하는 중", past / total.toFloat())
                 val x = speak(h, t.toByteArray(), ref.path.toByteArray(), rt.toByteArray(), threads, temp, 1500, CODE[g]!!) { c -> say(label, ((past + n * minOf(.95f, c / 12.5f / want)) / total)); !stop() } ?: FloatArray(0)
-                if (stop()) throw Engine.Stopped(); val y = trim(x); val d = y.size / SR.toFloat()
+                if (stop()) throw Engine.Stopped()
+                val y = trim(x); val d = y.size / SR.toFloat()
                 if (d < .3f || d > want * 3f) continue
-                val m = Listener.same(t, hear(y, g)); android.util.Log.i("jogyo", "말 확인 ${k + 1}번째 ${d}초 같음 $m"); if (m > bs) { bs = m; best = y }
-                if (bs >= .85f || ++heard >= 4) break
+                val m = Listener.same(t, hear(y, g)); android.util.Log.i("jogyo", "말 확인 ${k + 1}번째 ${t.length}자 ${d}초 같음 $m"); if (m > bs) { bs = m; best = y }
+                if (bs >= .85f || ++heard >= hears) break
             }
-            check(best != null && bs >= if (g == "ko") .4f else .2f) { "\"$t\" 이 문장을 제대로 못 말했어. 내 말투를 더 조용한 곳에서 다시 녹음하거나 다른 부분으로 바꿔 줘." }; if (bs < if (g == "ko") .7f else .5f) unsure++; out.add(best); out.add(FloatArray((SR * if (t.last() in ".!?…。！？") .22f else .12f).toInt())); past += n
+            return best to bs
+        }
+        fun put(y: FloatArray, t: String) { out.add(y); out.add(FloatArray((SR * if (t.last() in ".!?…。！？") .4f else .12f).toInt())); past += t.count(Char::isLetterOrDigit) }
+        for (g in s) {
+            // 여러 문장은 한 번에 이어서 말해야 억양과 쉬는 곳이 자연스러움. 잘 안되면 문장마다 따로
+            if (g.size > 1) { val t = g.joinToString(" "); val (y, m) = one(t, 4, 2); if (y != null && m >= .85f) { put(y, t); continue } }
+            for (t in g) { val (y, m) = one(t, 8, 4); val ko = lang(t) == "ko"; check(y != null && m >= if (ko) .4f else .2f) { "\"$t\" 이 문장을 제대로 못 말했어. 내 말투를 더 조용한 곳에서 다시 녹음하거나 다른 부분으로 바꿔 줘." }; if (m < if (ko) .7f else .5f) unsure++; put(y, t) }
         }
         val z = FloatArray(out.sumOf { it.size }); var p = 0; for (x in out) { x.copyInto(z, p); p += x.size }
         val pk = z.maxOfOrNull { abs(it) } ?: 0f; check(pk > .005f) { "말소리가 안 나왔어. 다시 해 줘." }; for (i in z.indices) z[i] *= .9f / pk; return z
@@ -61,6 +69,12 @@ class Talker(dir: File, private val threads: Int) : AutoCloseable {
                     while (x.length > max) { val c = x.lastIndexOfAny(charArrayOf(',', ' ', '、', '，'), max - 10).let { if (it < 20 * w) max - 10 else it + 1 }; r.add(x.substring(0, c).trim()); x = x.substring(c).trim() }
                     if (x.none(Char::isLetterOrDigit)) continue; if (r.isNotEmpty() && r.last().length + x.length < 45 * w && lang(r.last()) == lang(x)) r[r.size - 1] = r.last() + " " + x else r.add(x) } }
             return r.map(::dot)
+        }
+        /** 같은 언어의 이어지는 문장을 한 번에 말할 만큼씩 묶기 (한국어 120자쯤) */
+        fun join(s: List<String>): List<List<String>> {
+            val r = ArrayList<ArrayList<String>>()
+            for (x in s) { val l = lang(x); val max = when (l) { "en" -> 240; "ja", "zh" -> 60; else -> 120 }; val q = r.lastOrNull(); if (q != null && lang(q[0]) == l && q.sumOf { it.length + 1 } + x.length <= max) q.add(x) else r.add(arrayListOf(x)) }
+            return r
         }
         private fun trim(x: FloatArray): FloatArray {
             val h = SR / 100; val e = Dsp.rms(x, h); val th = maxOf(Dsp.pct(e, .95) * .03f, 1e-3f); val a = e.indexOfFirst { it > th }; if (a < 0) return FloatArray(0); val b = e.indexOfLast { it > th }

@@ -50,8 +50,8 @@ jobs:
             adb install -r jogyo/build/outputs/apk/androidTest/debug/jogyo-debug-androidTest.apk
             adb logcat -c
             sleep 60
-            adb shell am instrument -w ${{ contains(github.event.head_commit.message, '[말하기만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#f_pick' || contains(github.event.head_commit.message, '[노래만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#c_song,com.example.jogyo.PhoneTest#g_key' || '' }} com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt
-            if grep -q "Process crashed" t.txt; then sleep 30; adb shell am instrument -w ${{ contains(github.event.head_commit.message, '[말하기만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#f_pick' || contains(github.event.head_commit.message, '[노래만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#c_song,com.example.jogyo.PhoneTest#g_key' || '' }} com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt; fi
+            adb shell am instrument -w ${{ contains(github.event.head_commit.message, '[말하기만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#f_pick,com.example.jogyo.PhoneTest#h_follow' || contains(github.event.head_commit.message, '[노래만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#c_song,com.example.jogyo.PhoneTest#g_key' || '' }} com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt
+            if grep -q "Process crashed" t.txt; then sleep 30; adb shell am instrument -w ${{ contains(github.event.head_commit.message, '[말하기만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#f_pick,com.example.jogyo.PhoneTest#h_follow' || contains(github.event.head_commit.message, '[노래만 시험]') && '-e class com.example.jogyo.PhoneTest#a_move,com.example.jogyo.PhoneTest#b_learn,com.example.jogyo.PhoneTest#c_song,com.example.jogyo.PhoneTest#g_key' || '' }} com.example.jogyo.test/androidx.test.runner.AndroidJUnitRunner | tee t.txt; fi
             adb logcat -d | grep -E "PHONE|jogyo|talker|chromium|FATAL" | tail -40
             adb exec-out run-as com.example.jogyo cat files/talk_test.wav > talk_test.wav || true
             adb exec-out run-as com.example.jogyo cat files/talk_test2.wav > talk_test2.wav || true
@@ -60,7 +60,7 @@ jobs:
             for k in 00 01 10 11; do adb exec-out run-as com.example.jogyo cat files/lang_$k.wav > lang_$k.wav; done || true
             adb exec-out run-as com.example.jogyo cat files/song_test.wav > song_test.wav || true
             for k in 0 1 2; do adb exec-out run-as com.example.jogyo cat files/pick_$k.wav > pick_$k.wav; done || true
-            grep -qE "OK \((3|4|7) tests\)" t.txt
+            grep -qE "OK \((4|8) tests\)" t.txt
       - name: 받아쓰기로 발음 확인
         run: |
           pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q openai-whisper
