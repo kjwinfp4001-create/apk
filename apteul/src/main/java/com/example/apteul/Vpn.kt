@@ -2,6 +2,7 @@ package com.example.apteul
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
@@ -11,7 +12,6 @@ import com.wireguard.android.backend.Tunnel
 import com.wireguard.config.Config
 import java.io.File
 import java.net.InetSocketAddress
-import java.net.Socket
 import java.net.URL
 import java.util.concurrent.Executors
 
@@ -38,7 +38,13 @@ object Vpn : Tunnel {
     fun config(t: String): Config = Config.parse(clean(t).byteInputStream())
     fun isUp() = be?.getState(this) == Tunnel.State.UP
     /** Proton 앱 같은 다른 VPN이 이미 켜져 있나 */
-    fun other(c: Context): Boolean = !isUp() && c.getSystemService(ConnectivityManager::class.java).let { it.getNetworkCapabilities(it.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
+    fun other(c: Context): Boolean = !isUp() && net(c) != null
+    private fun cm(c: Context) = c.getSystemService(ConnectivityManager::class.java)
+    /** 지금 쓰는 VPN 길 (없으면 null) */
+    fun net(c: Context): Network? = cm(c).let { m -> m.activeNetwork?.takeIf { m.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true } }
+    /** 앱틀 전체를 VPN 길에 묶음: VPN이 사라지면 새지 않고 그냥 끊김 */
+    fun bind(c: Context): Boolean = net(c)?.let { cm(c).bindProcessToNetwork(it) } ?: false
+    fun unbind(c: Context) { cm(c).bindProcessToNetwork(null) }
 
     /** done(null) = 연결됨, 아니면 까닭 */
     fun up(c: Context, url: String, done: (String?) -> Unit) {
@@ -55,10 +61,9 @@ object Vpn : Tunnel {
     private fun answers(c: Context, b: GoBackend, url: String): Boolean {
         val u = URL(url); val end = SystemClock.elapsedRealtime() + 12000
         // 길이 VPN으로 바뀐 걸 보고 나서야 첫 접속 (새어 나감 막기)
-        val cm = c.getSystemService(ConnectivityManager::class.java)
-        while (cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true) { if (SystemClock.elapsedRealtime() > end) return false; Thread.sleep(50) }
+        while (net(c) == null) { if (SystemClock.elapsedRealtime() > end) return false; Thread.sleep(50) }
         while (SystemClock.elapsedRealtime() < end) {
-            try { Socket().use { it.connect(InetSocketAddress(u.host, if (u.port > 0) u.port else u.defaultPort), 3000) } } catch (e: Exception) { }
+            try { (net(c) ?: return false).socketFactory.createSocket().use { it.connect(InetSocketAddress(net(c)?.getByName(u.host) ?: return false, if (u.port > 0) u.port else u.defaultPort), 3000) } } catch (e: Exception) { }
             if (b.getStatistics(this).totalRx() > 0) return true
             Thread.sleep(300)
         }

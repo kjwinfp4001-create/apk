@@ -92,7 +92,7 @@ class RunActivity : Activity() {
         on = false; web.onPause()
         if (counted) { counted = false; Vpn.users--; if (busy == 0) { web.settings.blockNetworkLoads = true; quiet() } }
     }
-    private fun quiet() { if (Vpn.users == 0 && Store.read(this).optBoolean("off", true)) Vpn.down() }
+    private fun quiet() { if (Vpn.users == 0) Vpn.unbind(this); if (Vpn.users == 0 && Store.read(this).optBoolean("off", true)) Vpn.down() }
     private fun connect() {
         web.settings.blockNetworkLoads = true
         if (Vpn.other(this)) { open(); return }
@@ -103,6 +103,7 @@ class RunActivity : Activity() {
         Vpn.up(this, url) { if (!on || !vpn) return@up; if (it == null) open() else fail(it) }
     }
     private fun open() {
+        if (!vpn) Vpn.unbind(this) else if (!Vpn.bind(this)) { fail("VPN이 끊김"); return }
         web.settings.blockNetworkLoads = false; web.onResume(); clear()
         if (!loaded) { loaded = true; web.loadUrl(url) } else if (failed) { failed = false; web.reload() }
     }

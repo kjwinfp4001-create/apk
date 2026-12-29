@@ -3,6 +3,7 @@ package com.example.apteul
 import android.content.Context
 import android.graphics.*
 import android.graphics.drawable.Icon
+import android.net.Network
 import android.text.Html
 import android.util.Base64
 import android.webkit.WebSettings
@@ -49,11 +50,11 @@ object Icons {
     private fun color(s: String, d: Int) = try { Color.parseColor(s) } catch (e: Exception) { d }
 
     private class Got(val body: ByteArray, val type: String, val url: String)
-    private fun get(ua: String, start: String, max: Int): Got? {
+    private fun get(net: Network?, ua: String, start: String, max: Int): Got? {
         var u = URL(start)
         repeat(6) {
             if (u.protocol != "http" && u.protocol != "https") return null
-            val c = u.openConnection() as HttpURLConnection
+            val c = (net?.openConnection(u) ?: u.openConnection()) as HttpURLConnection
             try {
                 c.instanceFollowRedirects = false; c.connectTimeout = 8000; c.readTimeout = 8000; c.setRequestProperty("User-Agent", ua)
                 val code = c.responseCode
@@ -70,20 +71,20 @@ object Icons {
         val n = Regex("charset=[\"']?([\\w-]+)", RegexOption.IGNORE_CASE).let { r -> r.find(g.type) ?: r.find(String(g.body, 0, minOf(4096, g.body.size), Charsets.ISO_8859_1)) }?.groupValues?.get(1)
         return String(g.body, try { Charset.forName(n ?: "UTF-8") } catch (e: Exception) { Charsets.UTF_8 })
     }
-    /** 사이트 이름과 아이콘 가져오기 (백그라운드에서) */
-    fun fetch(c: Context, url: String): Pair<Bitmap?, String> {
+    /** 사이트 이름과 아이콘 가져오기 (백그라운드에서). net이 있으면 그 길로만 */
+    fun fetch(c: Context, url: String, net: Network?): Pair<Bitmap?, String> {
         val ua = WebSettings.getDefaultUserAgent(c)
         fun <T> safe(f: () -> T?): T? = try { f() } catch (e: Exception) { null }
-        val g = safe { get(ua, url, 600_000) } ?: return null to ""
+        val g = safe { get(net, ua, url, 600_000) } ?: return null to ""
         val p = Page.parse(text(g), g.url); val list = ArrayList(p.icons)
         p.manifest?.let { m -> safe {
-            val mg = get(ua, m, 200_000)!!; val l = JSONObject(text(mg)).getJSONArray("icons")
+            val mg = get(net, ua, m, 200_000)!!; val l = JSONObject(text(mg)).getJSONArray("icons")
             for (i in 0 until l.length()) l.getJSONObject(i).let { o -> if ("svg" !in o.optString("type") && "monochrome" != o.optString("purpose")) Page.abs(mg.url, o.getString("src"))?.let { list += Page.Icon(it, Page.size(o.optString("sizes"))) } }
         } }
         val all = list.sortedByDescending { if (it.size > 512) 100 else it.size }.map { it.url }.distinct().take(4) + listOfNotNull(Page.abs(g.url, "/apple-touch-icon.png"), Page.abs(g.url, "/favicon.ico"))
         var best: Bitmap? = null
         for (u in all) {
-            val b = safe { get(ua, u, 3_000_000)?.let { BitmapFactory.decodeByteArray(it.body, 0, it.body.size) } } ?: continue
+            val b = safe { get(net, ua, u, 3_000_000)?.let { BitmapFactory.decodeByteArray(it.body, 0, it.body.size) } } ?: continue
             if (best == null || b.width > best.width) best = b
             if (best.width >= 96) break
         }

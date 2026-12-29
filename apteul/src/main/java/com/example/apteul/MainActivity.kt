@@ -91,16 +91,20 @@ class MainActivity : Activity() {
         /** VPN 파일이 있으면 아이콘도 VPN으로만 가져옴 */
         @JavascriptInterface fun icon(url: String) = runOnUiThread {
             val c = this@MainActivity
-            fun go(after: () -> Unit) { thread {
-                val (b, n) = try { Icons.fetch(c, url) } catch (e: Exception) { null to "" }
+            fun go(safe: Boolean, after: () -> Unit) { thread {
+                val net = if (safe) Vpn.net(c) else null
+                android.util.Log.i("Apteul", "아이콘 길: vpn=$safe $net 켜짐=${Vpn.isUp()}")
+                if (safe && net == null) { js("got", url, "", "", true); runOnUiThread(after); return@thread }
+                val (b, n) = try { Icons.fetch(c, url, net) } catch (e: Exception) { null to "" }
                 js("got", url, b?.let { Icons.data(it) } ?: "", n, false); runOnUiThread(after)
             } }
-            if (!Vpn.file(c).exists() || Vpn.other(c)) go {}
+            if (Vpn.other(c)) go(true) {}
+            else if (!Vpn.file(c).exists()) go(false) {}
             else if (VpnService.prepare(c) != null) js("got", url, "", "", true)
             else {
                 Vpn.users++
                 val end = { Vpn.users--; if (Vpn.users == 0 && Store.read(c).optBoolean("off", true)) Vpn.down() }
-                Vpn.up(c, url) { e -> if (e == null) go(end) else { end(); js("got", url, "", "", true) } }
+                Vpn.up(c, url) { e -> if (e == null) go(true, end) else { end(); js("got", url, "", "", true) } }
             }
         }
         @JavascriptInterface fun pickConf() = runOnUiThread { try { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 2) } catch (e: Exception) { say("파일 앱이 없음") } }

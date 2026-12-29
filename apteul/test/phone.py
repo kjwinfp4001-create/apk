@@ -61,7 +61,9 @@ sh('input keyevent 4'); time.sleep(2); x = openapp('시험 가게'); ok('로그�
 sh('input keyevent 3'); adb('push', 'wg.conf', '/sdcard/Download/wg.conf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); time.sleep(2)
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); tap('설정'); tap('파일 넣기'); time.sleep(3); shot('파일고르기'); tap('wg.conf'); time.sleep(3); shot('VPN허락')
 tap('OK'); ok('설정 파일 들어감', find('빼기') is not None and find('wg.conf') is not None); shot('VPN설정'); tap('뒤로')
-n = len(hits()); put('http://10.66.0.1:8080/'); time.sleep(4); h = [i for i in hits()[n-1:] if i]; ok('아이콘도 VPN으로', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h); ok('아이콘 뒤 VPN 꺼짐', not tun()); tap('열면 VPN 켜기'); tap('re:글자'); tap('edit:1'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('자르기'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
+n = len(hits()); put('http://10.66.0.1:8080/'); time.sleep(4); h = [i for i in hits()[n-1:] if i]; ok('아이콘도 VPN으로', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h); ok('아이콘 뒤 VPN 꺼짐', not tun())
+for i in range(4): tap('뒤로'); n = len(hits()); put(f'http://10.66.0.1:8080/?{i}'); time.sleep(3 + i); h = [i for i in hits()[n-1:] if i]; ok(f'아이콘 VPN 다시 {i}', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h)
+tap('뒤로'); put('http://10.66.0.1:8080/'); time.sleep(3); tap('열면 VPN 켜기'); tap('re:글자'); tap('edit:1'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('자르기'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); shot('목록'); n = len(hits()); tap('시험 가게X'); shot('앱메뉴'); tap('열기'); find('IP 10.66.0.2', 25); shot('VPN열림'); x = ui(); ok('VPN 켜짐', tun()); ok('VPN 주소로 접속', 'IP 10.66.0.2' in x, [h for h in hits()[n-1:]]); ok('쪽 뜸', '시험 가게' in x)
 if 'IP 10.66.0.2' not in x:
     print(subprocess.run('sudo wg show; sudo ss -lun; ip -br a; sudo dmesg | grep -i wireguard | tail -5', shell=True, capture_output=True, text=True).stdout)
@@ -76,7 +78,7 @@ sh('input keyevent 3'); time.sleep(1); x = openapp('시험 가게'); ok('홈 버
 sh('input keyevent 3'); time.sleep(1); sh('input keyevent 187'); time.sleep(3); sh('input swipe 540 1300 540 200 150'); time.sleep(3); shot('밀어서닫기'); sh('input keyevent 3'); print('밀어 닫은 뒤:', sh(f'pidof {PKG}').strip() or '꺼짐', sh(f'run-as {PKG} ls app_webview'))
 sh(f'am force-stop {PKG}'); x = openapp('시험 가게'); ok('전부 지움: 강제로 꺼져도 지워짐', state(x) == [('쿠키', '없음'), ('저장', '없음')], state(x))
 x = openapp('시험 가게X'); find('쿠키 있음', 20); x = ui(); ok('다른 앱 로그인은 그대로', state(x) == [('쿠키', '있음'), ('저장', '있음')], state(x)); sh('input keyevent 3'); time.sleep(3)
-print(re.findall('통 따로: \\w+', adb('logcat', '-d', '-s', 'Apteul')))
+print('\n'.join(re.findall('(?:통 따로|아이콘 길|vpn).*', adb('logcat', '-d', '-s', 'Apteul'))))
 # 서버가 죽었을 때 진짜 IP로 새면 안 됨
 subprocess.run('sudo wg set wg0 peer "$(cat cp)" remove', shell=True); n = len(hits())
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap('시험 가게X'); tap('열기'); ok('서버 죽으면 알림', find('VPN 서버가 답이 없음', 40) is not None); shot('VPN실패'); ok('VPN 없이 안 새어 나감', len(hits()) == n, hits()[n-1:]); ok('실패 뒤 VPN 꺼짐', not tun())
