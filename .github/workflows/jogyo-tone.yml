@@ -19,7 +19,7 @@ jobs:
   run:
     needs: refs
     runs-on: ubuntu-24.04-arm
-    strategy: { fail-fast: false, matrix: { t: [join, follow] } }
+    strategy: { fail-fast: false, matrix: { t: [join0, join1, join2, join3, join4, join5] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -32,7 +32,7 @@ jobs:
         with: { gradle-version: "8.7" }
       - run: |
           cd w; mkdir m; B=https://github.com/${{ github.repository }}/releases/download; (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv python3-dev gcc) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q soundfile librosa openai-whisper resemblyzer praat-parselmouth "setuptools<81"
-          if [ ${{ matrix.t }} = join ]; then
+          T=${{ matrix.t }}; if [ $T != follow ]; then
             git clone -q --recursive https://github.com/predict-woo/qwen3-tts.cpp q; git -C q checkout -q $QC; python3 ../jogyo/src/main/cpp/patch.py q
             curl -fsSL -o m/qwen3-tts-0.6b-q8_0.gguf $B/jogyo-talk/talk-q8.gguf; curl -fsSL -o m/qwen3-tts-tokenizer-f16.gguf $B/jogyo-talk/talk-codec.gguf
             cmake -S q/ggml -B g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DGGML_LLAMAFILE=ON >/dev/null; cmake --build g -j4 --target ggml >/dev/null 2>&1
@@ -41,4 +41,4 @@ jobs:
           else
             for f in hear.onnx cond.onnx mel.onnx flow.onnx flow.onnx.data voc.onnx voc.onnx.data; do curl -fsSL -o m/sing-$f $B/jogyo-sing/sing-$f; done; gradle -q -p ../jogyo/tools/enginetest installDist
           fi
-          python -u ../jogyo/tools/tone/${{ matrix.t }}.py
+          python -u ../jogyo/tools/tone/$(echo $T | tr -d 0-9).py $(echo $T | tr -dc 0-9)
