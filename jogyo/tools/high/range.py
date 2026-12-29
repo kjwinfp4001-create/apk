@@ -15,3 +15,4 @@ for l in D:
     s, v, k, sd = l[2].split('_'); med, app = float(l[3]), float(l[4]); g, h2 = P(ld(f'o/{l[2]}.wav', 24000)); n = min(len(f), len(g)); ok = (f[:n] > 0) & (h[:n] > 12); t = f[:n] * 2 ** (-int(k) / 12); bad = np.where(g[:n] > 0, h2[:n], 0) < 10; z = Q(ld(f'o/{l[2]}.wav', 16000)); B.append((app, bad[ok].mean()))
     print('고음 하나', s, v, '말높이 %d 키 -%s 시드%s' % (med, k, sd), '품질 %.2f 거침 %.2f 앱이 잰 거침 %.2f' % (z, bad[ok].mean(), app), l[5] + '초', '|', ' '.join('%d:%s' % (a, '%.2f' % bad[q].mean() if (q := ok & (t >= a) & (t < b)).sum() > 15 else '-') for a, b in zip(hz, hz[1:])), flush=True)
 print('고음 앱 재기와 맞는 정도 %.2f' % np.corrcoef(np.array(B).T)[0, 1])
+#
