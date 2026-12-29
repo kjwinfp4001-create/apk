@@ -18,7 +18,9 @@ def find(t, wait=8):
     end = time.time() + wait
     while True:
         l = [m.group(0) for m in re.finditer(r'<node [^>]*>', ui())]
-        for s in [s for s in l if any(f'{k}="{t}"' in s for k in ('text', 'content-desc', 'resource-id'))] + [s for s in l if len(t) > 5 and re.search(f'text="[^"]*{re.escape(t)}', s)]:
+        if t.startswith('edit:'): l = [s for s in l if 'class="android.widget.EditText"' in s][int(t[5:]):][:1]; t2 = None
+        else: t2 = t
+        for s in (l if t2 is None else []) + [s for s in l if any(f'{k}="{t}"' in s for k in ('text', 'content-desc', 'hint'))] + [s for s in l if len(t) > 5 and re.search(f'text="[^"]*{re.escape(t)}', s)]:
             return list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s).groups()))
         if time.time() > end: return None
 def tap(t, wait=8):
@@ -28,7 +30,7 @@ def tap(t, wait=8):
 def tun(): return 'inet ' in sh('ip -4 addr show tun0 2>/dev/null')
 def hits(): return open('site.log').read().split('\n')
 def top(): return sh("dumpsys activity activities | grep -E 'topResumedActivity'")
-def put(u): tap('u0'); sh(f"input text '{u}'"); time.sleep(.5); sh('input keyevent 66'); time.sleep(3)
+def put(u): tap('edit:0') or print([m[:300] for m in re.findall(r'<node [^>]*>', ui())][-12:]); sh(f"input text '{u}'"); time.sleep(.5); sh('input keyevent 66'); time.sleep(3)
 def pin():
     for t in ('Add to home screen', 'Add automatically', 'Add to Home screen', 'ADD TO HOME SCREEN'):
         if find(t, 3): tap(t); return True
@@ -55,9 +57,9 @@ def state(x): return re.findall(r'(쿠키|저장) (있음|없음)', x)
 sh('input keyevent 4'); time.sleep(2); x = openapp('시험 가게'); ok('로그인만 남김: 닫아도 로그인 그대로', state(x) == [('쿠키', '있음'), ('저장', '있음')], state(x))
 # VPN 앱: 터널로만 닿는 주소
 sh('input keyevent 3'); adb('push', 'wg.conf', '/sdcard/Download/wg.conf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); time.sleep(2)
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); tap('gset'); tap('파일 넣기'); time.sleep(3); shot('파일고르기'); tap('wg.conf'); time.sleep(3); shot('VPN허락')
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); tap('설정'); tap('파일 넣기'); time.sleep(3); shot('파일고르기'); tap('wg.conf'); time.sleep(3); shot('VPN허락')
 tap('OK'); ok('설정 파일 들어감', find('빼기') is not None and find('wg.conf') is not None); shot('VPN설정'); tap('뒤로')
-n = len(hits()); put('http://10.66.0.1:8080/'); time.sleep(4); h = [i for i in hits()[n-1:] if i]; ok('아이콘도 VPN으로', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h); ok('아이콘 뒤 VPN 꺼짐', not tun()); tap('열면 VPN 켜기'); tap('ic-letter'); tap('nm'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('cut'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
+n = len(hits()); put('http://10.66.0.1:8080/'); time.sleep(4); h = [i for i in hits()[n-1:] if i]; ok('아이콘도 VPN으로', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h); ok('아이콘 뒤 VPN 꺼짐', not tun()); tap('열면 VPN 켜기'); tap('글자'); tap('edit:1'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('자르기'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); shot('목록'); n = len(hits()); tap('시험 가게X'); shot('앱메뉴'); tap('열기'); find('IP 10.66.0.2', 25); shot('VPN열림'); x = ui(); ok('VPN 켜짐', tun()); ok('VPN 주소로 접속', 'IP 10.66.0.2' in x, [h for h in hits()[n-1:]]); ok('쪽 뜸', '시험 가게' in x)
 if 'IP 10.66.0.2' not in x:
     print(subprocess.run('sudo wg show; sudo ss -lun; ip -br a; sudo dmesg | grep -i wireguard | tail -5', shell=True, capture_output=True, text=True).stdout)
@@ -65,7 +67,7 @@ if 'IP 10.66.0.2' not in x:
 sh('input keyevent 3'); time.sleep(4); ok('닫으면 VPN 꺼짐', not tun())
 sh('input keyevent 187'); time.sleep(3); shot('최근앱'); sh('input keyevent 3'); time.sleep(1)
 # 전부 지움: 닫으면 그 앱만 깨끗, 다른 앱은 그대로
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap('시험 가게'); tap('고치기'); time.sleep(1); tap('광고 막기'); tap('w-all'); shot('전부지움'); tap('cut'); time.sleep(1)
+sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); tap('시험 가게'); tap('고치기'); time.sleep(1); tap('광고 막기'); tap('전부 지움'); shot('전부지움'); tap('저장'); time.sleep(1)
 x = openapp('시험 가게'); ok('광고 막기 끄면 안 막음', '칸 보임 보임' in x, re.findall('(?:칸|광고) [^"]*', x)); sh('input keyevent 4'); time.sleep(3)
 x = openapp('시험 가게'); ok('전부 지움: 뒤로 닫으면 지워짐', state(x) == [('쿠키', '없음'), ('저장', '없음')], state(x))
 sh('input keyevent 3'); time.sleep(1); x = openapp('시험 가게'); ok('홈 버튼은 안 닫힘', 'RunActivity' in top())
