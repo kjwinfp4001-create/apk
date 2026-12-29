@@ -127,11 +127,19 @@ class MainActivity : Activity() {
         check(take.exists()) { "먼저 노래를 따라 불러 줘." }; val c = song44(u, say); val e = newEngine().also { engine = it }
         val lag = e.duet(c[0], c[1], Dsp.readWav(take).let { (x, sr) -> Dsp.resample(x[0], sr, 44100) }, o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), keep(c), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); write(out, c, say); return lag
     }
-    fun makeTalk(text: String, d: File, temp: Float, out: File, say: (String, Float) -> Unit) {
+    /** 같은 글을 n 번 말해서 고르게 함. 하나 될 때마다 목록에 넣어서 중간에 멈춰도 만든 건 남음 */
+    fun talkInto(d: File, text: String, temp: Float, n: Int, say: (String, Float) -> Unit) { val t = System.currentTimeMillis(); voices.newPicks(d); makeTalk(text, d, temp, List(n) { File(d, "talk_${t + it}.wav") }, say) { voices.addTalk(d, it, text); voices.addPick(d, it) } }
+    fun makeTalk(text: String, d: File, temp: Float, out: File, say: (String, Float) -> Unit) = makeTalk(text, d, temp, listOf(out), say) {}
+    fun makeTalk(text: String, d: File, temp: Float, outs: List<File>, say: (String, Float) -> Unit, done: (File) -> Unit) {
         require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say); val g = SystemClock.elapsedRealtime()
         Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { l ->
             val t = checkVoice(d, l, say); if (halt) throw Engine.Stopped(); if (talker == null) say("AI 켜는 중", 0f)
-            withTalker { k -> Dsp.writeWav(out, listOf(k.talk(text, File(d, "voice.wav"), t, voices.meta(d).optString("lang", "ko"), temp, { halt }, { x, g -> l.text(x, Talker.SR, g) }, say)), Talker.SR); if (k.unsure > 0) note += " 쓴 글과 조금 다르게 들리는 문장이 ${k.unsure}개 있어. 들어 보고 이상하면 다시 만들어 줘." }
+            val n = outs.size; var ok = 0; var bad: IllegalStateException? = null; var odd = false
+            withTalker { k -> for ((i, f) in outs.withIndex()) try {
+                val x = k.talk(text, File(d, "voice.wav"), t, voices.meta(d).optString("lang", "ko"), temp, { halt }, { x, g -> l.text(x, Talker.SR, g) }) { m, p -> say(if (n > 1) "$n 개 중 ${i + 1}번째 말하는 중" else m, (i + p) / n) }
+                Dsp.writeWav(f, listOf(x), Talker.SR); if (k.unsure > 0) odd = true; ok++; done(f)
+            } catch (e: IllegalStateException) { bad = e } } // 하나가 안 돼도 나머지는 만듦
+            val e = bad; if (ok == 0 && e != null) throw e; if (ok < n) note += " $n 개 중 ${ok}개만 됐어."; if (odd) note += " 쓴 글과 조금 다르게 들리는 게 있으니 들어 보고 골라 줘."
         }
         android.util.Log.i("jogyo", "말하기 ${SystemClock.elapsedRealtime() - g}ms")
     }
@@ -194,7 +202,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun sing() = runOnUiThread { if (taking) taking = false else withMic { this@MainActivity.sing() } }
         @JavascriptInterface fun song(o: String) { val u = song ?: return; work("song") { say -> val q = JSONObject(o); songInto(voices.get(q.optString("model")), u, title(u), say) { makeSong(u, q, it, say) } } }
         @JavascriptInterface fun duet(o: String) { val u = song ?: return; work("song") { say -> songInto(voices.duet, u, title(u), say) { makeDuet(u, take, JSONObject(o), it, say) } } }
-        @JavascriptInterface fun talk(id: String, text: String, temp: Float) = work("talk") { say -> val d = voices.get(id); val f = File(d, "talk_${System.currentTimeMillis()}.wav"); makeTalk(text, d, temp, f, say); voices.addTalk(d, f, text) }
+        @JavascriptInterface fun talk(id: String, text: String, temp: Float) = work("talk") { say -> talkInto(voices.get(id), text, temp, 3, say) }
+        @JavascriptInterface fun keep(k: String) = safe { require("/talk_" in k) { "없는 소리야." }; if (playing.startsWith(k.substringBeforeLast('/') + "/talk_") && playing != k) runOnUiThread { stopPlay() }; voices.keep(wav(k)) }
         private fun wav(k: String): File { require(k.matches(Regex("voices/(m_\\d+|draft|duet)/(talk_\\d+|song_\\d+|ex\\d?)"))) { "없는 소리야." }; return File(filesDir, k + if ("/song_" in k) ".m4a" else ".wav") }
         @JavascriptInterface fun drop(k: String) = safe { if ("/talk_" in k || "/song_" in k) { if (playing == k) runOnUiThread { stopPlay() }; voices.drop(wav(k)) } }
         @JavascriptInterface fun cancel() { halt = true; engine?.stop = true }

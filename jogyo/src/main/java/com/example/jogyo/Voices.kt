@@ -28,8 +28,14 @@ class Voices(private val dir: File) {
     }
     /** 직접 부른 노래가 모이는 곳 */
     val duet = File(dir, "duet")
-    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })).put("s", songs(d)).put("mb", mb(d)) })
+    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })).put("s", songs(d)).put("mb", mb(d)).put("p", JSONArray(picks(d).map { "voices/${d.name}/${it.nameWithoutExtension}" })) })
     fun talks(d: File) = (d.listFiles { f -> f.name.startsWith("talk_") && f.name.endsWith(".wav") } ?: emptyArray()).sortedByDescending { it.name }
+    /** 방금 같은 글로 만든 것들. 하나를 고를 때까지 묶어서 보여 줌 */
+    fun picks(d: File): List<File> { val a = meta(d).optJSONArray("picks") ?: return emptyList(); val l = List(a.length()) { File(d, a.getString(it)) }.filter { it.exists() }; return if (l.size > 1) l else emptyList() }
+    fun newPicks(d: File) = put(d, meta(d).put("picks", JSONArray()))
+    fun addPick(d: File, f: File) { val o = meta(d); put(d, o.put("picks", (o.optJSONArray("picks") ?: JSONArray()).put(f.name))) }
+    /** f 만 남기고 같이 만든 나머지는 지움 */
+    fun keep(f: File) { val d = f.parentFile!!; val p = picks(d); require(f in p) { "이미 골랐어." }; for (x in p) if (x != f) drop(x); newPicks(d) }
     fun addTalk(d: File, f: File, text: String) = note(d, "talks", f.name, text.take(80))
     private fun songFiles(d: File) = (d.listFiles { f -> f.name.startsWith("song_") && f.name.endsWith(".m4a") } ?: emptyArray()).sortedByDescending { it.name }
     /** 만든 노래. 지울 때까지 계속 남음 */
