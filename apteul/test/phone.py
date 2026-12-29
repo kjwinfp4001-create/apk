@@ -11,6 +11,8 @@ def ok(n, c, more=''):
 def ui():
     for _ in range(5):
         sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        if 'aerr_wait' in x: # 가상 폰이 느려서 뜨는 창 (앱틀이면 실패)
+            print('응답 없음 창:', re.findall(r'text="([^"]*responding)', html.unescape(x))); b = re.search(r'aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)', x); b = list(map(int, b.groups())); sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(3); continue
         if '<hierarchy' in x: return html.unescape(x)
         time.sleep(1)
     return ''
@@ -20,7 +22,7 @@ def find(t, wait=8):
         l = [m.group(0) for m in re.finditer(r'<node [^>]*>', ui())]
         if t.startswith('edit:'): l = [s for s in l if 'class="android.widget.EditText"' in s][int(t[5:]):][:1]; t2 = None
         else: t2 = t
-        for s in (l if t2 is None else []) + [s for s in l if any(f'{k}="{t}"' in s for k in ('text', 'content-desc', 'hint'))] + [s for s in l if len(t) > 5 and re.search(f'text="[^"]*{re.escape(t)}', s)]:
+        for s in (l if t2 is None else []) + [s for s in l if any(f'{k}="{t}"' in s for k in ('text', 'content-desc', 'hint'))] + [s for s in l if len(t) > 5 and re.search(f'text="[^"]*{re.escape(t)}', s) or t[:3] == 're:' and re.search(f'(text|content-desc)="[^"]*{t[3:]}"', s)]:
             return list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s).groups()))
         if time.time() > end: return None
 def tap(t, wait=8):
@@ -38,7 +40,7 @@ def pin():
 
 print(adb('install', '-r', 'Apteul.apk'))
 sh('settings put global hide_error_dialogs 1; svc power stayon true; input keyevent 82; settings put secure immersive_mode_confirmations confirmed'); adb('logcat', '-c')
-sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8); shot('처음'); ok('빈 첫 화면', find('아직 자른 앱 없음') is not None)
+time.sleep(25); sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8); ui(); shot('처음'); ok('빈 첫 화면', find('아직 자른 앱 없음') is not None)
 put('http://10.0.2.2:8080/'); shot('만들기')
 x = ui(); ok('사이트 이름 자동', 'text="시험 가게"' in x); ok('사이트 아이콘 가져옴', any('/i.png' in h for h in hits()))
 k = find('왼쪽으로 밀어서 자르는 칼'); ok('칼 있음', bool(k))
@@ -59,7 +61,7 @@ sh('input keyevent 4'); time.sleep(2); x = openapp('시험 가게'); ok('로그�
 sh('input keyevent 3'); adb('push', 'wg.conf', '/sdcard/Download/wg.conf'); sh('content call --uri content://media --method scan_volume --arg external_primary'); time.sleep(2)
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(3); tap('설정'); tap('파일 넣기'); time.sleep(3); shot('파일고르기'); tap('wg.conf'); time.sleep(3); shot('VPN허락')
 tap('OK'); ok('설정 파일 들어감', find('빼기') is not None and find('wg.conf') is not None); shot('VPN설정'); tap('뒤로')
-n = len(hits()); put('http://10.66.0.1:8080/'); time.sleep(4); h = [i for i in hits()[n-1:] if i]; ok('아이콘도 VPN으로', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h); ok('아이콘 뒤 VPN 꺼짐', not tun()); tap('열면 VPN 켜기'); tap('글자'); tap('edit:1'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('자르기'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
+n = len(hits()); put('http://10.66.0.1:8080/'); time.sleep(4); h = [i for i in hits()[n-1:] if i]; ok('아이콘도 VPN으로', bool(h) and all(i.startswith('10.66.0.2 ') for i in h), h); ok('아이콘 뒤 VPN 꺼짐', not tun()); tap('열면 VPN 켜기'); tap('re:글자'); tap('edit:1'); sh('input keyevent KEYCODE_MOVE_END; input text X'); sh('input keyevent 4'); time.sleep(1); shot('VPN앱만들기'); tap('자르기'); time.sleep(2); ok('추가 창 2', pin()); time.sleep(1)
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(2); shot('목록'); n = len(hits()); tap('시험 가게X'); shot('앱메뉴'); tap('열기'); find('IP 10.66.0.2', 25); shot('VPN열림'); x = ui(); ok('VPN 켜짐', tun()); ok('VPN 주소로 접속', 'IP 10.66.0.2' in x, [h for h in hits()[n-1:]]); ok('쪽 뜸', '시험 가게' in x)
 if 'IP 10.66.0.2' not in x:
     print(subprocess.run('sudo wg show; sudo ss -lun; ip -br a; sudo dmesg | grep -i wireguard | tail -5', shell=True, capture_output=True, text=True).stdout)

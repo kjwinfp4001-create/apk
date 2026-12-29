@@ -50,13 +50,13 @@ h1{margin:0;font-size:30px;line-height:44px;font-weight:700;letter-spacing:-.03e
 .line{position:relative;height:46px;touch-action:none}
 .line::before{content:'';position:absolute;left:0;right:0;top:22px;border-top:2px dashed var(--cut)}
 .knife{position:absolute;right:-12px;top:0;width:128px;height:46px;touch-action:none;cursor:grab}
-.pg{height:clamp(120px,19dvh,176px);transition:transform .45s,opacity .45s;overflow:hidden}
+.pg{height:clamp(88px,13dvh,150px);transition:transform .45s,opacity .45s;overflow:hidden}
 .done .strip{transform:translate(60px,-160px) rotate(24deg);opacity:0}.done .pg{transform:scale(.35);opacity:.2}
 .site{height:100%;padding:20px;display:flex;flex-direction:column;gap:12px}
 .site h2{margin:0;font-size:26px;line-height:34px;display:flex;justify-content:space-between;align-items:center}.site h2 svg{width:84px;height:84px}
 .site p{margin:0;height:11px;opacity:.35;background:currentColor}
 .site div{flex:1;opacity:.16;background:currentColor}
-.form{display:grid;gap:14px;padding:18px 0}
+.form{display:grid;gap:12px;padding:14px 0}
 .nm{white-space:nowrap;display:flex;align-items:center;gap:16px;font-weight:700}.nm .fld{background:#fff}
 .opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .opts button{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;white-space:nowrap}
@@ -67,6 +67,7 @@ h1{margin:0;font-size:30px;line-height:44px;font-weight:700;letter-spacing:-.03e
 .menu .sheet{gap:0;padding-top:8px}.menu .sheet button{min-height:56px;text-align:left;font-size:18px;font-weight:700;border-bottom:1px solid #D5DEDA}
 .menu .sheet button:last-child{border:0;color:#B3261E}
 .pg .site h2 img{width:72px;height:72px;object-fit:cover}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pair .row{gap:6px;white-space:nowrap}.pair .sw{width:56px}#mk .row{min-height:56px;padding:6px 12px 6px 14px;font-size:16px}
 .two{padding-right:10px;white-space:nowrap}.two span{display:flex}.two button{min-height:44px;padding:0 10px;font-size:15px;font-weight:500;border:2px solid #5C8D80}.two button+button{border-left:0}.two [aria-pressed=true]{background:var(--cut);border-color:var(--cut);color:var(--ink);font-weight:700}
 .link{min-height:44px;font-weight:700;text-decoration:underline;text-align:left}
 </style>
@@ -101,7 +102,7 @@ make:()=>{const f=S.f,e=!!f.id;return`<div class="top" style="padding-left:6px;g
 ${e?'<div style="height:12px"></div>':`<div class="line"><svg class="knife" id="kn" role="img" aria-label="왼쪽으로 밀어서 자르는 칼" viewBox="0 0 128 46"><path d="M0 23L20 13H38V33H11Z" fill="#E6EAEE"/><path d="M34 9H128V37H34Z" fill="#FFC72C"/><path d="M52 18H92V28H52Z" fill="#16181D"/></svg></div>`}
 <div class="pg" id="pv"></div>
 <div class="form"><label class="nm">이름<input class="fld" id="nm" maxlength="20" autocomplete="off" value="${esc(f.name)}"></label><div class="opts" id="op" role="group" aria-label="아이콘"></div><input type="file" id="gal" accept="image/*" hidden>
-<div class="row">열면 VPN 켜기${sw('vpn',f.vpn,'열면 VPN 켜기')}</div><div class="row">광고 막기${sw('ads',f.ads!==false,'광고 막기')}</div><div class="row">폰 버튼까지 숨기기${sw('full',f.full,'폰 버튼까지 숨기기')}</div><div class="row two" role="group" aria-label="닫으면">닫으면<span><button type="button" id="w-keep" data-w="keep" aria-pressed="${f.wipe!=='all'}">로그인만 남김</button><button type="button" id="w-all" data-w="all" aria-pressed="${f.wipe==='all'}">전부 지움</button></span></div></div></div>
+<div class="pair"><div class="row">열면 VPN${sw('vpn',f.vpn,'열면 VPN 켜기')}</div><div class="row">광고 막기${sw('ads',f.ads!==false,'광고 막기')}</div></div><div class="row">폰 버튼까지 숨기기${sw('full',f.full,'폰 버튼까지 숨기기')}</div><div class="row two" role="group" aria-label="닫으면">닫으면<span><button type="button" id="w-keep" data-w="keep" aria-pressed="${f.wipe!=='all'}">로그인만 남김</button><button type="button" id="w-all" data-w="all" aria-pressed="${f.wipe==='all'}">전부 지움</button></span></div></div></div>
 <div style="padding:12px 20px 24px"><button class="big" id="cut">${e?'저장':'자르기'}</button></div>`},
 set:()=>`<div class="top" style="padding-left:6px;gap:2px"><button class="ib" aria-label="뒤로" data-go="${S.f?'make':'home'}">${ln(D.back)}</button><h1 style="font-size:23px">VPN 설정</h1></div><div class="ruler" aria-hidden="true"></div>
 <div class="body"><div class="form"><div class="row"><span>WireGuard 설정 파일<small style="overflow-wrap:anywhere">${esc(S.conf||'아직 없음')}</small></span><button data-conf style="min-height:44px;padding:0 16px;background:var(--cut);color:var(--ink);font-weight:700;white-space:nowrap">${S.conf?'빼기':'파일 넣기'}</button></div>
