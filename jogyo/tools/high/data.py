@@ -28,7 +28,10 @@ for t in T:
     songs.append(t); used.add(t[0][1])
     if len(songs) == 3: break
 who = [s for s in by if s[1] not in used and any(k[:2] == s and 'peech' in k[4] for k in G)]; who = sorted(who, key=lambda s: (s[0] != 'Korean', 'Tenor' not in s[1]))[:3]; M = {'songs': ['/'.join(s[0]) for s in songs], 'who': ['/'.join(w) for w in who]}
-for i, s in enumerate(songs): sf.write(f'song{i}.wav', cat(s[0], 11), 44100, 'PCM_16')
+from parselmouth.praat import call
+def lift(y, hz):  # 목소리 색은 두고 음만 올려서, 높은 음(위 10%)이 hz 가 되게
+    s = parselmouth.Sound(y.astype(float), 44100); q = s.to_pitch(.01, 100, 1300).selected_array['frequency']; k = hz / np.percentile(q[q > 0], 90); a = call(s, 'To Manipulation', .01, 100, 1300); t = call(a, 'Extract pitch tier'); call(t, 'Multiply frequencies', s.xmin, s.xmax, k); call([t, a], 'Replace pitch tier'); z = call(a, 'Get resynthesis (overlap-add)').values[0]; print('고음 올림', round(12 * np.log2(k), 1), '반음, 가운데', round(float(np.percentile(q[q > 0], 50) * k))); return z / abs(z).max() * .7
+for i, s in enumerate(songs): sf.write(f'song{i}.wav', lift(cat(s[0], 11), 850), 44100, 'PCM_16')
 for i, w in enumerate(who):
     sp = [k for k in sorted(G) if k[:2] == w and 'peech' in k[4] and len(G[k]) > 3]; hi = [t for t in T if t[0][:2] == w]; sf.write(f'ref{i}.wav', cat(sp[0], 9), 44100, 'PCM_16'); sf.write(f'ref{i + 3}.wav', cat(hi[0][0], 9), 44100, 'PCM_16'); sf.write(f'chk{i}.wav', np.concatenate([cat(hi[1][0], 9), cat(sp[-1], 6)]), 44100, 'PCM_16'); print('고음 목소리', i, w, '고음 노래', '/'.join(hi[0][0]), round(hi[0][1]), round(hi[0][2]))
 json.dump(M, open('meta.json', 'w')); print('고음', M)
