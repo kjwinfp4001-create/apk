@@ -84,4 +84,14 @@ class PhoneTest {
         check(a.voices.talks(m).size == n0 + 2); val long = "야, 나 오늘 진짜 웃긴 일 있었어. 아침에 버스를 탔는데 사람이 너무 많은 거야. 그래서 겨우 서 있었는데, 옆에 있던 아저씨가 갑자기 노래를 부르기 시작했어."
         val t = System.currentTimeMillis(); val f = dir("long_talk.wav"); a.makeTalk(long, m, .8f, f) { _, _ -> }; val y = Dsp.readWav(f).first[0]; val got = l.text(y, Talker.SR); l.close(); log("long talk ${(System.currentTimeMillis() - t) / 1000}s len ${y.size / 24000f} same ${Listener.same(long, got)} $got"); check(Listener.same(long, got) > .6f)
     }
+    @Test fun i_style() { // 말투 저장: 느린 말투를 저장하면 같은 글도 느려지는지, 다른 사람 목소리도 되는지, 화면에서 고르고 지워지는지
+        val a = open(); val m = a.voices.list().first { a.voices.meta(it).getString("n") == "시험 모델" }; val (r, sr) = Dsp.readWav(put("ref.wav")); val x = Dsp.resample(r[0], sr, Talker.SR); Dsp.writeWav(dir("say.wav"), listOf(x), Talker.SR); a.voices.styles(m).let { check(it.length() == 0) }
+        val f = a.styleInto(m, "신남", false, false) { _, _ -> }; val g = a.styleInto(m, "남의 말투", false, true) { _, _ -> }; log("styles ${a.voices.styles(m)} text ${a.voices.style(f)?.getString("text")}"); check(a.voices.styles(m).length() == 2)
+        try { a.styleInto(m, "신남", false, false) { _, _ -> }; check(false) } catch (e: IllegalArgumentException) { log("same name: ${e.message}") }
+        val s = "내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요."; val l = Listener(File(a.ears.dir, "listen.onnx"), File(a.ears.dir, "listen-tokens.txt"), 4)
+        for (q in listOf(f, g)) { val t = System.currentTimeMillis(); a.talkInto(m, s, .8f, 1, q) { _, _ -> }; val o = a.voices.talks(m).first(); val y = Dsp.readWav(o).first[0]; val w = l.text(y, Talker.SR); log("style talk ${q.name} ${(System.currentTimeMillis() - t) / 1000}s len ${y.size / 24000f} heard $w list ${a.voices.meta(m).getJSONObject("talks").getString(o.name)}"); check(Listener.same(s, w) > .6f) }; l.close()
+        fun js(q: String): String { val c = java.util.concurrent.CountDownLatch(1); var z = ""; a.runOnUiThread { a.web.evaluateJavascript(q) { z = it; c.countDown() } }; c.await(10, java.util.concurrent.TimeUnit.SECONDS); return z }
+        a.runOnUiThread { a.web.reload() }; Thread.sleep(6000); js("[...document.querySelectorAll('#pick button')].find(b=>b.textContent.includes('시험 모델')).click()"); val k = js("[...document.querySelectorAll('#sty button')].map(b=>b.textContent).join('|')"); js("document.querySelectorAll('#sty button')[1].click();document.getElementById('styd').click();document.getElementById('styd').click()"); Thread.sleep(2000); val k2 = js("[...document.querySelectorAll('#sty button')].map(b=>b.textContent).join('|')")
+        log("style screen $k → $k2"); check("신남" in k && "남의 말투" in k && "신남" !in k2 && !f.exists() && g.exists())
+    }
 }

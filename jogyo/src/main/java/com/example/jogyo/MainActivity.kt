@@ -92,14 +92,15 @@ class MainActivity : Activity() {
             ev("done", "k" to kind, "err" to err, "note" to if (kind != "file") note else "", "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
         }
     }
+    /** 소리 한 부분을 잘라 크기를 맞추고 양 끝을 부드럽게 */
+    private fun cut(y: FloatArray, r: IntArray): FloatArray { val z = y.copyOfRange(r[0], r[1]); val p = z.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-3f); val f = Talker.SR / 200; for (i in z.indices) z[i] *= .8f / p * minOf(1f, i / f.toFloat(), (z.size - 1 - i) / f.toFloat()); return z + FloatArray(Talker.SR / 4) }
     /** 넣은 목소리로 모델 만들기: 또렷한 10초 고르기 → 받아 적기 → 가나다라마 말해 보기. 다시 부르면 다음으로 좋은 부분으로 */
     fun learn(etc: Boolean = false, say: (String, Float) -> Unit) {
         val d = voices.draft; check(File(d, "src.wav").exists()) { "먼저 목소리를 넣어 줘." }; val o = voices.meta(d); note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say); val m = "학습하는 중"; say(m, .02f)
         val y = Dsp.readWav(File(d, "src.wav")).first[0]; val c = Listener.pick(y, Talker.SR); require(c.isNotEmpty()) { "말소리를 못 찾았어. 더 크고 또렷한 걸로 해 줘." }; val nth = o.optInt("nth", -1) + 1
-        fun cut(r: IntArray): FloatArray { val z = y.copyOfRange(r[0], r[1]); val p = z.maxOf { kotlin.math.abs(it) }.coerceAtLeast(1e-3f); val f = Talker.SR / 200; for (i in z.indices) z[i] *= .8f / p * minOf(1f, i / f.toFloat(), (z.size - 1 - i) / f.toFloat()); return z + FloatArray(Talker.SR / 4) }
         Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { l ->
             var best = FloatArray(0); var t = ""; var at = 0; var lg = "etc"
-            if (etc) { at = nth.mod(c.size); best = cut(c[at]) } else for (q in c.indices) { if (halt) throw Engine.Stopped(); say(m, .08f + .2f * q / c.size); val i = (nth + q).mod(c.size); val z = cut(c[i]); val (w, g) = l.hear(z, Talker.SR, "auto"); android.util.Log.i("jogyo", "받아쓰기 $i ${z.size / Talker.SR}초 $g $w"); if (Listener.clear(w, g, z.size / Talker.SR.toFloat())) { best = z; t = w; at = i; lg = g; break } }
+            if (etc) { at = nth.mod(c.size); best = cut(y, c[at]) } else for (q in c.indices) { if (halt) throw Engine.Stopped(); say(m, .08f + .2f * q / c.size); val i = (nth + q).mod(c.size); val z = cut(y, c[i]); val (w, g) = l.hear(z, Talker.SR, "auto"); android.util.Log.i("jogyo", "받아쓰기 $i ${z.size / Talker.SR}초 $g $w"); if (Listener.clear(w, g, z.size / Talker.SR.toFloat())) { best = z; t = w; at = i; lg = g; break } }
             require(best.isNotEmpty()) { "말이 또렷하게 들리는 부분이 없어. 반주나 잡음이 없는 걸로 하고, 한국어·영어·일본어·중국어가 아니면 \"그 밖의 언어\"를 골라 줘." }; require(best.size > Talker.SR * 3) { "3초 넘게 또렷하게 말해 줘." }; if (halt) throw Engine.Stopped()
             val v = File(d, "new.wav"); File(d, "new.wav.ctx").delete(); Dsp.writeWav(v, listOf(best), Talker.SR); say(m, .3f)
             fun ex() = withTalker { it.example(v, t, { halt }, { q -> l.text(q, Talker.SR) }) { p -> say(m, .35f + .6f * p) } }
@@ -128,23 +129,38 @@ class MainActivity : Activity() {
         val lag = e.duet(c[0], c[1], Dsp.readWav(take).let { (x, sr) -> Dsp.resample(x[0], sr, 44100) }, o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), keep(c), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); write(out, c, say); return lag
     }
     /** 같은 글을 n 번 말해서 고르게 함. 하나 될 때마다 목록에 넣어서 중간에 멈춰도 만든 건 남음 */
-    fun talkInto(d: File, text: String, temp: Float, n: Int, say: (String, Float) -> Unit) { val t = System.currentTimeMillis(); voices.newPicks(d); makeTalk(text, d, temp, List(n) { File(d, "talk_${t + it}.wav") }, say) { voices.addTalk(d, it, text); voices.addPick(d, it) } }
+    fun talkInto(d: File, text: String, temp: Float, n: Int, style: File? = null, say: (String, Float) -> Unit) { val t = System.currentTimeMillis(); voices.newPicks(d); val label = style?.let { voices.style(it) }?.let { "[${it.optString("n")}] " } ?: ""; makeTalk(text, d, temp, List(n) { File(d, "talk_${t + it}.wav") }, style, say) { voices.addTalk(d, it, label + text); voices.addPick(d, it) } }
+    /** 말투를 들려준 소리. clean = 뒤에 깔린 음악·소음 지우기 */
+    private fun said(e: Engine, clean: Boolean, say: (String, Float) -> Unit): FloatArray { val x = Dsp.readWav(sayWav).first[0]; if (!clean) return x; val y = Dsp.resample(x, Talker.SR, 44100); val v = e.separate(y, y) { say("배경 소리 지우는 중", it) }; return Dsp.resample(FloatArray(y.size) { (v[0][it] + v[1][it]) / 2 }, 44100, Talker.SR) }
+    /** 억양은 그대로 두고 모델 d 의 목소리로 */
+    private fun mine(e: Engine, d: File, x: FloatArray, say: (String, Float) -> Unit) = e.speak(x, Dsp.readWav(File(d, "voice.wav")).let { (v, sr) -> Dsp.resample(v[0], sr, Singer.SR) }, Singer(sings.dir, threads) { halt || e.stop }, File(cacheDir, "say"), say)
+    /** 들려준 말을 이 모델의 말투로 저장: 또렷한 부분 고르기 → 받아 적기 → 다른 사람 목소리면(other) 모델 목소리로 바꾸기 */
+    fun styleInto(d: File, name: String, clean: Boolean, other: Boolean, say: (String, Float) -> Unit): File {
+        check(sayWav.exists()) { "먼저 말투를 들려줘." }; val n = name.trim().take(10); require(n.isNotEmpty()) { "말투 이름을 적어 줘." }; require(voices.freeStyle(d, n)) { "같은 이름의 말투가 있어. 다른 이름으로 적어 줘." }
+        note = ""; ears.fetch({ halt }, say); if (other) sings.fetch({ halt }, say); talker?.close(); talker = null; val e = newEngine().also { engine = it }; val x = said(e, clean, say); val m = "말투 듣는 중"; say(m, 0f)
+        Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { l ->
+            val c = Listener.pick(x, Talker.SR); var best: FloatArray? = null; var t = ""; var lg = ""
+            for ((i, q) in c.withIndex()) { if (halt) throw Engine.Stopped(); say(m, i / c.size.toFloat()); val z = cut(x, q); val (w, g) = l.hear(z, Talker.SR, "auto"); if (Listener.clear(w, g, z.size / Talker.SR.toFloat())) { best = z; t = w; lg = g; break } }
+            var z = checkNotNull(best) { "말이 또렷하게 들리는 부분이 없어. 조용한 데서 다시 녹음해 줘." }; require(z.size > Talker.SR * 3) { "3초 넘게 말해 줘. 6초쯤이 제일 좋아." }
+            if (other) { z = mine(e, d, z, say); val w = l.text(z, Talker.SR, lg); val same = Listener.same(t, w); android.util.Log.i("jogyo", "바꾼 말투 글 같음 $same"); check(same >= .7f) { "목소리를 바꿨더니 말이 뭉개졌어. 더 또렷한 녹음으로 해 줘." } }
+            if (halt) throw Engine.Stopped(); return voices.addStyle(d, z, n, t, lg)
+        }
+    }
     /** 들려준 말의 억양·빠르기 그대로 모델 목소리로. clean = 뒤에 깔린 음악·소음 지우기 */
     fun followInto(d: File, clean: Boolean, say: (String, Float) -> Unit) {
         check(sayWav.exists()) { "먼저 말투를 들려줘." }; note = ""; sings.fetch({ halt }, say); talker?.close(); talker = null; val e = newEngine().also { engine = it }
-        var x = Dsp.readWav(sayWav).first[0]; if (clean) { val y = Dsp.resample(x, Talker.SR, 44100); val v = e.separate(y, y) { say("배경 소리 지우는 중", it) }; x = Dsp.resample(FloatArray(y.size) { (v[0][it] + v[1][it]) / 2 }, 44100, Talker.SR) }
-        val y = e.speak(x, Dsp.readWav(File(d, "voice.wav")).let { (v, sr) -> Dsp.resample(v[0], sr, Singer.SR) }, Singer(sings.dir, threads) { halt || e.stop }, File(cacheDir, "say"), say)
+        val x = said(e, clean, say); val y = mine(e, d, x, say)
         var t = ""; if (ears.ready()) try { Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { t = it.hear(x.copyOf(minOf(x.size, Talker.SR * 14)), Talker.SR, "auto").first } } catch (_: Exception) {} // 목록에 보일 글
         val f = File(d, "talk_${System.currentTimeMillis()}.wav"); Dsp.writeWav(f, listOf(y), Singer.SR); voices.addTalk(d, f, t.ifEmpty { prefs.getString("sayName", "")!!.ifEmpty { "말투 따라 한 말" } })
     }
-    fun makeTalk(text: String, d: File, temp: Float, out: File, say: (String, Float) -> Unit) = makeTalk(text, d, temp, listOf(out), say) {}
-    fun makeTalk(text: String, d: File, temp: Float, outs: List<File>, say: (String, Float) -> Unit, done: (File) -> Unit) {
+    fun makeTalk(text: String, d: File, temp: Float, out: File, say: (String, Float) -> Unit) = makeTalk(text, d, temp, listOf(out), null, say) {}
+    fun makeTalk(text: String, d: File, temp: Float, outs: List<File>, style: File?, say: (String, Float) -> Unit, done: (File) -> Unit) {
         require(text.any(Char::isLetterOrDigit)) { "할 말을 적어 줘." }; note = ""; pack.fetch({ halt }, say); ears.fetch({ halt }, say); val g = SystemClock.elapsedRealtime()
         Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { l ->
-            val t = checkVoice(d, l, say); if (halt) throw Engine.Stopped(); if (talker == null) say("AI 켜는 중", 0f)
+            val q = style?.let { checkNotNull(voices.style(it)) { "그 말투가 없어. 다시 골라 줘." } }; val ref = if (q != null) style else File(d, "voice.wav"); val lg = (q ?: voices.meta(d)).optString("lang", "ko"); val t = q?.optString("text") ?: checkVoice(d, l, say); if (halt) throw Engine.Stopped(); if (talker == null) say("AI 켜는 중", 0f)
             val n = outs.size; var ok = 0; var bad: IllegalStateException? = null; var odd = false
             withTalker { k -> for ((i, f) in outs.withIndex()) try {
-                val x = k.talk(text, File(d, "voice.wav"), t, voices.meta(d).optString("lang", "ko"), temp, { halt }, { x, g -> l.text(x, Talker.SR, g) }) { m, p -> say(if (n > 1) "$n 개 중 ${i + 1}번째 말하는 중" else m, (i + p) / n) }
+                val x = k.talk(text, ref!!, t, lg, temp, { halt }, { x, g -> l.text(x, Talker.SR, g) }) { m, p -> say(if (n > 1) "$n 개 중 ${i + 1}번째 말하는 중" else m, (i + p) / n) }
                 Dsp.writeWav(f, listOf(x), Talker.SR); if (k.unsure > 0) odd = true; ok++; done(f)
             } catch (e: IllegalStateException) { bad = e } } // 하나가 안 돼도 나머지는 만듦
             val e = bad; if (ok == 0 && e != null) throw e; if (ok < n) note += " $n 개 중 ${ok}개만 됐어."; if (odd) note += " 쓴 글과 조금 다르게 들리는 게 있으니 들어 보고 골라 줘."
@@ -217,10 +233,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun sing() = runOnUiThread { if (taking) taking = false else withMic { this@MainActivity.sing() } }
         @JavascriptInterface fun song(o: String) { val u = song ?: return; work("song") { say -> val q = JSONObject(o); songInto(voices.get(q.optString("model")), u, title(u), say) { makeSong(u, q, it, say) } } }
         @JavascriptInterface fun duet(o: String) { val u = song ?: return; work("song") { say -> songInto(voices.duet, u, title(u), say) { makeDuet(u, take, JSONObject(o), it, say) } } }
-        @JavascriptInterface fun talk(id: String, text: String, temp: Float) = work("talk") { say -> talkInto(voices.get(id), text, temp, 3, say) }
+        @JavascriptInterface fun talk(id: String, text: String, temp: Float, style: String) = work("talk") { say -> val d = voices.get(id); talkInto(d, text, temp, 3, if (style.isEmpty()) null else wav(style).also { require(it.parentFile == d) { "그 말투가 없어." } }, say) }
+        @JavascriptInterface fun addStyle(id: String, n: String, clean: Boolean, other: Boolean) = work("style") { say -> val d = voices.get(id); val f = styleInto(d, n, clean, other, say); ev("styled", "m" to id, "id" to "voices/$id/${f.nameWithoutExtension}") }
         @JavascriptInterface fun keep(k: String) = safe { require("/talk_" in k) { "없는 소리야." }; if (playing.startsWith(k.substringBeforeLast('/') + "/talk_") && playing != k) runOnUiThread { stopPlay() }; voices.keep(wav(k)) }
-        private fun wav(k: String): File { require(k == "say" || k.matches(Regex("voices/(m_\\d+|draft|duet)/(talk_\\d+|song_\\d+|ex\\d?)"))) { "없는 소리야." }; return File(filesDir, k + if ("/song_" in k) ".m4a" else ".wav") }
-        @JavascriptInterface fun drop(k: String) = safe { if ("/talk_" in k || "/song_" in k) { if (playing == k) runOnUiThread { stopPlay() }; voices.drop(wav(k)) } }
+        private fun wav(k: String): File { require(k == "say" || k.matches(Regex("voices/(m_\\d+|draft|duet)/(talk_\\d+|style_\\d+|song_\\d+|ex\\d?)"))) { "없는 소리야." }; return File(filesDir, k + if ("/song_" in k) ".m4a" else ".wav") }
+        @JavascriptInterface fun drop(k: String) = safe { if ("/talk_" in k || "/song_" in k || "/style_" in k) { if (playing == k) runOnUiThread { stopPlay() }; voices.drop(wav(k)) } }
         @JavascriptInterface fun cancel() { halt = true; engine?.stop = true }
         @JavascriptInterface fun play(k: String) = runOnUiThread { try { val same = playing == k; stopPlay(); if (same) return@runOnUiThread; playing = k; player = MediaPlayer().apply { setDataSource(wav(k).path); prepare(); setOnCompletionListener { stopPlay() }; start() }; ev("play", "on" to true, "k" to k) } catch (_: Exception) { stopPlay(); ev("msg", "t" to "들을 소리가 없어.") } }
         @JavascriptInterface fun save(k: String) {

@@ -28,7 +28,14 @@ class Voices(private val dir: File) {
     }
     /** 직접 부른 노래가 모이는 곳 */
     val duet = File(dir, "duet")
-    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })).put("s", songs(d)).put("mb", mb(d)).put("p", JSONArray(picks(d).map { "voices/${d.name}/${it.nameWithoutExtension}" })) })
+    fun json(): JSONArray = JSONArray(list().map { d -> val o = meta(d); JSONObject().put("id", d.name).put("n", o.optString("n")).put("d", o.optInt("sec")).put("l", o.optString("lang", "ko")).put("w", o.optJSONArray("w") ?: JSONArray()).put("t", JSONArray(talks(d).map { JSONObject().put("id", "voices/${d.name}/${it.nameWithoutExtension}").put("t", o.optJSONObject("talks")?.optString(it.name) ?: "") })).put("s", songs(d)).put("st", styles(d)).put("mb", mb(d)).put("p", JSONArray(picks(d).map { "voices/${d.name}/${it.nameWithoutExtension}" })) })
+    /** 저장한 말투: 이 모델 목소리로 된 짧은 녹음(style_*.wav)과 그 글. 글로 적은 말을 이 말투로 말하게 함 */
+    private fun styleFiles(d: File) = (d.listFiles { f -> f.name.startsWith("style_") && f.name.endsWith(".wav") } ?: emptyArray()).sortedBy { it.name }
+    fun styles(d: File): JSONArray { val o = meta(d).optJSONObject("styles"); return JSONArray(styleFiles(d).mapNotNull { f -> o?.optJSONObject(f.name)?.let { JSONObject().put("id", "voices/${d.name}/${f.nameWithoutExtension}").put("n", it.optString("n")).put("s", it.optInt("sec")) } }) }
+    /** 말투 하나의 정보(n 이름, text 글, lang 언어, sec 길이). 없으면 null */
+    fun style(f: File): JSONObject? = if (f.exists()) meta(f.parentFile!!).optJSONObject("styles")?.optJSONObject(f.name) else null
+    fun freeStyle(d: File, n: String): Boolean { val o = meta(d).optJSONObject("styles"); return n != "기본" && styleFiles(d).none { o?.optJSONObject(it.name)?.optString("n") == n } }
+    fun addStyle(d: File, y: FloatArray, n: String, text: String, lang: String): File { var t = System.currentTimeMillis(); while (File(d, "style_$t.wav").exists()) t++; val f = File(d, "style_$t.wav"); Dsp.writeWav(f, listOf(y), Talker.SR); note(d, "styles", f.name, JSONObject().put("n", n).put("text", text).put("lang", lang).put("sec", (y.size + Talker.SR / 4) / Talker.SR)); return f }
     fun talks(d: File) = (d.listFiles { f -> f.name.startsWith("talk_") && f.name.endsWith(".wav") } ?: emptyArray()).sortedByDescending { it.name }
     /** 방금 같은 글로 만든 것들. 하나를 고를 때까지 묶어서 보여 줌 */
     fun picks(d: File): List<File> { val a = meta(d).optJSONArray("picks") ?: return emptyList(); val l = List(a.length()) { File(d, a.getString(it)) }.filter { it.exists() }; return if (l.size > 1) l else emptyList() }
@@ -44,7 +51,7 @@ class Voices(private val dir: File) {
     fun newSong(d: File): File { d.mkdirs(); var t = System.currentTimeMillis(); while (File(d, "song_$t.m4a").exists()) t++; return File(d, "song_$t.m4a") }
     fun addSong(d: File, f: File, title: String, sec: Int) = note(d, "songs", f.name, JSONObject().put("t", title.take(80)).put("s", sec))
     private fun note(d: File, k: String, n: String, v: Any?) { val o = meta(d); val t = o.optJSONObject(k) ?: JSONObject(); if (v == null) t.remove(n) else t.put(n, v); put(d, o.put(k, t)) }
-    fun drop(f: File) { val d = f.parentFile!!; f.delete(); note(d, if (f.name.startsWith("song_")) "songs" else "talks", f.name, null) }
+    fun drop(f: File) { val d = f.parentFile!!; f.delete(); File(f.path + ".ctx").delete(); note(d, if (f.name.startsWith("song_")) "songs" else if (f.name.startsWith("style_")) "styles" else "talks", f.name, null) }
 
     companion object {
         /** 화면에 그릴 소리 무늬 44칸(8~100) */
