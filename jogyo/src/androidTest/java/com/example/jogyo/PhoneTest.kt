@@ -72,6 +72,9 @@ class PhoneTest {
         for (k in listOf(0, -4, Engine.AUTO)) { val t = System.currentTimeMillis(); val f = a.songInto(m, u, "키 $k", { _, _ -> }) { a.makeSong(u, JSONObject().put("model", m.name).put("oct", 1).put("key", k), it) { _, _ -> } }; val (x, sr) = Media.decode(c, Uri.fromFile(f), 360) {}
             val y = Dsp.resample(x[0], sr, 44100); val v = a.newEngine().separate(y, y.copyOf()) {}; val p = Dsp.median(Singer.at50(v[0], 44100)); e.add(p); log("key $k ${(System.currentTimeMillis() - t) / 1000}s len ${x[0].size / sr.toFloat()} pitch $p note ${a.note} rms ${Dsp.rms(y, 4410).average()}"); f.copyTo(dir("key_${kotlin.math.abs(k)}.m4a"), true) }
         val d = 12 * kotlin.math.log2(e[1] / e[0]); log("key moved $d"); check(d in -4.7f..-3.3f)
+        // 아주 높은 노래(두 배 빨리 돌린 것): 자동이 알아서 낮추는지
+        val (s, r) = Media.decode(c, u, 360) {}; val w = File(c.cacheDir, "high.wav"); Dsp.writeWav(w, s.map { Dsp.resample(it, r * 2, 44100) }, 44100); val t = System.currentTimeMillis()
+        val f = a.songInto(m, Uri.fromFile(w), "높은 노래", { _, _ -> }) { a.makeSong(Uri.fromFile(w), JSONObject().put("model", m.name).put("oct", 1).put("key", Engine.AUTO), it) { _, _ -> } }; log("high ${(System.currentTimeMillis() - t) / 1000}s note ${a.note}"); f.copyTo(dir("key_high.m4a"), true); check("낮췄어" in a.note)
     }
     @Test fun h_follow() { // 말투 따라 하기: 길이·억양·말이 들려준 것과 같은지, 배경 지우기도 되는지, 긴 글을 이어 말하는지
         val a = open(); val m = a.voices.list().first { a.voices.meta(it).getString("n") == "시험 모델" }; val (r, sr) = Dsp.readWav(put("ref.wav")); val x = Dsp.resample(r[0], sr, Talker.SR); Dsp.writeWav(dir("say.wav"), listOf(x), Talker.SR); val f0 = Singer.at50(x, Talker.SR)

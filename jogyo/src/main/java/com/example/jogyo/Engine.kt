@@ -61,11 +61,18 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         val x = Dsp.resample(m, 44100, Singer.SR); val f0 = Singer.at50(x, Singer.SR) { say("멜로디 읽는 중", it) }; check(); val a = Dsp.median(f0); require(a > 0) { "노래에서 목소리를 못 찾았어." }; val b = Dsp.median(Singer.at50(me24, Singer.SR))
         var up = when (oct) { 1 -> 0; 2 -> -1; 3 -> 1; else -> if (b > 0) ((12 * log2(b / a) + 4) / 12).roundToInt().coerceIn(-1, 1) else 0 }
         // 자동 키: 제일 높은 음들이 갈라지지 않는 높이까지. 여섯 칸으로도 모자라면 한 옥타브 내림
-        val hi = Dsp.pct(f0.filter { it > 0 }.toFloatArray(), .97); fun need() = ceil(12 * log2(hi * 2f.pow(up) / TOP)).toInt()
-        if (key == AUTO && oct == 0 && need() > 6 && up > -1) up--
-        val ky = if (key == AUTO) -need().coerceIn(0, 6) else key.coerceIn(-6, 0); usedKey = ky; usedUp = up; if (ky < 0) { val g = 2f.pow(ky / 12f); for (i in f0.indices) f0[i] *= g }
-        val f = if (calm > 0) Dsp.calm(f0, calm, 5, 3) else f0; val k = java.io.File(keep, "$tag-$up-$ky"); keep.listFiles { q -> q.isDirectory && q.name != k.name }?.forEach { it.deleteRecursively() }; k.mkdirs()
-        val y = singer.sing(x, f, me24, up, k, 0, say); val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f); check()
+        val hi = Dsp.pct(f0.filter { it > 0 }.toFloatArray(), .97); fun need(top: Float) = ceil(12 * log2(hi * 2f.pow(up) / top)).toInt()
+        if (key == AUTO && oct == 0 && need(MOST) > 6 && up > -1) up--
+        var ky = if (key == AUTO) -need(TOP).coerceIn(0, 6) else key.coerceIn(-6, 0); usedUp = up; again = false
+        fun once(): FloatArray {
+            val g = 2f.pow(ky / 12f); val fk = FloatArray(f0.size) { f0[it] * g }; val f = if (calm > 0) Dsp.calm(fk, calm, 5, 3) else fk; val k = java.io.File(keep, "$tag-$up-$ky"); keep.listFiles { q -> q.isDirectory && q.name != k.name }?.forEach { it.deleteRecursively() }; k.mkdirs()
+            val y = singer.sing(x, f, me24, up, k, 0, say)
+            // 스스로 들어 보기: 원곡은 맑은데 만든 고음이 갈라졌으면 두 칸 더 낮춰 다시 부름(한 번만)
+            if (key == AUTO && ky > -6 && !again) { val h = FloatArray(f.size) { if (f[it] > 0) f[it] * 2f.pow(up) else 0f }; val a0 = Dsp.clear(x, Singer.SR, f0); val a1 = Dsp.clear(y, Singer.SR, h); val q = h.indices.filter { h[it] > 480 && a0[it] > .93f && a1[it] >= 0 }; val bad = q.count { a1[it] < .91f }; rough = if (q.isEmpty()) 0f else bad / q.size.toFloat()
+                if (q.size > 40 && rough > .1f) { again = true; ky = max(-6, ky - 2); k.deleteRecursively(); return once() } }
+            madeIn = k; return y
+        }
+        val y = once(); val k = madeIn!!; usedKey = ky; val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f); check()
         if (!acapella) Dsp.key(l, r, 44100, ky) { say("반주 키 낮추는 중", it) }; check(); say("합치는 중", .5f)
         val out = listOf(l, r); for (ch in 0..1) { val o = out[ch]; val wet = if (acapella) null else Dsp.reverb(z, 44100, ch); for (i in o.indices) o[i] += z[i] + (if (wet != null) .08f * wet[i] else 0f) }
         Dsp.limit(out, 44100)
@@ -83,6 +90,10 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
     /** 이번에 실제로 쓴 키(반음)와 옥타브 */
     var usedKey = 0; private set
     var usedUp = 0; private set
+    /** 고음이 갈라져서 더 낮춰 다시 불렀는지, 잰 거친 비율 */
+    var again = false; private set
+    var rough = 0f; private set
+    private var madeIn: java.io.File? = null
     /**
      * 직접 부르기: 내가 따라 부른 소리의 음정만 원곡 멜로디에 맞추고 반주와 합침. 목소리·발음·말투는 진짜 내 것.
      * take = 노래를 틀어 놓고 녹음한 44100Hz 소리, fix = 음정 맞추는 세기 0~1. 결과는 l, r 자리에 씀
@@ -104,6 +115,8 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
     }
     companion object {
         const val AUTO = 99
-        private const val TOP = 700f // 이보다 높은 음부터 목소리가 갈라지기 시작함(실제 노래로 잼)
+        // 목소리 9개 × 노래 3곡으로 잼: 목소리 높낮이와 상관없이 650Hz 위부터 갈라지고, 자연스러움은 590Hz 아래에서야 제대로 나옴
+        private const val TOP = 590f
+        private const val MOST = 660f // 여섯 칸 낮춰도 이보다 높으면 한 옥타브 내림
         const val SR = 22050 }
 }
