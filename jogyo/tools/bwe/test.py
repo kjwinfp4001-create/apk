@@ -35,5 +35,5 @@ for k, g in (('말(좁은 녹음)', 'talk/o_[0-3]_*.wav'), ('말(고음질 녹�
     for f in sorted(glob.glob(g)):
         y = librosa.load(f, sr=24000)[0]
         if len(y) < 24000 or abs(y).max() < .01: continue
-        lo, hi, rt = wide(y); t = tame(lo, hi); q.append((Q(lo), Q(hi), Q(t), Q(lo + (hi - lo) * .5), band(hi, 8000, 10800) - band(hi, 2000, 6000), band(hi, 12000, 16000) - band(hi, 8000, 10800), band(t, 12000, 16000) - band(t, 8000, 10800))); [sf.write(f'wide/{k}_{os.path.basename(f)[:-4]}_{m}.wav', z, 48000) for m, z in (('0', lo), ('1', hi), ('2', t))]
+        lo, hi, rt = wide(y); t = tame(lo, hi); q.append((Q(lo), Q(hi), Q(t), Q(lo[:len(hi)] + (hi - lo[:len(hi)]) * .5), band(hi, 8000, 10800) - band(hi, 2000, 6000), band(hi, 12000, 16000) - band(hi, 8000, 10800), band(t, 12000, 16000) - band(t, 8000, 10800))); [sf.write(f'wide/{k}_{os.path.basename(f)[:-4]}_{m}.wav', z, 48000) for m, z in (('0', lo), ('1', hi), ('2', t))]
     if q: print('넓힘 앱', k, len(q), '개: 품질 24k %.2f, 넓힘 %.2f, 누름 %.2f, 반만 %.2f | 8~10.8k 크기 %.0f, 12~16k 넓힘 %.0f 누름 %.0f dB' % tuple(np.mean(q, 0)), '누름이 나은 비율 %.2f' % np.mean([a[2] > a[0] for a in q]))
