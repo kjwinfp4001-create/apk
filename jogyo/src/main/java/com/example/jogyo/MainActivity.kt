@@ -89,7 +89,7 @@ class MainActivity : Activity() {
             val err = try { f(say); null } catch (e: Engine.Stopped) { "멈췄어." } catch (e: OutOfMemoryError) { "메모리가 모자라. 더 짧은 노래로 해 줘." } catch (e: Throwable) { android.util.Log.e("jogyo", "실패", e); if (e is IllegalArgumentException || e is IllegalStateException) e.message ?: "실패했어." else "실패: ${e.javaClass.simpleName} ${e.message}" }
             engine = null; busy = false
             runOnUiThread { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); stopService(Intent(this, WorkService::class.java)) }
-            ev("done", "k" to kind, "err" to err, "note" to if (kind == "talk" || kind == "learn") note else "", "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
+            ev("done", "k" to kind, "err" to err, "note" to if (kind != "file") note else "", "s" to (SystemClock.elapsedRealtime() - t0) / 1000); state()
         }
     }
     /** 넣은 목소리로 모델 만들기: 또렷한 10초 고르기 → 받아 적기 → 가나다라마 말해 보기. 다시 부르면 다음으로 좋은 부분으로 */
@@ -121,10 +121,10 @@ class MainActivity : Activity() {
     fun makeSong(u: Uri, o: JSONObject, out: File, say: (String, Float) -> Unit) {
         val f = File(voices.get(o.optString("model")), "voice.wav"); sings.fetch({ halt }, say); val v = Dsp.readWav(f).let { (x, sr) -> Dsp.resample(x[0], sr, Singer.SR) }; val c = song44(u, say); val calm = o.optDouble("calm", 0.0).toFloat(); val g = SystemClock.elapsedRealtime()
         val e = newEngine().also { engine = it }; val tag = Integer.toHexString("${f.path}/${f.length()}/${f.lastModified()}/$calm/${o.optBoolean("acap")}".hashCode())
-        write(out, e.song(c[0], c[1], v, o.optBoolean("acap"), o.optInt("oct"), calm, Singer(sings.dir, threads) { halt || e.stop }, keep(c), tag, say), say); android.util.Log.i("jogyo", "노래 ${c[0].size / 44100}초를 ${(SystemClock.elapsedRealtime() - g) / 1000}초에 만듦")
+        write(out, e.song(c[0], c[1], v, o.optBoolean("acap"), o.optInt("oct"), calm, Singer(sings.dir, threads) { halt || e.stop }, keep(c), tag, o.optInt("key", Engine.AUTO), say), say); note = (if (e.usedKey < 0) " 키를 ${-e.usedKey}칸 낮췄어." else "") + (if (e.usedUp < 0) " 목소리는 한 옥타브 내렸어." else if (e.usedUp > 0) " 목소리는 한 옥타브 올렸어." else ""); android.util.Log.i("jogyo", "노래 ${c[0].size / 44100}초를 ${(SystemClock.elapsedRealtime() - g) / 1000}초에 만듦")
     }
     fun makeDuet(u: Uri, take: File, o: JSONObject, out: File, say: (String, Float) -> Unit): Float {
-        check(take.exists()) { "먼저 노래를 따라 불러 줘." }; val c = song44(u, say); val e = newEngine().also { engine = it }
+        note = ""; check(take.exists()) { "먼저 노래를 따라 불러 줘." }; val c = song44(u, say); val e = newEngine().also { engine = it }
         val lag = e.duet(c[0], c[1], Dsp.readWav(take).let { (x, sr) -> Dsp.resample(x[0], sr, 44100) }, o.optDouble("fix", .8).toFloat(), o.optDouble("rev", .2).toFloat(), keep(c), say); android.util.Log.i("jogyo", "녹음 늦은 시간 $lag 초"); write(out, c, say); return lag
     }
     /** 같은 글을 n 번 말해서 고르게 함. 하나 될 때마다 목록에 넣어서 중간에 멈춰도 만든 건 남음 */

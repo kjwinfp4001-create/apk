@@ -67,4 +67,10 @@ class PhoneTest {
         val k2 = js("document.querySelectorAll('#picks .t').length"); log("pick screen $k → $k2 left ${a.voices.talks(m).size - n0}"); check(k == "3" && k2 == "0" && a.voices.talks(m).size == n0 + 1 && p[1].exists() && !p[0].exists() && !p[2].exists())
         val h = MainActivity::class.java.getDeclaredField("halt").also { it.isAccessible = true }; try { a.talkInto(m, s, .8f, 3) { _, q -> if (q > .4f) h.setBoolean(a, true) }; check(false) } catch (e: Engine.Stopped) {} finally { h.setBoolean(a, false) }; log("stopped left ${a.voices.talks(m).size - n0 - 1}"); check(a.voices.talks(m).size == n0 + 2 && a.voices.picks(m).isEmpty())
     }
+    @Test fun g_key() { // 키 낮추기: 목소리와 반주가 같이 4칸 내려가고 길이는 그대로인지, 자동도 되는지
+        val a = open(); val m = a.voices.list().first { a.voices.meta(it).getString("n") == "시험 모델" }; val u = Uri.fromFile(put("song.mp3")); val e = ArrayList<Float>()
+        for (k in listOf(0, -4, Engine.AUTO)) { val t = System.currentTimeMillis(); val f = a.songInto(m, u, "키 $k", { _, _ -> }) { a.makeSong(u, JSONObject().put("model", m.name).put("oct", 1).put("key", k), it) { _, _ -> } }; val (x, sr) = Media.decode(c, Uri.fromFile(f), 360) {}
+            val y = Dsp.resample(x[0], sr, 44100); val v = a.newEngine().separate(y, y.copyOf()) {}; val p = Dsp.median(Singer.at50(v[0], 44100)); e.add(p); log("key $k ${(System.currentTimeMillis() - t) / 1000}s len ${x[0].size / sr.toFloat()} pitch $p note ${a.note} rms ${Dsp.rms(y, 4410).average()}"); f.copyTo(dir("key_${kotlin.math.abs(k)}.m4a"), true) }
+        val d = 12 * kotlin.math.log2(e[1] / e[0]); log("key moved $d"); check(d in -4.7f..-3.3f)
+    }
 }

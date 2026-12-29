@@ -56,16 +56,24 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
      * 모델이 부르기. me24 = 모델 목소리(24000Hz), oct: 0 자동, 1 그대로, 2 한 옥타브 내림, 3 한 옥타브 올림.
      * 반주와 목소리의 비율은 원곡 그대로. 결과는 l, r 자리에 씀
      */
-    fun song(l: FloatArray, r: FloatArray, me24: FloatArray, acapella: Boolean, oct: Int, calm: Float, singer: Singer, keep: java.io.File, tag: String, say: (String, Float) -> Unit): List<FloatArray> {
-        val vo = if (acapella) listOf(l.copyOf(), r.copyOf()) else vocals(l, r, keep, say); val m = FloatArray(l.size) { (vo[0][it] + vo[1][it]) / 2 }; check()
+    fun song(l: FloatArray, r: FloatArray, me24: FloatArray, acapella: Boolean, oct: Int, calm: Float, singer: Singer, keep: java.io.File, tag: String, key: Int = 0, say: (String, Float) -> Unit): List<FloatArray> {
+        val m = FloatArray(l.size); if (acapella) { for (i in m.indices) m[i] = (l[i] + r[i]) / 2; l.fill(0f); r.fill(0f) } else { val vo = vocals(l, r, keep, say); for (i in m.indices) { m[i] = (vo[0][i] + vo[1][i]) / 2; l[i] -= vo[0][i]; r[i] -= vo[1][i] } }; check() // 이제 l, r 은 반주만
         val x = Dsp.resample(m, 44100, Singer.SR); val f0 = Singer.at50(x, Singer.SR) { say("멜로디 읽는 중", it) }; check(); val a = Dsp.median(f0); require(a > 0) { "노래에서 목소리를 못 찾았어." }; val b = Dsp.median(Singer.at50(me24, Singer.SR))
-        val up = when (oct) { 1 -> 0; 2 -> -1; 3 -> 1; else -> if (b > 0) ((12 * log2(b / a) + 4) / 12).roundToInt().coerceIn(-1, 1) else 0 }
-        val f = if (calm > 0) Dsp.calm(f0, calm, 5, 3) else f0; val k = java.io.File(keep, "$tag-$up"); keep.listFiles { q -> q.isDirectory && q.name != k.name }?.forEach { it.deleteRecursively() }; k.mkdirs()
-        val y = singer.sing(x, f, me24, up, k, say); say("합치는 중", .5f); val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f)
-        val out = listOf(l, r); for (ch in 0..1) { val o = out[ch]; val wet = if (acapella) null else Dsp.reverb(z, 44100, ch); for (i in o.indices) o[i] = (if (acapella) 0f else o[i] - vo[ch][i]) + z[i] + (if (wet != null) .08f * wet[i] else 0f) }
+        var up = when (oct) { 1 -> 0; 2 -> -1; 3 -> 1; else -> if (b > 0) ((12 * log2(b / a) + 4) / 12).roundToInt().coerceIn(-1, 1) else 0 }
+        // 자동 키: 제일 높은 음들이 갈라지지 않는 높이까지. 여섯 칸으로도 모자라면 한 옥타브 내림
+        val hi = Dsp.pct(f0.filter { it > 0 }.toFloatArray(), .97); fun need() = ceil(12 * log2(hi * 2f.pow(up) / TOP)).toInt()
+        if (key == AUTO && oct == 0 && need() > 6 && up > -1) up--
+        val ky = if (key == AUTO) -need().coerceIn(0, 6) else key.coerceIn(-6, 0); usedKey = ky; usedUp = up; if (ky < 0) { val g = 2f.pow(ky / 12f); for (i in f0.indices) f0[i] *= g }
+        val f = if (calm > 0) Dsp.calm(f0, calm, 5, 3) else f0; val k = java.io.File(keep, "$tag-$up-$ky"); keep.listFiles { q -> q.isDirectory && q.name != k.name }?.forEach { it.deleteRecursively() }; k.mkdirs()
+        val y = singer.sing(x, f, me24, up, k, say); val z = Dsp.follow(Dsp.resample(y, Singer.SR, 44100).copyOf(l.size), m, 44100, .3f); check()
+        if (!acapella) Dsp.key(l, r, 44100, ky) { say("반주 키 낮추는 중", it) }; check(); say("합치는 중", .5f)
+        val out = listOf(l, r); for (ch in 0..1) { val o = out[ch]; val wet = if (acapella) null else Dsp.reverb(z, 44100, ch); for (i in o.indices) o[i] += z[i] + (if (wet != null) .08f * wet[i] else 0f) }
         Dsp.limit(out, 44100)
         k.deleteRecursively(); say("합치는 중", 1f); return out
     }
+    /** 이번에 실제로 쓴 키(반음)와 옥타브 */
+    var usedKey = 0; private set
+    var usedUp = 0; private set
     /**
      * 직접 부르기: 내가 따라 부른 소리의 음정만 원곡 멜로디에 맞추고 반주와 합침. 목소리·발음·말투는 진짜 내 것.
      * take = 노래를 틀어 놓고 녹음한 44100Hz 소리, fix = 음정 맞추는 세기 0~1. 결과는 l, r 자리에 씀
@@ -85,5 +93,8 @@ class Engine(private val model: (String) -> java.nio.ByteBuffer, private val thr
         Dsp.limit(listOf(l, r), 44100)
         say("합치는 중", 1f); return lag * .005f
     }
-    companion object { const val SR = 22050 }
+    companion object {
+        const val AUTO = 99
+        private const val TOP = 700f // 이보다 높은 음부터 목소리가 갈라지기 시작함(실제 노래로 잼)
+        const val SR = 22050 }
 }

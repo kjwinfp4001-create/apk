@@ -180,6 +180,51 @@ object Dsp {
         return FloatArray(y.size) { val q = it.toFloat() / hop; val i = min(q.toInt(), n - 1); val j = min(i + 1, n - 1); val f = q - q.toInt(); y[it] * (gs[i] * (1 - f) + gs[j] * f) }
     }
 
+    /**
+     * 키 낮추기(semi = -1 ~ -6 반음). 길이는 그대로. 결과는 l, r 자리에 씀.
+     * 드럼처럼 톡 치는 소리는 그대로 두고 음이 있는 소리만 내려서 박자가 뭉개지지 않게 함
+     */
+    fun key(l: FloatArray, r: FloatArray, sr: Int, semi: Int, prog: (Float) -> Unit = {}) {
+        if (semi >= 0) return; val q = 2.0.pow(semi / 12.0); val N = 4096; val B = N / 2 + 1; val hs = 1024; val K = 8; val L = 2 * K + 1; val src = arrayOf(l, r); val n = l.size; val w = hann(N); val fft = Fft(N)
+        val ring = 1 shl 16; val rm = ring - 1; val ph = Array(2) { FloatArray(ring) }; val pn = FloatArray(ring); val hh = Array(2) { FloatArray(ring) }; val hn = FloatArray(ring)
+        val fr = Array(L) { Array(4) { FloatArray(B) } }; val mg = Array(L) { FloatArray(B) }; val at = IntArray(L) { Int.MIN_VALUE }
+        val last = FloatArray(B); val syn = FloatArray(B); var before = 0; var first = true; val re = FloatArray(N); val im = FloatArray(N); val tmp = FloatArray(L); val mask = FloatArray(B); val rot = FloatArray(B); val an = FloatArray(B); val pk = IntArray(B)
+        var e0 = 0.0; for (c in src) for (v in c) e0 += v * v
+        val frames = ((n + N) * q / hs).toInt() + 2; var wrote = 0; val shift = N // 고리 버퍼에서 음수 자리를 피함
+        fun pos(t: Int) = (t * hs / q).roundToInt() - N / 2
+        fun read(t: Int) { val k = Math.floorMod(t, L); val p = pos(t); at[k] = t
+            for (c in 0..1) { for (i in 0 until N) { val j = p + i; re[i] = if (j in 0 until n) src[c][j] * w[i] else 0f; im[i] = 0f }; fft.forward(re, im); re.copyInto(fr[k][2 * c], 0, 0, B); im.copyInto(fr[k][2 * c + 1], 0, 0, B) }
+            for (b in 0 until B) { val x = fr[k][0][b]; val y = fr[k][1][b]; val u = fr[k][2][b]; val v = fr[k][3][b]; mg[k][b] = sqrt(x * x + y * y + u * u + v * v) } }
+        fun mid(m: Int): Float { java.util.Arrays.sort(tmp, 0, m); return tmp[m / 2] }
+        fun wrap(x: Float) = x - (2 * PI).toFloat() * (x / (2 * PI).toFloat()).roundToInt()
+        for (t in 0 until K) read(t)
+        for (t in 0 until frames) {
+            read(t + K); val k = t % L; val M = mg[k]; if (t % 64 == 0) prog(t.toFloat() / frames)
+            for (b in 0 until B) { // 옆 시간과 비슷하면 음, 옆 높이와 비슷하면 치는 소리
+                var c = 0; for (z in 0 until L) if (at[z] in t - K..t + K) tmp[c++] = mg[z][b]; val h = mid(c); c = 0; for (z in max(0, b - 8)..min(B - 1, b + 8)) tmp[c++] = M[z]; val p = mid(c); mask[b] = h * h / (h * h + p * p + 1e-12f) }
+            val F = fr[k]; for (b in 0 until B) { val x = F[0][b] + F[2][b]; val y = F[1][b] + F[3][b]; an[b] = if (x * x + y * y > 1e-4f * M[b] * M[b]) atan2(y, x) else atan2(F[1][b], F[0][b]) }
+            // 봉우리마다 위상을 잇고, 둘레는 봉우리와 같이 돌림
+            var np = 0; for (b in 2 until B - 2) if (M[b] > M[b - 1] && M[b] >= M[b + 1] && M[b] > M[b - 2] && M[b] >= M[b + 2]) pk[np++] = b
+            val ha = pos(t) - before; before = pos(t)
+            if (first || np == 0) { java.util.Arrays.fill(rot, 0f); first = false } else for (i in 0 until np) { val b = pk[i]; val om = (2 * PI * b / N).toFloat(); val d = wrap(an[b] - last[b] - om * ha); val z = syn[b] + (om + d / ha) * hs - an[b]
+                val a0 = if (i == 0) 0 else (pk[i - 1] + b) / 2 + 1; val a1 = if (i == np - 1) B - 1 else (b + pk[i + 1]) / 2; for (y in a0..a1) rot[y] = z }
+            for (b in 0 until B) { last[b] = an[b]; syn[b] = wrap(an[b] + rot[b]) }
+            for (c in 0..1) for (part in 0..1) { // 두 소리를 되돌려 겹쳐 더함
+                for (b in 0 until B) { val g = if (part == 0) 1 - mask[b] else mask[b]; var x = F[2 * c][b] * g; var y = F[2 * c + 1][b] * g; if (part == 1) { val cs = cos(rot[b]); val sn = sin(rot[b]); val o = x * cs - y * sn; y = x * sn + y * cs; x = o }
+                    re[b] = x; im[b] = -y; if (b in 1 until N / 2) { re[N - b] = x; im[N - b] = y } }
+                fft.forward(re, im); val o = (if (part == 0) pos(t) else t * hs - N / 2) + shift; val d = if (part == 0) ph[c] else hh[c]; for (i in 0 until N) d[(o + i) and rm] += re[i] * w[i] / N
+                if (c == 0) { val nn = if (part == 0) pn else hn; for (i in 0 until N) nn[(o + i) and rm] += w[i] * w[i] } }
+            // 다 더해진 데까지 내보냄. 읽을 자리(pos(t+K+1))보다 뒤쪽만 씀
+            val doneP = pos(t + 1); val doneH = (t + 1) * hs - N / 2 - 17; val end = min(n, min(doneP, (doneH / q).toInt() - 1))
+            for (p in wrote until end) { val x = p * q; val i0 = floor(x).toInt(); val f = (x - i0).toFloat(); val tb = SINC[(f * 256).toInt()]; val o = p + shift; val nw = max(pn[o and rm], 1e-3f)
+                for (c in 0..1) { var h = 0f; for (z in 0 until 32) { val j = (i0 - 15 + z + shift) and rm; h += tb[z] * hh[c][j] / max(hn[j], 1e-3f) }; src[c][p] = h + ph[c][o and rm] / nw } }
+            if (end > wrote) { for (p in max(-shift, wrote - 1) until end - 1) { val j = (p + shift) and rm; pn[j] = 0f; ph[0][j] = 0f; ph[1][j] = 0f }; val a = (wrote * q).toInt() - 40; val e = (end * q).toInt() - 40; for (p in max(-shift, a) until e) { val j = (p + shift) and rm; hn[j] = 0f; hh[0][j] = 0f; hh[1][j] = 0f }; wrote = end }
+        }
+        // 나눴다 합치면서 줄어든 크기를 되돌려 목소리와의 비율을 지킴
+        var e1 = 0.0; for (c in src) for (v in c) e1 += v * v; if (e1 > 0) { val g = sqrt(e0 / e1).coerceIn(.8, 1.5).toFloat(); for (c in src) for (i in c.indices) c[i] *= g }
+    }
+    private val SINC by lazy { Array(257) { k -> val f = k / 256.0; val t = FloatArray(32) { z -> val d = z - 15 - f; (if (abs(d) < 1e-9) 1.0 else sin(PI * d) / (PI * d)).toFloat() * (.5 + .5 * cos(PI * (d / 16.5).coerceIn(-1.0, 1.0))).toFloat() }; val s = t.sum(); FloatArray(32) { t[it] / s } } }
+
     /** 넘치는 순간만 부드럽게 줄임(양쪽·목소리·반주 똑같이) → 전체 크기와 비율이 그대로 */
     fun limit(ch: List<FloatArray>, sr: Int, top: Float = .98f) {
         val h = sr / 400; val n = ch[0].size; val T = n / h + 1; val g = FloatArray(T) { 1f }
