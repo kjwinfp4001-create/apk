@@ -78,7 +78,10 @@ class RunActivity : Activity() {
     // ---- 켜고 끄기
     override fun onStart() {
         super.onStart(); if (!::web.isInitialized) return
-        Store.app(this, id)?.let { a = it } ?: run { finishAndRemoveTask(); return }
+        val new = Store.app(this, id) ?: run { finishAndRemoveTask(); return }
+        val redo = new.getString("url") != url || new.optBoolean("ads", true) != ads
+        a = new
+        if (redo) { recreate(); return } // 앱틀에서 고친 게 바로 먹게
         Jar.mark(this, id, all); hide(full); root.requestApplyInsets()
         on = true
         if (vpn) { if (!counted) { counted = true; Vpn.users++ }; if (!asking) connect() }
