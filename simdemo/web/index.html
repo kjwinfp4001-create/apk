@@ -92,7 +92,7 @@ html,body{height:100%;background:var(--bg);color:var(--tx);font:13px 'Noto Sans 
 .ctl .r i{width:6px;height:6px;background:#5FB865;flex:none}
 </style>
 <div class="win">
- <div class="tb"><span class="dot">A</span><b>영어 단어 앱</b><span style="color:var(--sub)">시연</span><span class="run"><i></i>기기 2대 실행 중</span></div>
+ <div class="tb"><span class="dot">A</span><b>영어 단어 앱</b><span style="color:var(--sub)">시연</span><span class="run"><span style="margin-right:14px">F11 전체화면</span><i></i>기기 2대 실행 중</span></div>
  <div class="tabs"><span class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="2"/></svg>실행 중인 기기</span></div>
  <div class="stage" id="stage"><div class="fit" id="fit"></div></div>
  <div class="ctl"><div class="ttl">시연 조작<b>버튼 4개</b></div>
@@ -178,5 +178,10 @@ $('tnext').onclick=()=>T.i<STEPS.length-1?stepTo(T.i+1):endTut();
 $('tprev').onclick=()=>{if(T.i>0)stepTo(T.i-1)};
 addEventListener('resize',place);
 addEventListener('keydown',e=>{if(!T.on)return;if(e.key==='ArrowRight'||e.key==='Enter'){e.preventDefault();$('tnext').click()}else if(e.key==='ArrowLeft')$('tprev').click();else if(e.key==='Escape')endTut()});
+
+// F11 전체화면 (exe에서는 창 전체, 웹에서는 브라우저 전체화면)
+window.toggleFull=()=>{try{if(window.pywebview&&pywebview.api&&pywebview.api.full){pywebview.api.full();return}
+ if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}catch(e){}};
+addEventListener('keydown',e=>{if(e.key==='F11'){e.preventDefault();toggleFull()}});
 }
 </script></body></html>

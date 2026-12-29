@@ -26,6 +26,19 @@ jobs:
           $w = Get-Process | Where-Object { $_.MainWindowTitle -eq "영어 단어 앱 시연" }
           "창: $($w.Count)개 / 응답: $($p.Responding)"
           if (-not $w) { Write-Error "창이 안 보임"; exit 1 }
+          Add-Type @"
+          using System; using System.Runtime.InteropServices;
+          public struct R { public int L,T,Rr,B; }
+          public class U { [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out R r);
+                           [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }
+          "@
+          $h = $w[0].MainWindowHandle
+          $r = New-Object R; [U]::GetWindowRect($h, [ref]$r) | Out-Null; "F11 전: $($r.Rr-$r.L) x $($r.B-$r.T)"
+          [U]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.SendKeys]::SendWait("{F11}"); Start-Sleep 3
+          [U]::GetWindowRect($h, [ref]$r) | Out-Null; "F11 후: $($r.Rr-$r.L) x $($r.B-$r.T)"
+          $sc = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; "화면: $($sc.Width) x $($sc.Height)"
           Stop-Process -Id $p.Id -Force
       - uses: actions/upload-artifact@v4
         with: { name: EnglishWordsDemo, path: simdemo/dist/EnglishWordsDemo.exe }
