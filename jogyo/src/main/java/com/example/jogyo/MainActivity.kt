@@ -133,7 +133,7 @@ class MainActivity : Activity() {
     /** 말투를 들려준 소리. clean = 뒤에 깔린 음악·소음 지우기 */
     private fun said(e: Engine, clean: Boolean, say: (String, Float) -> Unit): FloatArray { val x = Dsp.readWav(sayWav).first[0]; if (!clean) return x; val y = Dsp.resample(x, Talker.SR, 44100); val v = e.separate(y, y) { say("배경 소리 지우는 중", it) }; return Dsp.resample(FloatArray(y.size) { (v[0][it] + v[1][it]) / 2 }, 44100, Talker.SR) }
     /** 억양은 그대로 두고 모델 d 의 목소리로 */
-    private fun mine(e: Engine, d: File, x: FloatArray, say: (String, Float) -> Unit) = e.speak(x, Dsp.readWav(File(d, "voice.wav")).let { (v, sr) -> Dsp.resample(v[0], sr, Singer.SR) }, Singer(sings.dir, threads) { halt || e.stop }, File(cacheDir, "say"), say)
+    private fun mine(e: Engine, d: File, x: FloatArray, seed: Long = 0, say: (String, Float) -> Unit) = e.speak(x, Dsp.readWav(File(d, "voice.wav")).let { (v, sr) -> Dsp.resample(v[0], sr, Singer.SR) }, Singer(sings.dir, threads) { halt || e.stop }, File(cacheDir, "say"), seed, say)
     /** 들려준 말을 이 모델의 말투로 저장: 또렷한 부분 고르기 → 받아 적기 → 다른 사람 목소리면(other) 모델 목소리로 바꾸기 */
     fun styleInto(d: File, name: String, clean: Boolean, other: Boolean, say: (String, Float) -> Unit): File {
         check(sayWav.exists()) { "먼저 말투를 들려줘." }; val n = name.trim().take(10); require(n.isNotEmpty()) { "말투 이름을 적어 줘." }; require(voices.freeStyle(d, n)) { "같은 이름의 말투가 있어. 다른 이름으로 적어 줘." }
@@ -142,14 +142,15 @@ class MainActivity : Activity() {
             val c = Listener.pick(x, Talker.SR); var best: FloatArray? = null; var t = ""; var lg = ""
             for ((i, q) in c.withIndex()) { if (halt) throw Engine.Stopped(); say(m, i / c.size.toFloat()); val z = cut(x, q); val (w, g) = l.hear(z, Talker.SR, "auto"); if (Listener.clear(w, g, z.size / Talker.SR.toFloat())) { best = z; t = w; lg = g; break } }
             var z = checkNotNull(best) { "말이 또렷하게 들리는 부분이 없어. 조용한 데서 다시 녹음해 줘." }; require(z.size > Talker.SR * 3) { "3초 넘게 말해 줘. 6초쯤이 제일 좋아." }
-            if (other) { z = mine(e, d, z, say); val w = l.text(z, Talker.SR, lg); val same = Listener.same(t, w); android.util.Log.i("jogyo", "바꾼 말투 글 같음 $same"); check(same >= .7f) { "목소리를 바꿨더니 말이 뭉개졌어. 더 또렷한 녹음으로 해 줘." } }
+            if (other) { val src = z; var same = -1f; for (k in 0L..2L) { val y = mine(e, d, src, k, say); val w = l.text(y, Talker.SR, lg); val q = Listener.same(t, w); android.util.Log.i("jogyo", "바꾼 말투 ${k + 1}번째 글 같음 $q: $t / $w"); if (q > same) { same = q; z = y }; if (q >= .85f) break } // 세 번까지 해 보고 제일 또렷한 것
+                check(same >= .55f) { "목소리를 바꿨더니 말이 뭉개졌어. 더 또렷한 녹음으로 해 줘." } }
             if (halt) throw Engine.Stopped(); return voices.addStyle(d, z, n, t, lg)
         }
     }
     /** 들려준 말의 억양·빠르기 그대로 모델 목소리로. clean = 뒤에 깔린 음악·소음 지우기 */
     fun followInto(d: File, clean: Boolean, say: (String, Float) -> Unit) {
         check(sayWav.exists()) { "먼저 말투를 들려줘." }; note = ""; sings.fetch({ halt }, say); talker?.close(); talker = null; val e = newEngine().also { engine = it }
-        val x = said(e, clean, say); val y = mine(e, d, x, say)
+        val x = said(e, clean, say); val y = mine(e, d, x, 0, say)
         var t = ""; if (ears.ready()) try { Listener(File(ears.dir, "listen.onnx"), File(ears.dir, "listen-tokens.txt"), threads).use { t = it.hear(x.copyOf(minOf(x.size, Talker.SR * 14)), Talker.SR, "auto").first } } catch (_: Exception) {} // 목록에 보일 글
         val f = File(d, "talk_${System.currentTimeMillis()}.wav"); Dsp.writeWav(f, listOf(y), Singer.SR); voices.addTalk(d, f, t.ifEmpty { prefs.getString("sayName", "")!!.ifEmpty { "말투 따라 한 말" } })
     }
