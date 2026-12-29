@@ -5,40 +5,25 @@ on:
     paths: ["jogyo/tools/tone/**", ".github/workflows/jogyo-tone.yml"]
 env: { TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD: "1", QC: 134251fbf573036f4aebb0a2283a4fbfe7c31633 }
 jobs:
-  refs:
-    if: contains(github.event.head_commit.message, '[말투 시험]')
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.11" }
-      - run: |
-          (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg) >/dev/null; mkdir w; cd w; pip install -q torch --index-url https://download.pytorch.org/whl/cpu; pip install -q "datasets<4" soundfile librosa openai-whisper huggingface_hub; python ../jogyo/tools/big/refs.py
-      - uses: actions/upload-artifact@v4
-        with: { name: refs, path: w, retention-days: 3 }
   run:
-    needs: refs
+    if: contains(github.event.head_commit.message, '[말투 시험]')
+    permissions: { actions: read, contents: read }
     runs-on: ubuntu-24.04-arm
-    strategy: { fail-fast: false, matrix: { t: [join0, join1, join2, join3, join4, join5] } }
+    strategy: { fail-fast: false, matrix: { b: [0, 1, 2, 3, 4, 5] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: refs, path: w }
+        with: { name: range, path: u, run-id: 52501203896, github-token: "${{ github.token }}" }
       - uses: actions/setup-java@v4
-        if: matrix.t == 'follow'
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        if: matrix.t == 'follow'
         with: { gradle-version: "8.7" }
       - run: |
-          cd w; mkdir m; B=https://github.com/${{ github.repository }}/releases/download; (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv python3-dev gcc) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q soundfile librosa openai-whisper resemblyzer praat-parselmouth "setuptools<81"
-          T=${{ matrix.t }}; if [ $T != follow ]; then
+          mv u/b w; cd w; mkdir m; B=https://github.com/${{ github.repository }}/releases/download; (sudo apt-get -qq update; sudo apt-get -qq install -y ffmpeg python3-venv python3-dev gcc) >/dev/null; python3 -m venv v; . v/bin/activate; pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu; pip install -q soundfile librosa openai-whisper resemblyzer praat-parselmouth "setuptools<81"
             git clone -q --recursive https://github.com/predict-woo/qwen3-tts.cpp q; git -C q checkout -q $QC; python3 ../jogyo/src/main/cpp/patch.py q
             curl -fsSL -o m/qwen3-tts-0.6b-q8_0.gguf $B/jogyo-talk/talk-q8.gguf; curl -fsSL -o m/qwen3-tts-tokenizer-f16.gguf $B/jogyo-talk/talk-codec.gguf
             cmake -S q/ggml -B g -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DGGML_LLAMAFILE=ON >/dev/null; cmake --build g -j4 --target ggml >/dev/null 2>&1
             F=; for s in qwen3_tts text_tokenizer gguf_loader tts_transformer coreml_code_predictor_stub audio_tokenizer_encoder audio_tokenizer_codec_encoder audio_tokenizer_decoder; do F="$F q/src/$s.cpp"; done
             g++ -w -O3 -march=armv8.2-a+dotprod+fp16 -std=c++17 -Iq/src -Iq/ggml/include ../jogyo/tools/big/clone.cpp $F g/src/libggml.a g/src/libggml-cpu.a g/src/libggml-base.a -lpthread -ldl -o clone
-          else
             for f in hear.onnx cond.onnx mel.onnx flow.onnx flow.onnx.data voc.onnx voc.onnx.data; do curl -fsSL -o m/sing-$f $B/jogyo-sing/sing-$f; done; gradle -q -p ../jogyo/tools/enginetest installDist
-          fi
-          python -u ../jogyo/tools/tone/$(echo $T | tr -d 0-9).py $(echo $T | tr -dc 0-9)
+          python -u ../jogyo/tools/tone/style.py ${{ matrix.b }}
