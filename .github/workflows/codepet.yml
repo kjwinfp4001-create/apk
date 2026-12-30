@@ -1,0 +1,30 @@
+name: 코드 펫 exe
+on:
+  workflow_dispatch:
+  push:
+    branches: [codepet]
+    paths: ["codepet/**", ".github/workflows/codepet.yml"]
+jobs:
+  exe:
+    runs-on: windows-latest
+    env: { PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install pyinstaller pillow pygame-ce
+      - name: exe 만들기
+        working-directory: codepet
+        run: pyinstaller --onefile --noconsole --name CodePet --icon icon.ico --add-data "assets;assets" --exclude-module pygame --exclude-module PIL --distpath ../dist pet.py
+      - uses: actions/upload-artifact@v4
+        with: { name: CodePet, path: dist/CodePet.exe }
+      - name: 화면 크게
+        shell: pwsh
+        continue-on-error: true
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: 진짜 윈도우에서 시험
+        timeout-minutes: 8
+        run: python codepet/tools/wintest.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: codepet-wintest, path: wintest }
