@@ -81,7 +81,7 @@ put(wk=7, sq=dict(n=1, t=8, e=6, last='2026-12-30'), day=dict(d='2026-12-31', n=
 put(wk=7, sq=dict(n=2, t=0, e=0, last='2026-12-31')); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('SQL 하루치를 끝내면 풀림', not covered())
 put(wk=7); sh(f'am start -n {PKG}/.MainActivity --es jump study'); time.sleep(4); shot('SQL용어'); ok('용어 화면', find('테이블') is not None and find('외웠음, 다음') is not None)
 # 글자로 답 쓰기: 자판이 떠도 단추가 보이는지
-put(kind='p', rd={'c': {}}, z=dict(title='코드 결과 쓰기', ids=['p-1', 'p-2'], i=0, pick={}, log=[], g=0, seed='1', mode='learn', round='c')); sh(f'am start -n {PKG}/.MainActivity --es jump study'); time.sleep(4)
+put(kind='p', rd={'c': {}}, z=dict(title='코드 결과 쓰기', ids=['p-1', 'p-2'], i=0, pick={}, log=[], g=0, seed='1', mode='learn', round='c', mx=1)); sh(f'am start -n {PKG}/.MainActivity --es jump study'); time.sleep(4)
 b = [list(map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)', s).groups())) for s in re.findall(r'<node [^>]*>', ui()) if 'android.widget.EditText' in s]; ok('답 칸', bool(b))
 if b: sh(f'input tap {(b[0][0]+b[0][2])//2} {(b[0][1]+b[0][3])//2}'); time.sleep(3); sh('input text 63'); time.sleep(2); shot('자판'); tap('채점하기'); time.sleep(2); shot('채점'); ok('쓴 답 채점', find('3의 배수만 더하기') is not None)
 # 5) 화면이 꺼져 있을 때 접수 알람

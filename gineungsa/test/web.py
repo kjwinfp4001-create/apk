@@ -40,7 +40,7 @@ with sync_playwright() as p:
             L = g.locator('.opt span'); t = [L.nth(i).evaluate('e=>e.textContent') for i in range(4)]; i = t.index(q['a']) if right else (t.index(q['a']) + 1) % 4; g.locator('.opt').nth(i).click()
         else: i = 0; g.locator('#ans').fill(q['a'].split('|')[0] if right else 'xx'); wide(q['id'])
         a('grade'); mark = g.locator('.num svg').get_attribute('aria-label'); mark == ('맞음' if right else '틀림') or ok('채점 ' + q['id'], False, mark); return i
-    a('do:q'); shot('문제'); ok('1과목 30개씩', '1 / 30' in T() and '1과목, 프로그래밍 언어' in T())
+    a('do:q'); shot('문제'); k_ = [int(x.split('-')[1]) for x in S()['z']['ids']]; ok('과목 문제 섞임', len(set(k_)) == 30 and k_ != sorted(k_) and max(k_) > 30, k_); ok('1과목 30개씩', '1 / 30' in T() and '1과목, 프로그래밍 언어' in T())
     seen = set()
     for i in range(12):
         seen.add(ans(i % 5 != 4))
@@ -78,12 +78,12 @@ with sync_playwright() as p:
     J = "(id,t)=>{const z=JSON.parse(localStorage.getItem('gineungsa'));z.z={title:'t',ids:[id],i:0,pick:{},log:[],g:0,seed:'1',mode:'learn'};localStorage.setItem('gineungsa',JSON.stringify(z))}"
     for id, t, want in (('p-19', '[1,9,2,3]', 1), ('p-2', '131', 0), ('p-12', 'pc', 0), ('p-29', 'group by;', 1), ('p-29', 'groupby', 0), ('p-43', '회귀테스트', 1), ('p-41', 'stub', 1), ('p-39', 'inner join', 1), ('p-21', '85', 0), ('p-2', ' 13  1 ', 1)):
         g.evaluate(f'({J})({json.dumps(id)},{json.dumps(t)})'); g.reload(); g.evaluate("window.jump('x')"); r = g.evaluate("1"); a('sec:c') if False else None
-        S_ = S(); S_['z']['round'] = 'c'; g.evaluate("t=>localStorage.setItem('gineungsa',t)", json.dumps(S_)); g.reload(); a('sec:c'); g.locator('#ans').fill(t); g.locator('#ans').press('Enter')
+        S_ = S(); S_['z']['round'] = 'c'; S_['z']['mx'] = 1; g.evaluate("t=>localStorage.setItem('gineungsa',t)", json.dumps(S_)); g.reload(); a('sec:c'); g.locator('#ans').fill(t); g.locator('#ans').press('Enter')
         m = g.locator('.num svg').get_attribute('aria-label'); ok(f'답 맞추기 {id} {t!r}', (m == '맞음') == bool(want), m)
         if (id, t) == ('p-2', '131'): shot('띄어쓰기'); ok('띄어쓰기 알려 줌', '띄어쓰기만 다름' in T())
         a('grade'); a('home')
     # 필기 모의고사
-    a('mode:exam'); shot('모의고사'); z = S()['z']; ok('60문제 20 15 10 15', len(set(z['ids'])) == 60 and [sum(i.startswith(f's{k}-') for i in z['ids']) for k in (1, 2, 3, 4)] == [20, 15, 10, 15])
+    a('mode:exam'); shot('모의고사'); z = S()['z']; ok('모의고사 과목 섞임', len({i[:2] for i in z['ids'][:20]}) > 1); ok('60문제 20 15 10 15', len(set(z['ids'])) == 60 and [sum(i.startswith(f's{k}-') for i in z['ids']) for k in (1, 2, 3, 4)] == [20, 15, 10, 15])
     g.clock.run_for(3000); ok('시계', '59:5' in T(), T()[:40])
     for i in range(60):
         r = g.evaluate(f"Q[{json.dumps(z['ids'][i])}].a"); L = g.locator('.opt span'); t = [L.nth(k).evaluate('e=>e.textContent') for k in range(4)]
@@ -118,9 +118,10 @@ with sync_playwright() as p:
             if d == 1 and i == 3: a('back'); ok('용어 진행 바로 움직임', '3 / 8' in T(), T()[:200]); a('do:t'); ok('용어 이어서', '4 / 8' in T())
             wide(f'용어{d}-{i}'); a('tnext')
         if d == 1: a('back'); ok('용어 끝나면 문제', '8 / 8' in T() and '0 / 16' in T()); day(0, 6.1); ok('SQL 덜 하면 잠김', '16개 더 풀면' in T(), T()[:200]); shot('SQL잠김'); a('do:e')
+        L_ = S()['z']['ids']; k_ = [int(x.split('-')[1]) for x in L_]; ok(f'{d}일차 문제 섞임', sorted(k_) == list(range(1, 17)) and k_ != sorted(k_) and min(k_[:8]) < 9 and max(k_[:8]) > 8, k_)
         for i in range(16):
             if d in (1, 7) and i in (0, 8, 9): shot(f'SQL문제{d}-{i+1}')
-            wide(f'SQL문제{d}-{i}'); q = g.evaluate("(()=>{const z=JSON.parse(localStorage.getItem('gineungsa')).z;return Q[z.ids[z.i]]})()"); i < 8 and 'c' in q and ok('용어 문제에 답이 보임', False)
+            wide(f'SQL문제{d}-{i}'); q = g.evaluate("(()=>{const z=JSON.parse(localStorage.getItem('gineungsa')).z;return Q[z.ids[z.i]]})()"); int(q['id'].split('-')[1]) <= 8 and 'c' in q and ok('용어 문제에 답이 보임', False)
             ans(not (d == 1 and i in (2, 9)))
             if d == 1 and i in (2, 9): shot(f'SQL채점{i}')
             a('grade')

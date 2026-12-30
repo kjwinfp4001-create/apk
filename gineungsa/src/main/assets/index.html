@@ -91,6 +91,7 @@ const RD = [
 const fresh = () => ({ kind: 'w', date: null, wake: 480, study: 960, len: 60, gw: 30, gp: 10, wk: 7, sq: { n: 0, t: 0, e: 0, last: null }, plan: [['q', 'k'], ['r', 'q', 'k']], apply: { on: 1, min: 600, d: null, end: null, own: 0 }, apply2: { on: 1, min: 600, d: null, end: null, own: 0 }, stOn: 1, eve: { on: 1, min: 1200 }, ready: 0, first: null, rd: {}, notes: {}, exams: [], day: {}, z: null });
 let S = fresh();
 try { const t = N ? N.load() : localStorage.getItem('gineungsa'); if (t) S = { ...S, ...JSON.parse(t) }; } catch (e) {}
+if (S.z?.round && !S.z.mx) S.z = null; // 섞기 전에 풀던 것은 남은 문제를 섞어서 다시 (푼 기록은 그대로)
 const save = () => { try { const t = JSON.stringify(S); N ? N.save(t) : localStorage.setItem('gineungsa', t); } catch (e) {} };
 const D = () => { if (S.day.d !== today()) S.day = { d: today(), n: 0, ids: [], k: 0 }; return S.day; };
 // SQL 기간: sq.n 끝낸 날 수, sq.t 오늘 본 용어(8), sq.e 오늘 푼 문제(16). 하루를 빼먹으면 그날 것부터 이어짐
@@ -264,19 +265,19 @@ const record = (id, ok) => {
   else if (n && n.due <= today()) { if (n.s >= 2) delete S.notes[id]; else { n.s++; n.due = add(today(), n.s === 1 ? 3 : 7); } }
 };
 const pts = log => Math.round(log.filter(Boolean).length / log.length * 1000) / 10;
-const round = r => { // 한 번에 30개씩, 안 푼 것부터
+const round = r => { // 안 푼 것 가운데 30개를 섞어서
   const ids = ROUND[r]; if (!S.rd[r] || ids.every(x => x in S.rd[r])) S.rd[r] = {};
-  start(TT[r], ids.filter(x => !(x in S.rd[r])).slice(0, 30), { round: String(r) });
+  start(TT[r], shuffle(ids.filter(x => !(x in S.rd[r]))).slice(0, 30), { round: String(r), mx: 1 });
 };
 const exam = () => {
   const k = S.kind, pk = (s, n) => shuffle(ROUND[s]).slice(0, n);
-  start(k === 'w' ? '실전 모의고사' : '실기 모의고사', k === 'w' ? SEC.w.flatMap(s => pk(s, SUB[s][2])) : [...pk('c', 9), ...pk('q', 5), ...pk('t', 6)], { mode: 'exam', t0: Date.now(), k });
+  start(k === 'w' ? '실전 모의고사' : '실기 모의고사', shuffle(k === 'w' ? SEC.w.flatMap(s => pk(s, SUB[s][2])) : [...pk('c', 9), ...pk('q', 5), ...pk('t', 6)]), { mode: 'exam', t0: Date.now(), k });
 };
 const again = d => start(`SQL ${d + 1}일차 다시`, shuffle(LES[d]));
-const lesson = d => { // 그날 문제 16개 가운데 안 푼 것부터
+const lesson = d => { // 그날 문제 16개 가운데 안 푼 것을 섞어서
   if (S.z?.sql === d + 1) return go('quiz');
   const k = 'L' + (d + 1); S.rd[k] = S.rd[k] || {}; const ids = LES[d].filter(x => !(x in S.rd[k]));
-  start(`SQL ${d + 1}일차 문제`, ids, { round: k, sql: d + 1 });
+  start(`SQL ${d + 1}일차 문제`, shuffle(ids), { round: k, sql: d + 1, mx: 1 });
 };
 const mix = (k, n) => start('섞어 풀기', shuffle(POOL[k]).slice(0, n));
 const tick = () => { const s = Math.max(0, LIM[S.z.k] - Math.floor((Date.now() - S.z.t0) / 1000)); return `${Math.floor(s / 60)}:${p2(s % 60)}`; };
