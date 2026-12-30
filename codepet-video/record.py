@@ -7,7 +7,7 @@ u, k32 = ctypes.windll.user32, ctypes.windll.kernel32
 ctypes.windll.shcore.SetProcessDpiAwareness(1)
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.abspath("rec"); os.makedirs(OUT, exist_ok=True)
-G = r"C:\my52hz"; SRC = r"C:\demo_src"; APP = r"C:\pet_appdata"
+G = r"C:\my52hz"; SRC = r"C:\demo_src"; APP = os.environ["APPDATA"]
 EXE = os.path.abspath(r"exe\CodePet.exe")
 CODE = r"C:\Program Files\Microsoft VS Code\bin\code.cmd"
 MAIN = os.path.join(G, "main.py")
@@ -160,8 +160,8 @@ def passed(n, sec=25): return until(lambda: n in state()["done"], sec, f"{n}단�
 
 
 # ---------------------------------------------------------------- 준비
-for d in (G, SRC, APP): shutil.rmtree(d, ignore_errors=True)
-os.makedirs(G); os.makedirs(SRC); os.makedirs(APP)
+for d in (G, SRC, os.path.join(APP, "CodePet")): shutil.rmtree(d, ignore_errors=True)
+os.makedirs(G); os.makedirs(SRC)
 zipfile.ZipFile(os.path.join(HERE, "demo.dat")).extractall(SRC)
 subprocess.run(["git", "init", "-q", G]); subprocess.run(["git", "config", "--global", "user.name", "jiwon"]); subprocess.run(["git", "config", "--global", "user.email", "demo@example.com"])
 ud = os.path.join(os.environ["APPDATA"], "Code", "User"); os.makedirs(ud, exist_ok=True)
@@ -176,8 +176,10 @@ json.dump({"locale": "ko", "enable-crash-reporter": False}, open(os.path.join(vd
 for h in wins(lambda h: cls(h) in ("ConsoleWindowClass", "CASCADIA_HOSTING_WINDOW_CLASS")): u.ShowWindow(h, 6)
 back = subprocess.Popen([sys.executable, "-c", "import tkinter as t;r=t.Tk();r.overrideredirect(1);r.geometry('1920x1032+0+0');r.configure(bg='#16294a');r.mainloop()"])
 time.sleep(2)
-env = dict(os.environ, APPDATA=APP)
-subprocess.Popen([CODE, "-n"]); until(vs, 40, "VS Code 안 켜짐"); time.sleep(12); place_vs(); time.sleep(1); place_vs()
+env = dict(os.environ)
+subprocess.Popen([CODE, "-n"]); until(vs, 40, "VS Code 안 켜짐"); time.sleep(20)      # 한국어 팩은 두 번째 켤 때부터 적용됨
+subprocess.run(["taskkill", "/F", "/IM", "Code.exe"], capture_output=True); time.sleep(3)
+subprocess.Popen([CODE, "-n"]); until(vs, 40, "VS Code 안 켜짐"); time.sleep(14); place_vs(); time.sleep(1); place_vs()
 u.SetCursorPos(900, 600)
 ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "gdigrab", "-framerate", "30", "-draw_mouse", "1", "-video_size", "1920x1080", "-i", "desktop", "-c:v", "libx264", "-preset", "superfast", "-crf", "19", "-pix_fmt", "yuv420p", "-g", "60", os.path.join(OUT, "raw.mkv")], stdin=subprocess.PIPE)
 time.sleep(4)
@@ -269,10 +271,14 @@ try:
         if state()["step"] != n: warn(f"단계 어긋남 {n} {state()['step']}")
         time.sleep(.35); mark(f"e{n}"); time.sleep(1.5)
         open(MAIN, "w", encoding="utf-8").write(B[str(n)])
-        passed(n, 20); time.sleep(.45); mark(f"p{n}"); time.sleep(.95); mark(f"q{n}"); click(*nx, sec=.05); time.sleep(.35)
+        if not passed(n, 20):
+            miss = globals().get("miss", 0) + 1
+            if miss >= 2: raise RuntimeError("두 번 통과 못 함")
+        time.sleep(.45); mark(f"p{n}"); time.sleep(.95); mark(f"q{n}"); click(*nx, sec=.05); time.sleep(.35)
     # ------------------------------------------------------------ 7. 마무리
     mark("final"); move(nx[0] - 200, nx[1] - 330, .6); time.sleep(5); mark("end")
 except Exception as e:
+    ImageGrab.grab().convert("RGB").save(os.path.join(OUT, "s_999_crash.jpg"))
     import traceback; traceback.print_exc(); warn("멈춤 " + repr(e)); mark("crash")
 flash()
 time.sleep(1)
