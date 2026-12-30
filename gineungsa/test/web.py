@@ -1,0 +1,109 @@
+"""화면(index.html)을 진짜로 눌러 보며 시험. 폰 없이 규칙과 흐름을 확인: python3 gineungsa/test/web.py /tmp/shots"""
+import json, os, sys, datetime as dt
+from playwright.sync_api import sync_playwright
+here = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); url = 'file://' + here + '/src/main/assets/index.html'; out = sys.argv[1] if len(sys.argv) > 1 else '/tmp/shots'
+os.makedirs(out, exist_ok=True); bad = []; N = [0]
+def ok(n, c, m=''):
+    print('통과' if c else '실패', n, '' if c else m)
+    if not c: bad.append(n)
+with sync_playwright() as p:
+    b = p.chromium.launch(); c = b.new_context(viewport={'width': 390, 'height': 780}, device_scale_factor=1, locale='ko-KR', timezone_id='Asia/Seoul'); g = c.new_page()
+    err = []; g.on('pageerror', lambda e: err.append(str(e))); g.on('console', lambda m: err.append(m.text) if m.type == 'error' else None)
+    T0 = dt.datetime(2026, 12, 30, 1, 0, tzinfo=dt.timezone.utc); g.clock.install(time=T0); g.goto(url)  # 한국 10시
+    def shot(n): N[0] += 1; g.screenshot(path=f'{out}/{N[0]:02}-{n}.png')
+    def wide(s=''): w = g.evaluate('Math.max(document.documentElement.scrollWidth,...[...document.querySelectorAll("main")].map(m=>m.scrollWidth-m.clientWidth+innerWidth))'); w <= g.viewport_size['width'] or ok('가로로 안 넘침 ' + s, False, w)
+    def tap(s): g.locator(s).first.click(); wide(s)
+    def T(): return g.locator('#app').inner_text()
+    def S(): return json.loads(g.evaluate("localStorage.getItem('gineungsa')"))
+    def a(x): tap(f'[data-a="{x}"]')
+    def day(d, h=0): g.clock.set_system_time(T0 + dt.timedelta(days=d, hours=h)); g.reload()
+    # 날짜 직접 정하기
+    shot('시험'); ok('첫 화면', '어떤 시험?' in T() and '객관식 60문제' in T()); a('next'); shot('날짜')
+    ok('추천 1회 1월 23일', '1월 23일(토)' in T() and '24일 남음' in T() and '추천★' in T() and '1월 5일(화) ~ 1월 8일(금)' in T(), T()[:300])
+    ok('시험 기간 5칸', g.locator('.cal .st').count() == 5); a('date:2027-01-20'); ok('다른 날 고르기', '1월 20일(수)' in T() and '1회 필기' in T())
+    a('date:2027-01-30'); shot('기간밖'); ok('시험 없는 날도 고름', '1월 30일(토)' in T() and '이날은 시험이 없음' in T() and '1월 19일(화) ~ 1월 23일(토)' in T())
+    a('rd:1'); shot('2회'); ok('2회 고르기', '4월 3일(토)' in T() and '3월 18일은 쉼' in T() and '2027년 4월' in T()); a('mon:1'); a('mon:-1'); a('rd:0'); a('date:2027-01-21'); a('next')
+    shot('루틴'); a('hour:19'); ok('시간 칠하기', '오후 7:00' in T()); a('hour:16'); a('goal:gw:60'); a('next'); ok('60문제', S()['gw'] == 60); a('back'); a('goal:gw:30'); a('next')
+    shot('알람'); ok('접수 알람 두 개', '1월 5일(화)' in T() and '2월 2일(화)' in T() and '오전 10:00' in T(), T()[:300])
+    a('ad:apply:1'); a('al:apply:10'); ok('접수 알람 날짜와 시간 바꾸기', '1월 6일(수)' in T() and '오전 10:10' in T()); g.locator('[data-d=apply]').fill('2027-01-07'); ok('달력으로 바로 고르기', '1월 7일(목)' in T())
+    g.locator('[data-t=eve]').fill('21:30'); ok('시계로 바로 고르기', '오후 9:30' in T()); a('next'); shot('잠금규칙'); ok('기준 점수', '50점' in T() and '65점' in T()); a('next'); shot('권한'); a('next')
+    s = S(); ok('저장', s['date'] == '2027-01-21' and s['apply']['d'] == '2027-01-07' and s['apply2']['d'] == '2027-02-02' and s['ready'], s)
+    shot('홈'); ok('홈', '22일 남음' in T() and '0 / 30' in T() and '폰 잠김' not in T() and '필기 접수 1월 7일(목) 오전 10:10' in T(), T()[:300])
+    g.locator('main').evaluate('m=>m.scrollTop=9999'); shot('홈아래'); g.locator('main').evaluate('m=>m.scrollTop=0')
+    # 같은 회차에서 날짜를 바꾸면 직접 정한 알람은 그대로, 회차를 바꾸면 따라감
+    a('view:set'); a('edit:1'); a('date:2027-01-23'); a('next'); ok('같은 회차면 알람 날짜 유지', S()['apply']['d'] == '2027-01-07' and S()['date'] == '2027-01-23')
+    a('edit:1'); a('rd:1'); a('next'); ok('회차 바꾸면 알람 날짜도 바뀜', S()['apply']['d'] == '2027-03-15' and S()['apply2']['d'] == '2027-04-26'); a('edit:1'); a('rd:0'); a('next'); ok('다시 1회', S()['apply']['d'] == '2027-01-05'); a('back')
+    # 과목 풀기
+    def ans(right):
+        q = g.evaluate("(()=>{const z=JSON.parse(localStorage.getItem('gineungsa')).z;return Q[z.ids[z.i]]})()")
+        if q.get('x'):
+            L = g.locator('.opt span'); t = [L.nth(i).evaluate('e=>e.textContent') for i in range(4)]; i = t.index(q['a']) if right else (t.index(q['a']) + 1) % 4; g.locator('.opt').nth(i).click()
+        else: i = 0; g.locator('#ans').fill(q['a'].split('|')[0] if right else 'xx'); wide(q['id'])
+        a('grade'); mark = g.locator('.num svg').get_attribute('aria-label'); mark == ('맞음' if right else '틀림') or ok('채점 ' + q['id'], False, mark); return i
+    a('do:q'); shot('문제'); ok('1과목 30개씩', '1 / 30' in T() and '1과목, 프로그래밍 언어' in T())
+    seen = set()
+    for i in range(12):
+        seen.add(ans(i % 5 != 4))
+        if i == 0: shot('맞음')
+        if i == 4: shot('틀림'); ok('틀림 표시', '내 답' in T() and '오답노트에 넣음' in T())
+        a('grade')
+    ok('보기 순서 섞임', len(seen) > 1, seen); a('back'); ok('진행 바로 움직임', '12 / 30' in T() and '18개 남음' in T(), T()[:300])
+    day(0, 6.1); shot('잠긴홈'); ok('4시 지나면 잠김', '18개 더 풀면' in T()); a('view:set'); ok('잠긴 동안 설정 못 바꿈', '못 바꿈' in T()); a('back'); a('do:q'); ok('이어서 풀기', '13 / 30' in T())
+    for i in range(18):
+        ans(i % 5 != 4)
+        if i == 3: shot('코드문제')
+        a('grade')
+    shot('결과'); ok('30문제 결과', '25' in T() and '30문제 중' in T(), T()[:100]); a('home'); ok('30문제 풀면 풀림', '폰 잠김' not in T() and '30 / 30' in T()); a('do:k'); shot('나온것'); tap('summary'); a('studied')
+    n = len(S()['notes']); ok('오답 5개', n == 5, n); a('mode:notes'); shot('오답노트'); ok('내일 나옴', '1일 뒤' in T()); a('tab:3'); ok('과목별 오답', '여기에는' in T()); a('back')
+    # 간격 반복 1일 → 3일 → 7일
+    day(1); ok('다음 날 할 일에 오답', '오늘 5개' in T(), T()[:300]); shot('다음날'); a('do:r')
+    for i in range(5): ans(True); a('grade')
+    a('home'); s = S()['notes']; ok('맞히면 3일 뒤', all(v['due'] == '2027-01-03' for v in s.values()), s)
+    day(4); a('do:r')
+    for i in range(5): ans(i > 0); a('grade')
+    a('home'); s = S()['notes']; ok('또 맞히면 7일 뒤, 틀리면 1일 뒤', sorted(v['due'] for v in s.values()) == ['2027-01-04'] + ['2027-01-10'] * 4, s)
+    day(11); a('do:r')
+    while S()['z']: ans(True); a('grade')
+    a('home'); ok('세 번 맞히면 빠짐', len(S()['notes']) == 1, S()['notes'])
+    day(6); ok('접수 날에는 접수하기', '필기 접수 중, 1월 8일(금)' in T(), T()[:200]); shot('접수중'); a('view:set'); a('edit:3'); shot('접수중알람'); ok('바로 접수 단추', '지금 접수하러 가기' in T()); a('back'); a('back'); day(12); ok('필기 접수가 끝나면 실기 접수', '실기 접수 2월 2일(화)' in T(), T()[:200])
+    # 실기 쓰기 문제 전부: 정답으로 다 맞는지
+    for sec, num in (('c', 26), ('q', 14), ('t', 14)):
+        a('sec:' + sec); shot('쓰기' + sec)
+        for i in range(num):
+            ans(True)
+            if i == 1: shot('쓰기맞음' + sec)
+            a('grade')
+        a('home')
+    ok('쓰기 문제 54개', all(S()['rd'][k] and all(S()['rd'][k].values()) for k in 'cqt'))
+    J = "(id,t)=>{const z=JSON.parse(localStorage.getItem('gineungsa'));z.z={title:'t',ids:[id],i:0,pick:{},log:[],g:0,seed:'1',mode:'learn'};localStorage.setItem('gineungsa',JSON.stringify(z))}"
+    for id, t, want in (('p-19', '[1,9,2,3]', 1), ('p-2', '131', 0), ('p-12', 'pc', 0), ('p-29', 'group by;', 1), ('p-29', 'groupby', 0), ('p-43', '회귀테스트', 1), ('p-41', 'stub', 1), ('p-39', 'inner join', 1), ('p-21', '85', 0), ('p-2', ' 13  1 ', 1)):
+        g.evaluate(f'({J})({json.dumps(id)},{json.dumps(t)})'); g.reload(); g.evaluate("window.jump('x')"); r = g.evaluate("1"); a('sec:c') if False else None
+        S_ = S(); S_['z']['round'] = 'c'; g.evaluate("t=>localStorage.setItem('gineungsa',t)", json.dumps(S_)); g.reload(); a('sec:c'); g.locator('#ans').fill(t); g.locator('#ans').press('Enter')
+        m = g.locator('.num svg').get_attribute('aria-label'); ok(f'답 맞추기 {id} {t!r}', (m == '맞음') == bool(want), m)
+        if (id, t) == ('p-2', '131'): shot('띄어쓰기'); ok('띄어쓰기 알려 줌', '띄어쓰기만 다름' in T())
+        a('grade'); a('home')
+    # 필기 모의고사
+    a('mode:exam'); shot('모의고사'); z = S()['z']; ok('60문제 20 15 10 15', len(set(z['ids'])) == 60 and [sum(i.startswith(f's{k}-') for i in z['ids']) for k in (1, 2, 3, 4)] == [20, 15, 10, 15])
+    g.clock.run_for(3000); ok('시계', '59:5' in T(), T()[:40])
+    for i in range(60):
+        r = g.evaluate(f"Q[{json.dumps(z['ids'][i])}].a"); L = g.locator('.opt span'); t = [L.nth(k).evaluate('e=>e.textContent') for k in range(4)]
+        if i < 59: g.locator('.opt').nth(t.index(r) if i % 2 else (t.index(r) + 1) % 4).click(); a('fwd')
+    a('submit'); ok('안 푼 문제 알려 줌', '1문제를 안' in T()); a('finish'); shot('모의결과'); t = T(); ok('48.3점 불합격', '48.3' in t and '불합격' in t and '50점부터' in t, t[:150]); a('home'); shot('점수잠김'); ok('점수로 잠김', '마지막 점수 48.3점, 50점부터' in T())
+    P = "s=>{const v=JSON.parse(localStorage.getItem('gineungsa'));v.exams.push(s);localStorage.setItem('gineungsa',JSON.stringify(v))}"
+    g.evaluate(P, {'d': 'x', 'p': 'w', 's': 63.3}); g.reload(); ok('63.3점이면 풀림', '폰 잠김' not in T()); day(20); ok('4일 전까지는 풀림', '4일 남음' in T() and '폰 잠김' not in T()); day(21); ok('3일 전에는 65점부터', '65점부터' in T(), T()[:120]); day(24); ok('시험 당일 안 잠김', '폰 잠김' not in T() and '오늘 시험' in T()); day(25); ok('끝나면 실기로', '실기로 바꾸기' in T()); shot('필기끝')
+    # 실기
+    a('edit:0'); a('kind:p'); shot('실기고르기'); a('next'); shot('실기홈'); ok('실기 3월 14일', '3월 14일(일)' in T() and '실기 접수 2월 2일(화)' in T() and '/ 10' in T(), T()[:250]); a('mode:exam'); z = S()['z']; ok('실기 20문제', len(z['ids']) == 20 and '89:' in T() or '90:00' in T())
+    for i in range(20):
+        r = g.evaluate(f"Q[{json.dumps(z['ids'][i])}].a").split('|')[0]
+        if i < 14: g.locator('#ans').fill(r)
+        if i == 0: g.locator('#ans').press('Enter')
+        elif i < 19: a('fwd')
+    shot('실기모의'); a('submit'); a('finish'); shot('실기결과'); ok('실기 70점 합격', '70' in T() and '합격' in T() and '불합격' not in T(), T()[:80]); a('home')
+    a('view:set'); shot('설정')
+    for k in ('ring:apply', 'ring:apply2', 'ring:study', 'ring:eve', 'lock:study', 'lock:score'): a(k); shot(k.replace(':', '')); wide(k); a('back')
+    a('back')
+    for w in (320, 360, 720, 1200): g.set_viewport_size({'width': w, 'height': 780}); g.reload(); wide(f'너비{w}'); shot(f'너비{w}')
+    g.set_viewport_size({'width': 320, 'height': 640}); a('view:set')
+    for k in range(5): a(f'edit:{k}'); shot(f'좁은{k}'); a('back')
+    ok('오류 없음', not err, err[:3]); b.close()
+print('실패:', bad); sys.exit(bool(bad))

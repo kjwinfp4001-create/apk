@@ -1,0 +1,10 @@
+<resources>
+    <color name="pk">#FBDDE4</color>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/pk</item>
+        <item name="android:colorAccent">#17131A</item>
+        <item name="android:statusBarColor">@color/pk</item>
+        <item name="android:navigationBarColor">@color/pk</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
