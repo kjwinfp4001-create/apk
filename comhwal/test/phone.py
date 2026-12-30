@@ -18,13 +18,21 @@ def ui():
 def find(t, wait=10):
     end = time.time() + wait
     while True:
-        for s in re.findall(r'<node [^>]*>', ui()):
-            if re.search(f'(text|content-desc)="[^"]*{re.escape(t)}', s): return list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s).groups()))
+        l = re.findall(r'<node [^>]*>', ui())
+        for s in [s for s in l if f'="{t}"' in s] + [s for s in l if re.search(f'(text|content-desc)="[^"]*{re.escape(t)}', s)]: # 똑같은 글자 먼저
+            return list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', s).groups()))
         if time.time() > end: return None
 def tap(t, wait=10):
     b = find(t, wait)
     if not b: return ok('버튼 있음: ' + t, False)
     sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(1.5); return b
+def lockbtn(n):
+    """잠금 화면 버튼 누르기. uiautomator는 접근성 서비스를 잠깐 꺼서 덮개를 못 보니, 찍은 화면에서 분홍 버튼을 찾음"""
+    from PIL import Image; import io
+    im = Image.open(io.BytesIO(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)).convert('RGB'); w, h = im.size; k = 420 / 160
+    y = [i for i in range(h // 3, h) if all(abs(a - b) < 6 for a, b in zip(im.getpixel((w // 6, i)), (0xFB, 0xDD, 0xE4)))]
+    if not y: return ok('잠금 화면 버튼 보임', False)
+    x, y = {'main': (w // 2, (y[0] + y[-1]) // 2), 'call': (w // 4, y[-1] + int(40 * k)), 'help': (w * 3 // 4, y[-1] + int(40 * k))}[n]; sh(f'input tap {x} {y}'); time.sleep(2)
 def top(): return sh("dumpsys activity activities | grep -E 'topResumedActivity'").strip()
 def covered(): return '컴활 잠금' in sh('dumpsys window windows | grep -E "Window #|title"')
 def ringing(): return 'RingService' in sh(f'dumpsys activity services {PKG}')
@@ -42,7 +50,7 @@ print(adb('install', '-r', 'Comhwal.apk')); sh('settings put global hide_error_d
 time.sleep(20); setdate('123010002026.00'); print(sh('date'))
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8); shot('첫화면'); ok('첫 화면', find('어떤 시험') is not None)
 tap('다음'); shot('날짜'); ok('추천 날짜', find('추천') is not None); tap('이날로'); shot('루틴'); tap('다음'); shot('알람'); tap('다음'); tap('다음'); shot('권한'); ok('권한 화면', find('다른 앱 위에 표시') is not None); tap('시작하기'); shot('홈'); ok('홈', find('오늘 할 일') is not None)
-al = sh(f'dumpsys alarm'); ok('알람 세 개 걸림', all(f'{k}' in al for k in ('act=study', 'act=apply', 'act=eve')) or al.count(PKG + '/.AlarmReceiver') >= 3, al.count('AlarmReceiver'))
+al = sh(f'dumpsys alarm'); w = set(re.findall(r'comhwal[^\n]*?(study|apply|eve)\b', al)); ok('알람 걸림', len(re.findall(r'(?m)^\s*RTC_WAKEUP[^\n]*' + PKG, al)) >= 3, [x[:160] for x in re.findall(r'[^\n]*' + PKG + r'[^\n]*', al)][:8])
 
 # 허락
 sh(f'pm grant {PKG} android.permission.POST_NOTIFICATIONS; appops set {PKG} SYSTEM_ALERT_WINDOW allow; appops set {PKG} USE_FULL_SCREEN_INTENT allow')
@@ -56,9 +64,9 @@ sh('input keyevent 4'); time.sleep(1); ok('뒤로 눌러도 안 꺼짐', 'RingAc
 tap('풀러 가기'); time.sleep(4); shot('풀기'); ok('누르면 문제', 'MainActivity' in top() and find('2026 상시 1회') is not None, top()); ok('소리 멈춤', not ringing())
 # 2) 안 풀고 나가면 잠김
 sh('input keyevent 3'); time.sleep(4); shot('홈버튼잠김'); ok('홈으로 나가면 잠김', covered()); sh('am start -a android.settings.SETTINGS'); time.sleep(3); ok('설정도 잠김', covered()); shot('설정잠김')
-b = tap('전화'); time.sleep(4); shot('전화'); ok('전화는 됨', not covered() and 'dialer' in top().lower(), top())
-sh('am start -a android.settings.SETTINGS'); time.sleep(3); ok('전화에서 나오면 다시 잠김', covered()); tap('이어서 풀기'); time.sleep(3); ok('이어서 풀기', 'MainActivity' in top() and not covered())
-sh('am start -a android.settings.SETTINGS'); time.sleep(3); tap('긴급 해제'); time.sleep(2); ok('긴급 해제', not covered()); shot('긴급'); setdate('123116152026.00'); time.sleep(7); ok('10분 지나면 다시 잠김', covered()); shot('다시잠김'); ok('하루 한 번', find('오늘은 다 씀', 4) is not None)
+lockbtn('call'); time.sleep(4); shot('전화'); ok('전화는 됨', not covered() and 'dialer' in top().lower(), top())
+sh('am start -a android.settings.SETTINGS'); time.sleep(3); ok('전화에서 나오면 다시 잠김', covered()); lockbtn('main'); time.sleep(3); ok('이어서 풀기', 'MainActivity' in top() and not covered())
+sh('am start -a android.settings.SETTINGS'); time.sleep(3); lockbtn('help'); time.sleep(2); ok('긴급 해제', not covered()); shot('긴급'); setdate('123116152026.00'); time.sleep(7); ok('10분 지나면 다시 잠김', covered()); shot('다시잠김'); lockbtn('help'); time.sleep(6); ok('하루 한 번만 됨', covered())
 # 3) 다 풀면 풀림
 put(day=dict(d='2026-12-31', n=40, f=0, ids=[], k=0)); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('40문제 풀면 풀림', not covered())
 # 4) 점수
