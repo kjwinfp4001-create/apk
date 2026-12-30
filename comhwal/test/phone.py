@@ -58,7 +58,7 @@ put(); ok('접근성 켜짐', 'LockService' in sh('dumpsys accessibility | grep 
 sh('am start -a android.settings.SETTINGS'); time.sleep(3); ok('공부 시간 전에는 안 잠김', not covered()); shot('설정앱')
 
 # 1) 다른 앱을 쓰는 중에 공부 알람
-setdate('123115592026.50'); sh('am start -a android.settings.SETTINGS'); time.sleep(14); shot('공부알람'); ok('4시에 울림', ringing()); ok('화면을 덮음', 'RingActivity' in top(), top())
+setdate('123115592026.50'); sh('am start -a android.settings.SETTINGS'); time.sleep(14); shot('공부알람'); ok('4시에 울림', ringing()); ok('화면을 덮음', 'RingActivity' in top(), top()); ok('알림 띠가 안 가림', not re.search(r'channel=ring\b', sh('dumpsys notification --noredact | grep -A40 "NotificationRecord" | grep -o "channel=[a-z]*"')))
 x = ui(); ok('남은 문제 수', '40문제' in x); ok('소리 나는 중', bool(re.search(r'usage=USAGE_ALARM[^\n]*state:started|state:started[^\n]*USAGE_ALARM', sh('dumpsys audio'))), re.findall(r'[^\n]*USAGE_ALARM[^\n]*', sh('dumpsys audio'))[-2:])
 sh('input keyevent 4'); time.sleep(1); ok('뒤로 눌러도 안 꺼짐', 'RingActivity' in top())
 tap('풀러 가기'); time.sleep(4); shot('풀기'); ok('누르면 문제', 'MainActivity' in top() and find('2026 상시 1회') is not None, top()); ok('소리 멈춤', not ringing())

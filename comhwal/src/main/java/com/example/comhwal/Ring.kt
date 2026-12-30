@@ -29,20 +29,32 @@ class RingService : Service() {
         nm.createNotificationChannel(NotificationChannel("ring", "알람", NotificationManager.IMPORTANCE_HIGH).apply { setSound(null, null); lockscreenVisibility = Notification.VISIBILITY_PUBLIC; setBypassDnd(true) })
         val open = Intent(this, RingActivity::class.java).putExtra("k", kind).putExtra("test", test).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val pi = PendingIntent.getActivity(this, 50, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, "ring").setSmallIcon(R.drawable.ic_noti).setContentTitle(TITLE[kind]).setContentText("눌러서 알람 화면 열기").setCategory(Notification.CATEGORY_ALARM)
-            .setOngoing(true).setContentIntent(pi).setFullScreenIntent(pi, true).build()
-        if (Build.VERSION.SDK_INT >= 29) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(7, n)
-        quiet(); on = true
+        nm.createNotificationChannel(NotificationChannel("calm", "알람 울리는 중", NotificationManager.IMPORTANCE_LOW))
+        this.pi = pi; me = this
+        // 바로 덮을 수 있으면 조용한 알림만, 아니면(꺼진 화면 등) 전체 화면 알림
+        val direct = getSystemService(PowerManager::class.java).isInteractive && !getSystemService(KeyguardManager::class.java).isKeyguardLocked && (LockService.me != null || android.provider.Settings.canDrawOverlays(this))
+        front(!direct); quiet(); on = true
         wake = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "comhwal:ring").apply { acquire(4 * 60_000L) }
         sound()
         LockService.me?.let { it.startActivity(open) } ?: try { startActivity(open) } catch (_: Exception) {}
         h.removeCallbacksAndMessages(null)
+        if (direct) h.postDelayed({ if (RingActivity.me == null) front(true) }, 2500)
         h.postDelayed({ // 3분 동안 아무도 안 끄면 잠깐 쉬었다가 다시 (하루 세 번까지)
             val s = Store(this); if (!test && s.snoozed("auto-$kind") < 3) { s.snooze("auto-$kind"); Alarms.again(this, kind, 5) }
             RingActivity.me?.finish(); stopSelf()
         }, 3 * 60_000L)
         return START_NOT_STICKY
     }
+    private var pi: PendingIntent? = null
+    private fun front(loud: Boolean) {
+        val n = Notification.Builder(this, if (loud) "ring" else "calm").setSmallIcon(R.drawable.ic_noti).setContentTitle(TITLE[kind]).setContentText("눌러서 알람 화면 열기").setCategory(Notification.CATEGORY_ALARM)
+            .setOngoing(true).setContentIntent(pi).apply { if (loud) setFullScreenIntent(pi, true) }.build()
+        val id = if (loud) 7 else 8
+        if (Build.VERSION.SDK_INT >= 29) startForeground(id, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) else startForeground(id, n)
+        getSystemService(NotificationManager::class.java).cancel(15 - id)
+    }
+    /** 알람 화면이 떴으니 위에 겹치는 알림 띠를 치움 */
+    fun calm() = front(false)
     private fun sound() {
         val a = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         val am = getSystemService(AudioManager::class.java); val max = am.getStreamMaxVolume(AudioManager.STREAM_ALARM); val v = am.getStreamVolume(AudioManager.STREAM_ALARM)
@@ -59,10 +71,11 @@ class RingService : Service() {
         try { player?.stop() } catch (_: Exception) {}; player?.release(); player = null; tone?.release(); tone = null; vib?.cancel(); wake?.let { if (it.isHeld) it.release() }; wake = null
         if (vol >= 0) { try { getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_ALARM, vol, 0) } catch (_: Exception) {}; vol = -1 }
     }
-    override fun onDestroy() { on = false; h.removeCallbacksAndMessages(null); quiet(); super.onDestroy() }
+    override fun onDestroy() { on = false; me = null; h.removeCallbacksAndMessages(null); quiet(); super.onDestroy() }
 
     companion object {
         @Volatile var on = false
+        var me: RingService? = null
         val TITLE = mapOf("study" to "공부 시간", "apply" to "컴활 접수 시작", "eve" to "내일이 시험")
         fun stop(c: Context) = c.stopService(Intent(c, RingService::class.java))
     }
@@ -77,6 +90,7 @@ class RingActivity : Activity() {
         draw(intent)
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); draw(i) }
+    override fun onWindowFocusChanged(f: Boolean) { super.onWindowFocusChanged(f); if (f && RingService.on) RingService.me?.calm() }
     private fun draw(i: Intent) {
         kind = i.getStringExtra("k") ?: "study"; test = i.getBooleanExtra("test", false)
         val s = Store(this); val j = s.state; val l = Look(this); val exam = Rules.exam(j)
@@ -90,7 +104,7 @@ class RingActivity : Activity() {
         val wait = if (kind == "study") 5 else 10; val left = if (kind == "study") 2 - s.snoozed(kind) else 9
         val v = mutableListOf(
             l.text(LocalDate.now().format(day), 18, ink), l.text(LocalTime.now().format(DateTimeFormatter.ofPattern("h:mm")), 92, ink, 6), l.bell(ink, shade),
-            l.text(RingService.TITLE[kind]!!, 34, ink, 12), l.text(body, 17, ink, 10),
+            l.text(RingService.TITLE[kind]!!, 34, ink, 12), l.text(body, 17, ink, 10, keep = true),
             l.button(when (kind) { "apply" -> "접수하러 가기"; "eve" -> "확인했음"; else -> "풀러 가기" }, ink, bg, h = 64) { main(s) },
         )
         if (left > 0) v += l.button(if (kind == "study") "${wait}분 뒤 다시 (${left}번 남음)" else "${wait}분 뒤 다시", bg, ink, ink, 54) {
@@ -98,7 +112,7 @@ class RingActivity : Activity() {
             LockService.poke(); close()
         }
         setContentView(l.page(bg, *v.toTypedArray()))
-        @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = bg; window.decorView.systemUiVisibility = android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION }
+        @Suppress("DEPRECATION") run { window.statusBarColor = bg; window.navigationBarColor = bg; window.decorView.systemUiVisibility = (if (kind == "eve") android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR else 0) or android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION }
     }
     private fun main(s: Store) {
         RingService.stop(this)

@@ -21,8 +21,9 @@ class Look(private val c: Context) {
     private val d = c.resources.displayMetrics.density
     private val face: Typeface = try { Typeface.createFromAsset(c.assets, "f7.ttf") } catch (_: Exception) { Typeface.DEFAULT_BOLD }
     fun px(v: Int) = (v * d).toInt()
-    fun text(t: String, size: Int, color: Int, gap: Int = 0) = TextView(c).apply {
-        text = t; typeface = face; setTextColor(color); setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * d); setLineSpacing(0f, 1.05f); includeFontPadding = false
+    fun text(t: String, size: Int, color: Int, gap: Int = 0, keep: Boolean = false) = TextView(c).apply {
+        text = if (keep) t.replace(Regex("(?<=[가-힣0-9])(?=[가-힣.,])"), "\u2060") else t; if (keep) contentDescription = t // 단어 중간에서 안 끊기게
+        typeface = face; setTextColor(color); setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size * d); setLineSpacing(0f, 1.05f); includeFontPadding = false
         layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(gap) }
     }
     fun button(t: String, bg: Int, fg: Int, line: Int = bg, h: Int = 60, f: () -> Unit) = TextView(c).apply {
