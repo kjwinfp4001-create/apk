@@ -1,0 +1,33 @@
+name: 코드 펫 사용 영상 녹화
+on:
+  workflow_dispatch:
+  push:
+    branches: [codepet]
+    paths: ["codepet-video/**", ".github/workflows/codepet-video.yml"]
+jobs:
+  rec:
+    runs-on: windows-latest
+    env: { PYTHONUTF8: "1" }
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: codepet-out, path: exe }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install pillow pygame-ce
+      - run: choco install vscode ffmpeg -y --no-progress
+      - name: 화면 크기
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: 녹화
+        timeout-minutes: 18
+        run: python codepet-video/record.py
+      - name: 받아 갈 임시 가지에 올리기
+        if: always()
+        shell: bash
+        run: |
+          mkdir out && cp exe/CodePet.exe out/ && cp rec/* out/ && cd out
+          git init -q -b codepet-out && git add -A
+          git -c user.name=codepet -c user.email=codepet@users.noreply.github.com commit -qm "녹화 결과"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" codepet-out
