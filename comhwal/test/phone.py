@@ -12,6 +12,10 @@ def ui():
     for _ in range(6):
         sh('rm -f /sdcard/u.xml; uiautomator dump --windows /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
         if '<hierarchy' not in x and '<displays' not in x: sh('uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        if 'aerr_wait' in x: # 가상 폰이 느려서 뜨는 '응답 없음' 창 (우리 앱이면 실패)
+            w = re.findall(r'text="([^"]*responding)', html.unescape(x)); print('응답 없음 창:', w)
+            if any('컴활' in v for v in w): bad.append('앱이 멈춤')
+            b = list(map(int, re.search(r'aerr_wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)', x).groups())); sh(f'input tap {(b[0]+b[2])//2} {(b[1]+b[3])//2}'); time.sleep(4); continue
         if '<node' in x: return html.unescape(x)
         time.sleep(1)
     return ''
@@ -47,7 +51,7 @@ def acc(): sh('settings delete secure enabled_accessibility_services'); time.sle
 
 adb('root'); time.sleep(3); adb('wait-for-device')
 print(adb('install', '-r', 'Comhwal.apk')); sh('settings put global hide_error_dialogs 1; svc power stayon true; input keyevent 82; settings put secure immersive_mode_confirmations confirmed; settings put global auto_time 0; su 0 setprop persist.sys.timezone Asia/Seoul; cmd alarm set-timezone Asia/Seoul; settings put system time_12_24 12')
-time.sleep(20); setdate('123010002026.00'); print(sh('date'))
+time.sleep(45); ui(); setdate('123010002026.00'); print(sh('date'))
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8); shot('첫화면'); ok('첫 화면', find('어떤 시험') is not None)
 tap('다음'); shot('날짜'); ok('추천 날짜', find('추천') is not None); tap('이날로'); shot('루틴'); tap('다음'); shot('알람'); tap('다음'); tap('다음'); shot('권한'); ok('권한 화면', find('다른 앱 위에 표시') is not None); tap('시작하기'); shot('홈'); ok('홈', find('오늘 할 일') is not None)
 al = sh(f'dumpsys alarm'); w = set(re.findall(r'comhwal[^\n]*?(study|apply|eve)\b', al)); ok('알람 걸림', len(re.findall(r'(?m)^\s*RTC_WAKEUP[^\n]*' + PKG, al)) >= 3, [x[:160] for x in re.findall(r'[^\n]*' + PKG + r'[^\n]*', al)][:8])
@@ -58,7 +62,7 @@ put(); ok('접근성 켜짐', 'LockService' in sh('dumpsys accessibility | grep 
 sh('am start -a android.settings.SETTINGS'); time.sleep(3); ok('공부 시간 전에는 안 잠김', not covered()); shot('설정앱')
 
 # 1) 다른 앱을 쓰는 중에 공부 알람
-setdate('123115592026.50'); sh('am start -a android.settings.SETTINGS'); time.sleep(14); shot('공부알람'); ok('4시에 울림', ringing()); ok('화면을 덮음', 'RingActivity' in top(), top()); ok('알림 띠가 안 가림', not re.search(r'channel=ring\b', sh('dumpsys notification --noredact | grep -A40 "NotificationRecord" | grep -o "channel=[a-z]*"')))
+setdate('123115592026.50'); sh('am start -a android.settings.SETTINGS'); time.sleep(14); ui(); time.sleep(3); shot('공부알람'); ok('4시에 울림', ringing()); ok('화면을 덮음', 'RingActivity' in top(), top()); ok('알림 띠가 안 가림', not re.search(r'channel=ring\b', sh('dumpsys notification --noredact | grep -A40 "NotificationRecord" | grep -o "channel=[a-z]*"')))
 x = ui(); ok('남은 문제 수', '40문제' in x); ok('소리 나는 중', bool(re.search(r'usage=USAGE_ALARM[^\n]*state:started|state:started[^\n]*USAGE_ALARM', sh('dumpsys audio'))), re.findall(r'[^\n]*USAGE_ALARM[^\n]*', sh('dumpsys audio'))[-2:])
 sh('input keyevent 4'); time.sleep(1); ok('뒤로 눌러도 안 꺼짐', 'RingActivity' in top())
 tap('풀러 가기'); time.sleep(4); shot('풀기'); ok('누르면 문제', 'MainActivity' in top() and find('2026 상시 1회') is not None, top()); ok('소리 멈춤', not ringing())
