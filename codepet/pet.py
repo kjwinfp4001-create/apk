@@ -322,7 +322,7 @@ class Pet:
         self.st.pack(fill="x", padx=p, pady=(self.px(8), 0))
         body = self.body = tk.Frame(inn, bg=BG)
         body.pack(fill="both", expand=True, padx=p, pady=(self.px(8), 0))
-        self.sb = tk.Canvas(body, width=self.px(8), bg=BG, highlightthickness=0, bd=0)
+        self.sb = tk.Canvas(body, width=self.px(8), height=1, bg=BG, highlightthickness=0, bd=0)
         self.sb.pack(side="right", fill="y")
         self.sb.bind("<B1-Motion>", self.drag_scroll)
         self.sb.bind("<Button-1>", self.drag_scroll)
