@@ -1,11 +1,11 @@
 # 말하기 AI 비교: 지금(Qwen3-TTS 0.6B Q8, 앱과 같은 설정) / ZONOS3-Mini. 같은 목소리, 같은 한국어 글
 import sys, os, re, json, time, base64, subprocess, difflib, unicodedata, collections, urllib.request, numpy as np, librosa, soundfile as sf
 B = int(sys.argv[1]); M = json.load(open('refs.json')); dot = lambda t: t if t[-1] in '.!?' else t + '.'
-T = ['안녕! 오늘 뭐 먹을까? 나는 떡볶이가 먹고 싶은데.', '내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.', '야, 나 오늘 진짜 웃긴 일 있었어. 아침에 버스를 탔는데 사람이 너무 많은 거야. 그래서 겨우 서 있었는데, 옆에 있던 아저씨가 갑자기 노래를 부르기 시작했어.', '괜찮아, 너무 걱정하지 마. 천천히 하나씩 하다 보면 언젠가는 다 잘될 거야.', '솔직히 말하면 그 영화 끝부분이 좀 이해가 안 됐어. 너는 어땠어?']; R = 2; J = []
+T = ['안녕! 오늘 뭐 먹을까? 나는 떡볶이가 먹고 싶은데.', '내일 비가 온다고 하니까 우산을 꼭 챙겨서 나가세요.', '야, 나 오늘 진짜 웃긴 일 있었어. 아침에 버스를 탔는데 사람이 너무 많은 거야. 그래서 겨우 서 있었는데, 옆에 있던 아저씨가 갑자기 노래를 부르기 시작했어.', '괜찮아, 너무 걱정하지 마. 천천히 하나씩 하다 보면 언젠가는 다 잘될 거야.', '솔직히 말하면 그 영화 끝부분이 좀 이해가 안 됐어. 너는 어땠어?']; R = 2; J = []; QUICK = len(sys.argv) > 2
 import parselmouth; from parselmouth.praat import call
 for st, (d, p, r) in {'신남': (1 / 1.25, 1.12, 1.7), '차분': (1.25, .94, .5)}.items():
     y = librosa.load(f'r{B}_6.wav', sr=24000)[0]; s = parselmouth.Sound(y.astype(float), 24000); a = call(s, 'To Manipulation', .01, 65, 500); t = call(a, 'Extract pitch tier'); q = s.to_pitch(.01, 65, 500).selected_array['frequency']; m = float(np.median(q[q > 0])); call(t, 'Formula', f'{m * p} * (self / {m}) ^ {r}'); call([t, a], 'Replace pitch tier'); u = call(a, 'Extract duration tier'); call(u, 'Add point', 0, d); call([u, a], 'Replace duration tier'); y = call(a, 'Get resynthesis (overlap-add)').values[0]; sf.write(f'own_{st}.wav', y / abs(y).max() * .8, 24000, 'PCM_16')
-rt = dot(M[B]['6']); W = {'지금': f'r{B}_6.wav', '지금 신남녹음': 'own_신남.wav', '지금 차분녹음': 'own_차분.wav'}; L = [(n, k, r, f'q{i}_{k}_{r}.wav', f) for i, (n, f) in enumerate(W.items()) for k in range(len(T)) for r in range(R)]
+rt = dot(M[B]['6']); W = {'지금': f'r{B}_6.wav', '지금 신남녹음': 'own_신남.wav', '지금 차분녹음': 'own_차분.wav'}; W = {'지금': W['지금']} if QUICK else W; L = [(n, k, r, f'q{i}_{k}_{r}.wav', f) for i, (n, f) in enumerate(W.items()) for k in range(len(T)) for r in range(R)]
 p = subprocess.run(['./clone', 'm'], input=''.join(f'{f}\t{rt}\t{T[k]}\t{o}\t.8\n' for n, k, r, o, f in L), capture_output=True, text=True, env={**os.environ, 'QW_THREADS': '4', 'QWEN3_TTS_STREAM_CONTEXT_FRAMES': '12'}); D = {l.split('\t')[1]: float(l.split('\t')[2]) for l in p.stdout.splitlines() if l.startswith('시간')}; J += [(n, k, o, D.get(o, 0)) for n, k, r, o, f in L]
 S = '../z/servers/ggml/build/zonos3-server'; print(subprocess.run([S, '--help'], capture_output=True, text=True).stdout[:200]); log = open('srv.txt', 'w'); srv = subprocess.Popen([S, 'g/backbone-ptq.gguf', '--cpu', '--port', '1919'], stdout=log, stderr=log)
 def get(u, d=None):
@@ -18,6 +18,7 @@ for _ in range(120):
 else: print('비교 서버 안 켜짐', open('srv.txt').read()[-1500:]); sys.exit(1)
 print('비교 기능', {k: cap.get(k) for k in ('speaker_modes', 'speaker_mode_default', 'text_norm_languages', 'laci_languages', 'decoder')}); b64 = lambda f: base64.b64encode(open(f, 'rb').read()).decode()
 Z = {'조노스 색만6': (f'r{B}_6.wav', 'embedding', {}), '조노스 색만12': (f'r{B}_12.wav', 'embedding', {}), '조노스 통째6': (f'r{B}_6.wav', 'reference', {}), '조노스 통째12': (f'r{B}_12.wav', 'reference', {}), '조노스 통째 신남녹음': ('own_신남.wav', 'reference', {}), '조노스 통째 차분녹음': ('own_차분.wav', 'reference', {}), '조노스 색만 신남조절': (f'r{B}_12.wav', 'embedding', {'mood.valence': 3, 'mood.arousal': 3}), '조노스 색만 차분조절': (f'r{B}_12.wav', 'embedding', {'mood.arousal': -3, 'delivery.tempo': -2})}
+if QUICK: Z = {n: z for n, z in Z.items() if n in ('조노스 색만6', '조노스 색만12')}
 for i, (n, (f, mode, c)) in enumerate(Z.items()):
     for k in range(len(T)):
         for r in range(R):
