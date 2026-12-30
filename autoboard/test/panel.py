@@ -15,7 +15,7 @@ def out():
     T=Image.new('RGB',(len(S)*411,914))
     for i,s in enumerate(S): T.paste(s.resize((411,914)),(i*411,0))
     b=io.BytesIO(); T.save(b,'JPEG',quality=70); print('IMG'+base64.b64encode(b.getvalue()).decode()+'END',flush=True)
-    print(sh('logcat','-d','-s','autoboard:*','boardengine:*','AndroidRuntime:E').decode(errors='replace')[-9000:],flush=True)
+    print(sh('logcat','-d','-s','autoboard:*','boardengine:*','AndroidRuntime:E').decode(errors='replace')[-16000:],flush=True)
 import atexit; atexit.register(out)
 def find(text):
     for _ in range(30):
@@ -53,4 +53,4 @@ for nm,g,pr in (('체스*',0,{}),('바둑*',1,{'goSize':9})):
     tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin(); im=shot(); tap(*red(im)); wait(3,60); S.append(shot())
     print('== 나감',nm,cnt(),flush=True); sh('shell','input','keyevent','3'); time.sleep(25); S.append(shot()); sh('shell','am','start','-a','android.settings.SETTINGS'); time.sleep(40); S.append(shot())
     print('== 돌아옴',cnt(),flush=True); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); wait(3,60); S.append(shot()); print('== 이어 둠',cnt(),flush=True)
-    sh('shell','am','force-stop','com.example.autoboard'); time.sleep(2); begin(); im=shot(); tap(*red(im)); wait(2,50); S.append(shot()); print('== 껐다 켬',cnt(),flush=True)
+    sh('shell','am','force-stop','com.example.autoboard'); prefs(sec=5,game=g,level=2,askColor=False,mini=False,**pr); time.sleep(2); begin(); im=shot(); tap(*red(im)); wait(2,60); S.append(shot()); print('== 껐다 켬',cnt(),flush=True)
