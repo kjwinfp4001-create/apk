@@ -1,0 +1,18 @@
+name: ai음성변환기 말하기 AI 비교
+on:
+  workflow_dispatch:
+  push:
+    paths: ["jogyo/tools/zonos/**", ".github/workflows/jogyo-zonos.yml"]
+jobs:
+  look:
+    if: contains(github.event.head_commit.message, '[조노스 보기]')
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          git clone -q --depth 1 https://github.com/Zyphra/ZONOS3-Mini z; cd z; git log -1 --format='LOOK %H %cd'; git submodule status | sed 's/^/LOOK /'
+          curl -s 'https://huggingface.co/api/models/Zyphra/ZONOS3-Mini/tree/main/gguf' | python3 -c "import json,sys;[print('LOOK',x['path'],x['size']) for x in json.load(sys.stdin)]"
+          curl -s 'https://huggingface.co/api/models/Zyphra/ZONOS3-Mini' | python3 -c "import json,sys;print('LOOK sha',json.load(sys.stdin)['sha'])"
+          grep -rniE 'ko_kr|korean|"ko"' --include=*.md --include=*.yaml --include=*.py --include=*.cpp --include=*.h --include=*.rs . | cut -c1-220 | head -40 | sed 's/^/LOOK ko /'
+          grep -nE 'speaker_mode|speaker_audio_base64|speaker_reference|temperature|top_p|min_p|language|threads|speaker_cfg|quality|cleanliness' servers/api/openapi.yaml | cut -c1-200 | head -60 | sed 's/^/LOOK api /'
+          grep -niE 'reference mode|raw.reference|recommend|seconds|emotion|mood\.|clean|language' docs/guide.md | cut -c1-330 | head -80 | sed 's/^/LOOK guide /'
+          grep -nE '"--[a-z-]+"' servers/ggml/*/*.cpp servers/ggml/*.cpp 2>/dev/null | grep -iE 'server|cli' | grep -oE '[a-z0-9_-]+\.cpp|"--[a-z-]+"' | sort -u | tr '\n' ' ' | sed 's/^/LOOK flags /'
