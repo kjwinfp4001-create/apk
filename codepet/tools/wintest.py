@@ -58,7 +58,11 @@ L, B = s["x"] - 568, s["y"] + 135          # 말풍선 왼쪽, 아래
 click(L + 514, B - 34); time.sleep(1)
 if state()["step"] != 3: bad.append("다음 버튼이 안 됨")
 write(A + "screen = pygame.display.set_mode((1280, 720))\nrunning = True\nwhile running:\n    for event in pygame.event.get():\n        if event.type == pygame.QUIT:\n            running = False\n")
-time.sleep(8); click(L + 198, B - 34); time.sleep(6); shot("6_실행")
+time.sleep(8); click(L + 198, B - 34)
+for _ in range(30):          # 시험 컴퓨터는 첫 창이 늦게 뜬다
+    time.sleep(1)
+    if w.FindWindowW(None, "pygame window"): break
+time.sleep(1); shot("6_실행")
 if 3 not in state()["done"]: bad.append("3단계 통과 안 됨")
 g = w.FindWindowW(None, "pygame window")
 if not g: bad.append("실행 버튼으로 게임 창이 안 뜸")
