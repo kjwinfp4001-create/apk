@@ -542,7 +542,8 @@ class AutoService : AccessibilityService() {
     private fun kind(a: String, b: String): Int {
         if (b == a || b == before || b == base || step(a, b, me)) return 1
         if (st.game == 0) { if (b == Track.START) return 2; if (b.count { it == 'K' } != 1 || b.count { it == 'k' } != 1) return 0
-            for (w in listOf(true, false)) { fun c(x: String, f: (Char) -> Boolean) = x.count { it != '.' && it.isUpperCase() == w && f(it.lowercaseChar()) }; if (c(b) { true } > c(a) { true } || c(b) { it == 'p' } > c(a) { it == 'p' }) return 0 }
+            fun c(x: String, w: Boolean, p: Boolean): Int = x.count { it != '.' && it.isUpperCase() == w && (!p || it.lowercaseChar() == 'p') }
+            for (w in listOf(true, false)) for (p in listOf(true, false)) if (c(b, w, p) > c(a, w, p)) return 0
             return 3 }
         if (b.all { it == '0' }) return 2
         val n = a.count { it != '0' }; val gone = a.indices.count { a[it] != '0' && a[it] != b[it] }
