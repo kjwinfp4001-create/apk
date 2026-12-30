@@ -68,7 +68,7 @@ class MainActivity : Activity() {
                     else startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
                 "over" -> open(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
                 "full" -> if (Build.VERSION.SDK_INT >= 34) open(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
-                "lock" -> { say("설치된 앱에서 컴활 2급을 켜기"); open(Settings.ACTION_ACCESSIBILITY_SETTINGS, false) }
+                "lock" -> { say("설치된 앱에서 기능사 공부를 켜기"); open(Settings.ACTION_ACCESSIBILITY_SETTINGS, false) }
             }
         }
     }

@@ -56,7 +56,7 @@ class Look(private val c: Context) {
                 k.drawRect(x + d, y + d, x + w - d, y + px(22), p)
             }
         }
-    }.apply { layoutParams = LinearLayout.LayoutParams(-1, px((n + 7) / 8 * 33)).apply { topMargin = px(24) }; contentDescription = "$n 문제 중 $on 문제 풂" }
+    }.apply { layoutParams = LinearLayout.LayoutParams(-1, px((n + 7) / 8 * 33)).apply { topMargin = px(24) }; contentDescription = "$n 개 중 $on 개 끝" }
     fun gauge(s: Double, need: Int) = object : View(c) {
         val p = Paint()
         override fun onDraw(k: Canvas) {

@@ -1,4 +1,4 @@
 <resources>
-    <string name="app_name">컴활 2급</string>
-    <string name="a11y">공부 시간에 문제를 안 풀거나 모의고사 점수가 낮으면 다른 앱을 덮습니다. 지금 어떤 앱이 열려 있는지만 보고, 화면 내용은 저장하거나 보내지 않습니다. 전화는 언제나 됩니다.</string>
+    <string name="app_name">기능사 공부</string>
+    <string name="a11y">공부 시간에 할 것을 안 하거나 모의고사 점수가 낮으면 다른 앱을 덮습니다. 지금 어떤 앱이 열려 있는지만 보고, 화면 내용은 저장하거나 보내지 않습니다. 전화는 언제나 됩니다.</string>
 </resources>

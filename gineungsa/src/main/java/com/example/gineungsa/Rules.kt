@@ -7,19 +7,28 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-data class Lock(val kind: String, val left: Int, val goal: Int = 0, val score: Double = 0.0, val need: Int = 0, val days: Int = 0)
+data class Lock(val kind: String, val left: Int, val goal: Int = 0, val score: Double = 0.0, val need: Int = 0, val days: Int = 0, val sql: Int = 0)
 
 /** 잠금과 알람 규칙. 화면(index.html)의 lock()과 같은 규칙이고, 안드로이드 없이 시험할 수 있음 */
 object Rules {
-    val OPEN: LocalDate = LocalDate.of(2027, 1, 4) // 2027년 상시시험 접수 시작
+    private const val WEEK = 24 // SQL 기간 하루치: 용어 8개 + 문제 16개
+    private const val PASS = 60
 
-    fun exam(j: JSONObject): LocalDate? = try { LocalDate.parse(j.optString("date")) } catch (_: Exception) { null }
-    fun goal(j: JSONObject) = if (j.optString("kind", "w") == "w") 40 else 20
-    fun pass(j: JSONObject) = if (j.optString("kind", "w") == "w") 60 else 70
+    fun date(s: String?): LocalDate? = try { LocalDate.parse(s ?: "") } catch (_: Exception) { null }
+    fun exam(j: JSONObject): LocalDate? = date(j.optString("date"))
+    fun written(j: JSONObject) = j.optString("kind", "w") == "w"
+    private fun sq(j: JSONObject) = j.optJSONObject("sq") ?: JSONObject()
+    private fun sqlEnded(j: JSONObject, today: LocalDate) = sq(j).optString("last") == today.toString()
+    /** 처음 며칠은 SQL만. 오늘이 SQL 며칠째인지, SQL 기간이 아니면 0 */
+    fun sqlDay(j: JSONObject, today: LocalDate): Int {
+        val n = sq(j).optInt("n"); val end = sqlEnded(j, today)
+        return if (n < j.optInt("wk", 7) || end) n + (if (end) 0 else 1) else 0
+    }
+    fun goal(j: JSONObject, today: LocalDate) = if (sqlDay(j, today) > 0) WEEK else if (written(j)) j.optInt("gw", 30) else j.optInt("gp", 10)
     fun done(j: JSONObject, today: LocalDate): Int {
+        if (sqlDay(j, today) > 0) return if (sqlEnded(j, today)) WEEK else sq(j).optInt("t") + sq(j).optInt("e")
         val d = j.optJSONObject("day") ?: return 0
-        if (d.optString("d") != today.toString()) return 0
-        return d.optInt(if (j.optString("kind", "w") == "w") "n" else "f")
+        return if (d.optString("d") == today.toString()) d.optInt("n") else 0
     }
     fun last(j: JSONObject): Double? {
         val a = j.optJSONArray("exams") ?: return null
@@ -36,12 +45,12 @@ object Rules {
         if (ready == 0L || exam == null) return null
         val today = now.toLocalDate(); val days = ChronoUnit.DAYS.between(today, exam).toInt()
         if (days <= 0) return null // 시험 당일과 그 뒤에는 잠그지 않음
-        val t = at(today, j.optInt("study", 960)); val n = done(j, today)
+        val t = at(today, j.optInt("study", 960)); val n = done(j, today); val g = goal(j, today)
         val since = LocalDateTime.ofInstant(Instant.ofEpochMilli(ready), zone)
-        if (studyOn(j) && !now.isBefore(t) && !t.isBefore(since) && n < goal(j)) return Lock("study", goal(j) - n, goal(j), days = days)
+        if (studyOn(j) && !now.isBefore(t) && !t.isBefore(since) && n < g) return Lock("study", g - n, g, days = days, sql = sqlDay(j, today))
         val s = last(j) ?: return null
         if (days > 20) return null
-        val need = pass(j) + if (days <= 3) 5 else -10
+        val need = PASS + if (days <= 3) 5 else -10
         return if (s < need) Lock("score", 0, score = s, need = need, days = days) else null
     }
 
@@ -50,7 +59,10 @@ object Rules {
         val exam = exam(j) ?: return emptyMap()
         if (j.optLong("ready") == 0L) return emptyMap()
         val out = LinkedHashMap<String, LocalDateTime>()
-        at(OPEN, min(j, "apply", 540)).let { if (on(j, "apply") && it.isAfter(now)) out["apply"] = it }
+        for (k in if (written(j)) listOf("apply", "apply2") else listOf("apply2")) { // 필기 접수, 실기 접수
+            val d = date(j.optJSONObject(k)?.optString("d")) ?: continue
+            at(d, min(j, k, 600)).let { if (on(j, k) && it.isAfter(now)) out[k] = it }
+        }
         at(exam.minusDays(1), min(j, "eve", 1200)).let { if (on(j, "eve") && it.isAfter(now)) out["eve"] = it }
         if (studyOn(j)) {
             var t = at(now.toLocalDate(), j.optInt("study", 960))

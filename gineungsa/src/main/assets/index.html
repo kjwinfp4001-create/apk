@@ -88,7 +88,7 @@ const RD = [
 ];
 
 // ---------- 저장 ----------
-const fresh = () => ({ kind: 'w', date: null, wake: 480, study: 960, len: 60, gw: 30, gp: 10, wk: 7, sq: { n: 0, t: 0, e: 0, last: null }, plan: [['q', 'k'], ['r', 'q', 'k']], apply: { on: 1, min: 600, d: null, own: 0 }, apply2: { on: 1, min: 600, d: null, own: 0 }, stOn: 1, eve: { on: 1, min: 1200 }, ready: 0, first: null, rd: {}, notes: {}, exams: [], day: {}, z: null });
+const fresh = () => ({ kind: 'w', date: null, wake: 480, study: 960, len: 60, gw: 30, gp: 10, wk: 7, sq: { n: 0, t: 0, e: 0, last: null }, plan: [['q', 'k'], ['r', 'q', 'k']], apply: { on: 1, min: 600, d: null, end: null, own: 0 }, apply2: { on: 1, min: 600, d: null, end: null, own: 0 }, stOn: 1, eve: { on: 1, min: 1200 }, ready: 0, first: null, rd: {}, notes: {}, exams: [], day: {}, z: null });
 let S = fresh();
 try { const t = N ? N.load() : localStorage.getItem('gineungsa'); if (t) S = { ...S, ...JSON.parse(t) }; } catch (e) {}
 const save = () => { try { const t = JSON.stringify(S); N ? N.save(t) : localStorage.setItem('gineungsa', t); } catch (e) {} };
@@ -120,7 +120,7 @@ const near = (d, k = S.kind) => { let bi = 0, bg = 1e9; RD.forEach((r, i) => { c
 const setDate = d => { // 회차가 바뀌면 접수 알람 날짜도 따라감. 같은 회차면 직접 정한 날짜를 지킴
   const i = near(d)[0], old = S.date && S.was === S.kind + near(S.date)[0];
   if (!old || S.was !== S.kind + i) S.apply.own = S.apply2.own = 0;
-  S.date = d; S.was = S.kind + i;
+  S.date = d; S.was = S.kind + i; S.apply.end = RD[i].w.a[1]; S.apply2.end = RD[i].p.a[1];
   if (!S.apply.own) S.apply.d = RD[i].w.a[0]; if (!S.apply2.own) S.apply2.d = RD[i].p.a[0];
 };
 const regs = () => { const i = near(S.date || recommend())[0], t = today(); return (S.kind === 'w' ? ['w', 'p'] : ['p']).filter(k => canReg(i, k)).map(k => ({ key: k === 'w' ? 'apply' : 'apply2', n: KIND[k] + ' 접수', ...RD[i][k], open: RD[i][k].a[0] <= t })); };
@@ -243,7 +243,7 @@ const W = {
   },
   lockv: k => {
     const st = k === 'study', g = goal(), n = st ? Math.max(1, g - done()) : 0, nd = PASS + (left() <= 3 ? 5 : -10), s = Math.min(last()?.s ?? 40, nd - 2), bn = "border:2px solid #fff;background:none;color:#fff";
-    return `<div class="full" style="background:#17131A;color:#fff;gap:24px"><div><b style="color:#F7B3C3;font-size:17px">${st ? '공부 시간' + (sqOn() ? ', SQL' : '') : `시험 ${left()}일 전`}</b><h1 style="font-size:44px;line-height:1.15;margin-top:6px">${st ? `${n}개 남음` : '점수가 낮아서 잠김'}</h1></div>${st ? `<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:10px 6px">${Array.from({ length: g }, (_, i) => `<span style="height:20px;border:2px solid #F7B3C3;background:${i < g - n ? '#F7B3C3' : 'none'}"></span>`).join('')}</div><p style="font-size:18px">다 풀면 바로 풀린다.</p>` : `<div><b style="font-size:104px;line-height:.9;letter-spacing:-.05em">${s}</b><b style="font-size:18px"> 점</b><div style="position:relative;height:34px;background:#3A3239;margin:22px 0 14px"><div style="width:${s}%;height:34px;background:#F7B3C3"></div><span style="position:absolute;left:${nd}%;top:-8px;width:4px;height:50px;background:#FFD43B"></span></div><b style="color:#FFD43B;font-size:18px">${nd}점부터 풀림</b></div>`}<div style="margin-top:auto;display:grid;gap:12px"><button class="go p" data-a="lockgo:${k}">${st ? '이어서 풀기' : '모의고사 보기'}</button><div class="two"><button class="go" style="${bn}" data-a="back">전화</button><button class="go" style="${bn}" data-a="back">긴급 해제</button></div><p style="text-align:center;font-size:15px;color:#D5C8CE">긴급 해제는 하루 1번, 10분 (미리 보기)</p></div></div>`;
+    return `<div class="full" style="background:#17131A;color:#fff;gap:24px"><div><b style="color:#F7B3C3;font-size:17px">${st ? '공부 시간' + (sqOn() ? ', SQL' : '') : `시험 ${left()}일 전`}</b><h1 style="font-size:44px;line-height:1.15;margin-top:6px">${st ? `${n}개 남음` : '점수가 낮아서 잠김'}</h1></div>${st ? `<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:10px 6px">${Array.from({ length: g }, (_, i) => `<span style="height:20px;border:2px solid #F7B3C3;background:${i < g - n ? '#F7B3C3' : 'none'}"></span>`).join('')}</div><p style="font-size:18px">다 하면 바로 풀린다.</p>` : `<div><b style="font-size:104px;line-height:.9;letter-spacing:-.05em">${s}</b><b style="font-size:18px"> 점</b><div style="position:relative;height:34px;background:#3A3239;margin:22px 0 14px"><div style="width:${s}%;height:34px;background:#F7B3C3"></div><span style="position:absolute;left:${nd}%;top:-8px;width:4px;height:50px;background:#FFD43B"></span></div><b style="color:#FFD43B;font-size:18px">${nd}점부터 풀림</b></div>`}<div style="margin-top:auto;display:grid;gap:12px"><button class="go p" data-a="lockgo:${k}">${st ? '이어서 하기' : '모의고사 보기'}</button><div class="two"><button class="go" style="${bn}" data-a="back">전화</button><button class="go" style="${bn}" data-a="back">긴급 해제</button></div><p style="text-align:center;font-size:15px;color:#D5C8CE">긴급 해제는 하루 1번, 10분 (미리 보기)</p></div></div>`;
   }
 };
 const week = () => { // SQL 기간 홈: 날마다 윗줄 용어 8칸, 아랫줄 문제 16칸

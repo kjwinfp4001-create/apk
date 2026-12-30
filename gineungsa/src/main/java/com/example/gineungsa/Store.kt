@@ -26,7 +26,7 @@ class Store(c: Context) {
 }
 
 object Alarms {
-    private val KINDS = listOf("apply", "study", "eve")
+    private val KINDS = listOf("apply", "study", "eve", "apply2")
     private fun pi(c: Context, k: String, again: Boolean) = PendingIntent.getBroadcast(c, KINDS.indexOf(k) + if (again) 10 else 0,
         Intent(c, AlarmReceiver::class.java).setAction(k + if (again) "-again" else "").putExtra("k", k), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun set(c: Context, ms: Long, p: PendingIntent) {
@@ -45,7 +45,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val k = i.getStringExtra("k") ?: return; val j = Store(c).state
         Alarms.schedule(c); LockService.poke()
-        if (k == "study" && Rules.done(j, LocalDate.now()) >= Rules.goal(j)) return // 벌써 다 풀었으면 안 울림
+        if (k == "study" && Rules.done(j, LocalDate.now()) >= Rules.goal(j, LocalDate.now())) return // 벌써 다 했으면 안 울림
         val s = Intent(c, RingService::class.java).putExtra("k", k)
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s) else c.startService(s)
     }
