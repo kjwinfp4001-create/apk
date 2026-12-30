@@ -218,6 +218,21 @@ public class Vision {
             ready = true; return true;
         }
 
+        /** 익힌 기물 모양을 파일로 (앱이 꺼졌다 켜져도 두던 판을 읽게) */
+        public void save(java.io.File f) throws java.io.IOException {
+            try (java.io.DataOutputStream o = new java.io.DataOutputStream(new java.io.BufferedOutputStream(new java.io.FileOutputStream(f)))) {
+                o.writeInt(S); o.writeInt(N); o.writeBoolean(whiteBottom); for (float[] b : bg) for (float x : b) o.writeFloat(x);
+                for (int t = 0; t < N; t++) { o.writeChar(tc[t]); for (float x : tp[t]) o.writeFloat(x); for (boolean x : tm[t]) o.writeBoolean(x); } }
+        }
+        public boolean load(java.io.File f) {
+            try (java.io.DataInputStream i = new java.io.DataInputStream(new java.io.BufferedInputStream(new java.io.FileInputStream(f)))) {
+                if (i.readInt() != S) return false; int n = i.readInt(); if (n < 1 || n > 32) return false; whiteBottom = i.readBoolean();
+                for (int q = 0; q < 2; q++) { bg[q] = new float[S * S * 3]; for (int k = 0; k < bg[q].length; k++) bg[q][k] = i.readFloat(); }
+                for (int t = 0; t < n; t++) { tc[t] = i.readChar(); tp[t] = new float[S * S * 3]; for (int k = 0; k < tp[t].length; k++) tp[t][k] = i.readFloat(); tm[t] = new boolean[S * S]; for (int k = 0; k < S * S; k++) tm[t][k] = i.readBoolean(); }
+                N = n; ready = true; return true;
+            } catch (java.io.IOException e) { return false; }
+        }
+
         static final String KIND = ".KQRBNPkqrbnp";
         /** 한 칸을 바탕색 후보마다 재 봄. cost[종류]에 가장 좋은 점수 */
         private char one(float[] p, int q, float[] cost) {
