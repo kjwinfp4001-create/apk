@@ -42,6 +42,7 @@ footer{flex:none;padding:12px 20px 20px;display:grid;gap:10px}
 .num{position:relative;flex:none;width:52px;height:56px;display:grid;place-items:center;font-size:34px;font-weight:700;line-height:1}
 .num svg{position:absolute;left:-12px;top:-10px;width:76px;height:76px;overflow:visible;fill:none;stroke:var(--red);stroke-width:5;stroke-linecap:round}
 .sheet{overflow-x:auto}.sheet table{border-collapse:collapse;font-size:15px;width:100%}.sheet td,.sheet th{border:1px solid #C9B8BF;padding:4px 8px;text-align:center;white-space:nowrap;height:30px}.sheet th{background:#F4EEF1;font-weight:400;font-size:13px;color:var(--gy)}
+.pair{display:grid;gap:10px;align-items:start}.pair>:not(:only-child) td,.pair>:not(:only-child) th{padding:4px 2px;font-size:14px}
 .code{margin:0;padding:14px 16px;background:#F4EEF1;font:400 13px/1.6 'Roboto Mono',Menlo,Consolas,'Noto Sans Mono CJK KR',monospace;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}main>.code{margin:0 -20px;padding:14px 20px}.note .code{background:#fff;padding:10px 12px}.hole{background:var(--ink);color:#fff;padding:2px 4px}
 .ans{width:100%;min-height:58px;border:2.5px solid var(--ink);background:#fff;padding:8px 14px;font-size:21px;font-weight:700}.ans.ok{border-color:#1257D6;background:#E1EBFF}.ans.no{border-color:var(--red);background:#FDE9EE}
 .tab{gap:4px!important}.tab button{height:50px;font-size:14px;line-height:1.3}.seg button:disabled{border-color:#D8CBD0;color:var(--gy);font-weight:400}
@@ -59,6 +60,7 @@ footer{flex:none;padding:12px 20px 20px;display:grid;gap:10px}
 <body>
 <div id="app"></div>
 <script src="q.js"></script>
+<script src="sql.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s), app = $('#app'), N = window.B || null;
@@ -72,10 +74,10 @@ const md = s => { const d = day(s); return `${d.getMonth() + 1}월 ${d.getDate()
 const clock = m => `${m < 720 ? '오전' : '오후'} ${Math.floor(m / 60) % 12 || 12}:${p2(m % 60)}`;
 const shuffle = (a, r = Math.random) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const seeded = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(), 16777619); return () => { h = Math.imul(h ^ h >>> 15, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; }; };
-const STEP = { q: '문제 풀기', k: '나온 것 공부', r: '오답 다시 풀기' };
+const STEP = { q: '문제 풀기', k: '나온 것 공부', r: '오답 다시 풀기', t: 'SQL 용어 보기', e: 'SQL 예시 문제' };
 // 묶음: 필기 1~4과목, 실기 c 코드 q SQL t 용어
 const TT = { 1: '프로그래밍 언어', 2: '응용 SW 기초 기술', 3: 'SQL 활용', 4: '정보시스템 기초 기술', c: '코드 결과 쓰기', q: 'SQL 빈칸 쓰기', t: '용어 쓰기' };
-const SEC = { w: [1, 2, 3, 4], p: ['c', 'q', 't'] }, ORDER = { w: [1, 3, 2, 4], p: ['c', 'q', 't'] }, LIM = { w: 3600, p: 5400 }, KIND = { w: '필기', p: '실기' };
+const SEC = { w: [1, 2, 3, 4], p: ['c', 'q', 't'] }, ORDER = { w: [1, 2, 4, 3], p: ['c', 'q', 't'] }, LIM = { w: 3600, p: 5400 }, KIND = { w: '필기', p: '실기' };
 const POOL = { w: SEC.w.flatMap(s => ROUND[s]), p: SEC.p.flatMap(s => ROUND[s]) };
 // 2027년 큐넷 일정: a 접수(첫날 10시 ~ 끝날 18시), e 시험
 const RD = [
@@ -86,12 +88,17 @@ const RD = [
 ];
 
 // ---------- 저장 ----------
-const fresh = () => ({ kind: 'w', date: null, wake: 480, study: 960, len: 60, gw: 30, gp: 10, plan: [['q', 'k'], ['r', 'q', 'k']], apply: { on: 1, min: 600, d: null, own: 0 }, apply2: { on: 1, min: 600, d: null, own: 0 }, stOn: 1, eve: { on: 1, min: 1200 }, ready: 0, first: null, rd: {}, notes: {}, exams: [], day: {}, z: null });
+const fresh = () => ({ kind: 'w', date: null, wake: 480, study: 960, len: 60, gw: 30, gp: 10, wk: 7, sq: { n: 0, t: 0, e: 0, last: null }, plan: [['q', 'k'], ['r', 'q', 'k']], apply: { on: 1, min: 600, d: null, own: 0 }, apply2: { on: 1, min: 600, d: null, own: 0 }, stOn: 1, eve: { on: 1, min: 1200 }, ready: 0, first: null, rd: {}, notes: {}, exams: [], day: {}, z: null });
 let S = fresh();
 try { const t = N ? N.load() : localStorage.getItem('gineungsa'); if (t) S = { ...S, ...JSON.parse(t) }; } catch (e) {}
 const save = () => { try { const t = JSON.stringify(S); N ? N.save(t) : localStorage.setItem('gineungsa', t); } catch (e) {} };
 const D = () => { if (S.day.d !== today()) S.day = { d: today(), n: 0, ids: [], k: 0 }; return S.day; };
-const PASS = 60, goal = () => S.kind === 'w' ? S.gw : S.gp, done = () => D().n;
+// SQL 기간: sq.n 끝낸 날 수, sq.t 오늘 본 용어(8), sq.e 오늘 푼 문제(16). 하루를 빼먹으면 그날 것부터 이어짐
+const NT = 8, NE = 16, sqOn = () => S.sq.n < S.wk || S.sq.last === today(), sqToday = () => S.sq.last === today();
+const goalN = () => S.kind === 'w' ? S.gw : S.gp;
+const PASS = 60, goal = () => sqOn() ? NT + NE : goalN(), done = () => sqOn() ? sqToday() ? NT + NE : S.sq.t + S.sq.e : D().n;
+const sqCheck = () => { if (S.sq.t < NT || S.sq.e < NE) return false; S.sq = { n: S.sq.n + 1, t: 0, e: 0, last: today() }; return true; };
+const sqEnd = () => add(today(), S.wk - S.sq.n + (sqToday() ? 1 : 0)); // 문제 풀이를 시작하는 날
 const last = () => S.exams.filter(e => e.p === S.kind).at(-1), left = () => gap(today(), S.date);
 const due = () => Object.keys(S.notes).filter(k => Q[k] && S.notes[k].due <= today());
 // 폰 쪽 Rules.kt 와 같은 규칙
@@ -130,10 +137,10 @@ const back1 = '<button class="ic" data-a="back" aria-label="뒤로"><svg width="
 const top = (t, r = '', more = '') => `<header><div class="bar">${back1}<b>${t}</b><span style="min-width:44px;text-align:right">${r}</span></div>${more}</header>`;
 const go = (v, a = null, keep) => { if (!keep && V !== v) trail.push([V, A]); V = v; A = a; draw(); const m = $('main'); if (m) m.scrollTop = 0; };
 const draw = () => { const m = $('main'), y = m && m.scrollTop; app.innerHTML = W[V](A); const n = $('main'); if (n && y) n.scrollTop = y; };
-const sheet = t => { const [h, ...r] = t.split('|').map(x => x.split(',')); return `<div class="sheet"><p class="s">학생 표</p><table><tr>${h.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${r.map(x => `<tr>${x.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`; };
-const code = q => q.c ? `<pre class="code">${esc(q.c).replace(/\( {4}\)/g, '<b class="hole">( &nbsp; &nbsp; )</b>')}</pre>` : '';
+const sheet = (t, n = '학생 표') => { if (Array.isArray(t)) return `<div class="pair" style="grid-template-columns:${t.length > 1 ? 'minmax(0,1.9fr) minmax(0,1fr)' : '1fr'}">${t.map(([a, b]) => sheet(b, a + ' 표')).join('')}</div>`; const [h, ...r] = t.split('|').map(x => x.split(',')); return `<div class="sheet"><p class="s">${n}</p><table><tr>${h.map(x => `<th>${esc(x)}</th>`).join('')}</tr>${r.map(x => `<tr>${x.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table></div>`; };
+const code = q => q?.c ? `<pre class="code">${esc(q.c).replace(/\( {4}\)/g, '<b class="hole">( &nbsp; &nbsp; )</b>')}</pre>` : '';
 const marks = (arr, h, cols) => `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:6px 5px" role="img" aria-label="${arr.filter(x => x === 1).length}개 맞음, ${arr.filter(x => x === 0).length}개 틀림, 모두 ${arr.length}개">${arr.map(x => `<span class="m ${x === 1 ? 'o' : x === 0 ? 'x' : ''}" style="height:${h}px"></span>`).join('')}</div>`;
-const src = q => (q.p ? '실기, ' : q.s + '과목, ') + TT[q.s] + (q.l && q.l !== 'SQL' ? ', ' + q.l : '');
+const src = q => q.day ? `SQL ${q.day}일차, ${DAYS[q.day - 1][0]}` : (q.p ? '실기, ' : q.s + '과목, ') + TT[q.s] + (q.l && q.l !== 'SQL' ? ', ' + q.l : '');
 const opts = (z, q) => shuffle([q.a, ...q.x], seeded(z.seed + q.id));
 const stepper = (name, val, key) => `<div class="row"><b class="g">${name}</b><button class="pm" data-a="step:${key}:-1" aria-label="${name} 줄이기">−</button><b style="width:104px;text-align:center;font-size:19px">${val}</b><button class="pm" data-a="step:${key}:1" aria-label="${name} 늘리기">+</button></div>`;
 
@@ -154,7 +161,8 @@ const SETUP = [
     const hr = h => `<button data-a="hour:${h}" class="${h * 60 < S.study + S.len && (h + 1) * 60 > S.study ? 'on' : (h + 1) * 60 <= S.wake ? 'e' : ''}" aria-label="${clock(h * 60)}에 공부 시작">${h % 12 || 12}</button>`, i = pt, gk = S.kind === 'w' ? 'gw' : 'gp';
     return `<div style="display:grid;gap:6px"><div class="bar" style="min-height:0"><h2>공부할 시간 칠하기</h2><span class="s">눌러서 바꾸기</span></div><div class="hrs">${Array.from({ length: 12 }, (_, h) => hr(h)).join('')}</div><div class="hrs">${Array.from({ length: 12 }, (_, h) => hr(h + 12)).join('')}</div><p class="s">윗줄 오전, 아랫줄 오후. 회색은 하루 시작 전.</p></div>
     <div>${stepper('하루 시작', clock(S.wake), 'wake')}${stepper('공부 시작', clock(S.study), 'study')}${stepper('공부 시간', S.len + '분', 'len')}</div>
-    <div style="display:grid;gap:8px"><h2>하루에 풀 문제</h2><div class="seg">${(S.kind === 'w' ? [30, 60] : [10, 20]).map(n => `<button data-a="goal:${gk}:${n}" class="${S[gk] === n ? 'on' : ''}">${n}문제</button>`).join('')}</div></div>
+    <div>${stepper('SQL만 하는 날', S.wk ? S.wk + '일' : '안 함', 'wk')}<p class="s" style="padding-top:8px">${S.wk ? `처음 ${S.wk}일은 하루에 SQL 용어 ${NT}개를 보고 문제 ${NE}개를 푼다. 문제 풀이는 그다음부터.` : '첫날부터 문제 풀이를 한다.'}</p></div>
+    <div style="display:grid;gap:8px"><h2>${S.wk ? '그다음부터 ' : ''}하루에 풀 문제</h2><div class="seg">${(S.kind === 'w' ? [30, 60] : [10, 20]).map(n => `<button data-a="goal:${gk}:${n}" class="${S[gk] === n ? 'on' : ''}">${n}문제</button>`).join('')}</div></div>
     <div style="display:grid;gap:8px"><h2>공부 순서</h2><div class="seg">${['첫날', '다음 날부터'].map((n, k) => `<button data-a="pt:${k}" class="${i === k ? 'on' : ''}">${n}</button>`).join('')}</div>${S.plan[i].map((k, n) => `<div class="bar"><span class="m o" style="width:40px;height:26px;color:#fff;font-weight:700;text-align:center;line-height:23px">${n + 1}</span><b style="flex:1">${STEP[k]}</b>${n ? `<button class="ic" data-a="up:${n}" aria-label="${STEP[k]} 위로"><svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M11 18V4M5 10l6-6 6 6"/></svg></button>` : ''}</div>`).join('')}</div>`;
   }],
   ['알람', () => {
@@ -166,7 +174,7 @@ const SETUP = [
   ['폰 잠금 규칙', () => {
     const a = PASS - 10, b = PASS + 5, y = v => 200 - (v - 20) * 2.5;
     return `<div><h2>점수가 분홍 칸에 있으면 잠김</h2><svg viewBox="0 0 350 228" style="width:100%;display:block;margin-top:8px" role="img" aria-label="20일 전부터 ${a}점 미만, 3일 전부터 ${b}점 미만이면 잠김"><path d="M0 0H350V200H0Z" fill="#FFF3C4"/><path d="M0 ${y(a)}H272V${y(b)}H350V200H0Z" fill="#F7B3C3"/><path d="M0 ${y(a)}H272V${y(b)}H350" fill="none" stroke="#17131A" stroke-width="5"/><g font-weight="700" fill="#17131A"><text x="14" y="${y(a) - 14}" font-size="34">${a}점</text><text x="338" y="${y(b) - 14}" font-size="34" text-anchor="end">${b}점</text><text x="14" y="182" font-size="17">잠김</text><text x="14" y="30" font-size="17">자유</text></g><g font-size="14" fill="#5C4A52"><text y="222">20일 전</text><text x="272" y="222" text-anchor="middle">3일 전</text><text x="350" y="222" text-anchor="end">시험일</text></g></svg></div>
-    <div>${[['공부 시간', `문제 ${goal()}개를 풀 때까지 잠김`], ['점수', `마지막 ${KIND[S.kind]} 모의고사 점수`], ['되는 것', '전화, 큐넷, 이 앱, 시계 알람'], ['긴급 해제', '하루 1번, 10분'], ['시험 당일', '잠그지 않음']].map(([k, v]) => `<div class="row" style="min-height:46px"><b style="width:84px">${k}</b><span class="g">${v}</span></div>`).join('')}</div>`;
+    <div>${[['공부 시간', sqOn() ? `SQL 용어 ${NT}개, 문제 ${NE}개를 끝낼 때까지` : `문제 ${goal()}개를 풀 때까지 잠김`], ['점수', `마지막 ${KIND[S.kind]} 모의고사 점수`], ['되는 것', '전화, 큐넷, 이 앱, 시계 알람'], ['긴급 해제', '하루 1번, 10분'], ['시험 당일', '잠그지 않음']].map(([k, v]) => `<div class="row" style="min-height:46px"><b style="width:84px">${k}</b><span class="g">${v}</span></div>`).join('')}</div>`;
   }],
   ['폰 권한', () => perms()]
 ];
@@ -177,18 +185,18 @@ const ticks = (z, ex) => `<div class="ticks" style="grid-template-columns:repeat
 const W = {
   setup: i => `<header><div class="bar">${i || S.ready ? back1 : '<b>프로그래밍기능사</b>'}<div style="display:flex;gap:6px" role="img" aria-label="6단계 중 ${i + 1}">${SETUP.map((_, k) => `<span class="m ${k <= i ? 'o' : ''}" style="width:24px;height:13px"></span>`).join('')}</div></div><h1>${SETUP[i][0]}</h1></header><main>${SETUP[i][1]()}</main><footer>${SETUP[i][2]?.() || ''}<button class="go" data-a="next">${S.ready ? '저장' : i === 5 ? '시작하기' : i === 1 ? '이날로 정하기' : '다음'}</button></footer>`,
   home: () => {
-    const l = lock(), d = left(), plan = S.plan[S.first === today() ? 0 : 1], t = D(), n = done(), g = goal(), rg = regs()[0];
-    const st = { q: [n >= g, `${n} / ${g}`], k: [!!t.k, t.k ? '끝' : `${new Set(t.ids).size}개`], r: [!due().length, due().length ? `오늘 ${due().length}개` : '오늘 없음'] };
+    const l = lock(), d = left(), sq = sqOn(), sd = sqToday(), plan = sq ? [...(due().length ? ['r'] : []), 't', 'e'] : S.plan[S.first === today() ? 0 : 1], t = D(), n = done(), g = goal(), rg = regs()[0];
+    const st = { q: [n >= g, `${n} / ${g}`], k: [!!t.k, t.k ? '끝' : `${new Set(t.ids).size}개`], r: [!due().length, due().length ? `오늘 ${due().length}개` : '오늘 없음'], t: [sd || S.sq.t >= NT, `${sd ? NT : S.sq.t} / ${NT}`], e: [sd || S.sq.e >= NE, `${sd ? NE : S.sq.e} / ${NE}`] };
     const next = plan.find(k => !st[k][0]);
     const bar = d < 0 && S.kind === 'w' ? ['edit:0', '필기가 끝났으면', '실기로 바꾸기'] : !rg ? null : rg.open ? ['apply', `${rg.n} 중, ${md(rg.a[1])} 오후 6시까지`, '접수하기'] : ['edit:3', `${rg.n} ${S[rg.key].on ? md(S[rg.key].d) + ' ' + clock(S[rg.key].min) : md(rg.a[0]) + ' 오전 10:00'}`, S[rg.key].on ? '알람 켜짐' : '알람 꺼짐'];
     const cell = r => { const a = S.rd[r] || {}, ids = ROUND[r], c = ids.filter(x => x in a).length; return `${c}/${ids.length}`; };
-    const tiles = S.kind === 'w' ? [['exam', '60분', '실전 모의고사'], ['mix', '30개', '섞어 풀기'], ['sec:c', cell('c'), TT.c], ['sec:q', cell('q'), TT.q], ['sec:t', cell('t'), TT.t], ['notes', Object.keys(S.notes).length + '개', '오답노트']] : [['exam', '90분', '실기 모의고사'], ['mix', '20개', '섞어 풀기'], ['notes', Object.keys(S.notes).length + '개', '오답노트'], ['wmix', '30개', '필기 섞어 풀기']];
+    const tiles = sq ? [['sec:3', cell(3), TT[3]], ['sec:q', cell('q'), TT.q], ['notes', Object.keys(S.notes).length + '개', '오답노트'], ['exam', LIM[S.kind] / 60 + '분', S.kind === 'w' ? '실전 모의고사' : '실기 모의고사']] : S.kind === 'w' ? [['exam', '60분', '실전 모의고사'], ['mix', '30개', '섞어 풀기'], ['sec:c', cell('c'), TT.c], ['sec:q', cell('q'), TT.q], ['sec:t', cell('t'), TT.t], ['notes', Object.keys(S.notes).length + '개', '오답노트']] : [['exam', '90분', '실기 모의고사'], ['mix', '20개', '섞어 풀기'], ['notes', Object.keys(S.notes).length + '개', '오답노트'], ['wmix', '30개', '필기 섞어 풀기']];
     return `<main style="background:var(--pk);padding-top:22px;gap:16px"><div class="bar" style="align-items:flex-end"><h1 style="font-size:32px;line-height:1.12">프로그래밍<br>기능사 ${KIND[S.kind]}</h1><button data-a="view:set" style="text-align:right;flex:none"><b style="font-size:24px;line-height:1.2">${d > 0 ? d + '일 남음' : d ? '시험 끝남' : '오늘 시험'}</b><br><span class="r" style="font-size:14px;text-decoration:underline;text-underline-offset:3px">${md(S.date)}, 설정</span></button></div>
     ${l ? `<div style="background:var(--red);color:#fff;padding:12px 16px"><b>폰 잠김</b><br>${l.k === 'study' ? `${l.n}개 더 풀면 풀림` : `마지막 점수 ${l.s}점, ${l.need}점부터 풀림`}</div>` : ''}
     ${bar ? `<button data-a="${bar[0]}" class="bar" style="background:#FFD43B;padding:12px 16px;width:100%"><b style="flex:1;line-height:1.35">${bar[1]}</b><span style="flex:none;font-size:15px;text-decoration:underline;text-underline-offset:3px">${bar[2]}</span></button>` : ''}
-    <div style="background:#fff;padding:14px 16px 6px"><h2>오늘 할 일</h2>${plan.map((k, i) => `<button class="row" data-a="do:${k}" style="${i === plan.length - 1 ? 'border:0' : ''}"><span class="m ${st[k][0] ? 'o' : ''}" style="width:36px;height:22px"></span><b class="g" style="font-size:17px">${STEP[k]}</b><b>${st[k][1]}</b></button>`).join('')}<div class="track" style="height:10px;margin-bottom:10px"><div style="width:${Math.min(100, n / g * 100)}%"></div></div></div>
-    <button class="go" data-a="do:${next || 'q'}">${next ? STEP[next] + (next === 'q' ? `, ${Math.max(0, g - n)}개 남음` : '') : '오늘 끝, 더 풀기'}</button>
-    <div style="background:#fff;padding:16px;display:grid;gap:14px;clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,0 100%)">${SEC[S.kind].map(r => { const a = S.rd[r] || {}, ids = ROUND[r], c = ids.filter(x => x in a).length, ok = ids.filter(x => a[x]).length; return `<div style="display:grid;gap:6px"><div class="bar" style="min-height:44px"><b>${S.kind === 'w' ? r + '과목 ' : ''}${TT[r]}</b><button class="r" data-a="sec:${r}" style="flex:none;min-height:44px;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding-right:12px">${c === ids.length ? `${Math.round(ok / c * 100)}점, 다시` : c ? '이어서' : '시작'}</button></div>${marks(ids.map(x => a[x]), 13, 15)}</div>`; }).join('')}<p class="s" style="font-size:13px">검정 맞음, 빨강 틀림, 빈칸 안 푼 문제. 시험 범위대로 새로 만든 문제고, 기출은 아니다.</p></div>
+    <div style="background:#fff;padding:14px 16px 6px"><h2>오늘 할 일${sq ? `, SQL ${S.sq.n + (sd ? 0 : 1)}일차` : ''}</h2>${plan.map((k, i) => `<button class="row" data-a="do:${k}" style="${i === plan.length - 1 ? 'border:0' : ''}"><span class="m ${st[k][0] ? 'o' : ''}" style="width:36px;height:22px"></span><b class="g" style="font-size:17px">${STEP[k]}</b><b>${st[k][1]}</b></button>`).join('')}<div class="track" style="height:10px;margin-bottom:10px"><div style="width:${Math.min(100, n / g * 100)}%"></div></div></div>
+    <button class="go" data-a="${next ? 'do:' + next : sq && S.sq.n < S.wk ? 'les:' + S.sq.n : 'do:q'}">${next ? STEP[next] + (next === 'q' ? `, ${Math.max(0, g - n)}개 남음` : '') : sq && S.sq.n < S.wk ? '오늘 끝, 내일 것 미리 하기' : '오늘 끝, 더 풀기'}</button>
+    ${sq ? week() : `<div style="background:#fff;padding:16px;display:grid;gap:14px;clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,0 100%)">${SEC[S.kind].map(r => { const a = S.rd[r] || {}, ids = ROUND[r], c = ids.filter(x => x in a).length, ok = ids.filter(x => a[x]).length; return `<div style="display:grid;gap:6px"><div class="bar" style="min-height:44px"><b>${S.kind === 'w' ? r + '과목 ' : ''}${TT[r]}</b><button class="r" data-a="sec:${r}" style="flex:none;min-height:44px;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding-right:12px">${c === ids.length ? `${Math.round(ok / c * 100)}점, 다시` : c ? '이어서' : '시작'}</button></div>${marks(ids.map(x => a[x]), 13, 15)}</div>`; }).join('')}<p class="s" style="font-size:13px">검정 맞음, 빨강 틀림, 빈칸 안 푼 문제. 시험 범위대로 새로 만든 문제고, 기출은 아니다.</p></div>`}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5px;background:var(--ln);border:1.5px solid var(--ln)">${tiles.map(([a, b, c]) => `<button data-a="${a[3] === ':' ? a : 'mode:' + a}" style="background:#fff;padding:12px 14px"><b style="font-size:25px;line-height:1.2">${b}</b><br><span class="r" style="font-size:15px">${c}</span></button>`).join('')}</div></main>`;
   },
   quiz: () => {
@@ -198,8 +206,14 @@ const W = {
     + `<main style="gap:16px"><div style="display:flex;gap:12px"><div class="num">${z.i + 1}${g ? `<svg viewBox="0 0 80 80" role="img" aria-label="${yes ? '맞음' : '틀림'}"><path d="${yes ? 'M52 8C28 2 7 18 7 41c0 21 16 33 35 32 20-1 32-16 31-35C72 21 58 9 40 10' : 'M67 6C50 26 31 49 12 74'}"/></svg>` : ''}</div><div style="flex:1"><span class="r" style="font-size:14px">${src(q)}</span><h1 style="font-size:21px;line-height:1.4;letter-spacing:-.01em">${esc(q.q)}</h1></div></div>${q.t ? sheet(q.t) : ''}${code(q)}
     ${q.x ? `<div role="group" aria-label="보기">${opts(z, q).map((t, i) => { const c = g ? (t === q.a ? 'ok' : t === pk ? 'pk no' : '') : t === pk ? 'pk' : ''; return `<button class="opt ${c}" data-a="pick:${i}" aria-pressed="${t === pk}"><i>${i + 1}</i><span>${esc(t)}</span>${g && t === q.a ? '<b>정답</b>' : g && t === pk ? '<b>내 답</b>' : ''}</button>`; }).join('')}</div>`
       : `<div style="display:grid;gap:6px"><label for="ans" class="s">${q.s === 'c' ? '화면에 찍히는 그대로 쓰기' : q.s === 'q' ? 'SQL 말로 쓰기' : '답 쓰기'}</label><input id="ans" class="ans ${g ? yes ? 'ok' : 'no' : ''}" value="${esc(pk ?? '')}" ${g ? 'readonly' : ''} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">${g && !yes ? `<p style="font-size:19px">정답 <b style="color:#0B46B0">${esc(show(q))}</b></p>` : ''}${near1 ? '<p class="r" style="font-size:15px">띄어쓰기만 다름. 시험에서도 틀릴 수 있다.</p>' : ''}</div>`}
-    ${g ? `<div class="note" id="why"><b style="font-size:17px">${esc(q.k)}</b><p style="font-size:15px">${esc(q.w)}</p>${!yes ? '<p class="r" style="font-size:14px;margin-top:4px">오답노트에 넣음, 내일 다시 나옴</p>' : ''}</div>` : ''}</main>
+    ${g ? `<div class="note" id="why"><b style="font-size:17px">${esc(q.k)}</b><p style="font-size:15px">${esc(q.w)}</p>${q.ec ? `<div style="margin-top:8px">${code({ c: q.ec })}</div>` : ''}${!yes ? '<p class="r" style="font-size:14px;margin-top:4px">오답노트에 넣음, 내일 다시 나옴</p>' : ''}</div>` : ''}</main>
     <footer>${ex ? `<div style="display:grid;grid-template-columns:72px 1fr;gap:10px"><button class="go p" data-a="prev" ${z.i ? '' : 'disabled'}>앞</button>${z.i === n - 1 ? `<button class="go" data-a="submit">답안 내기 (<span id="cnt">${Object.keys(z.pick).length}</span> / ${n})</button>` : '<button class="go" data-a="fwd">다음</button>'}</div>` : `<button class="go" id="gr" data-a="grade" ${pk ? '' : 'disabled'}>${!pk ? wait(q) : !g ? '채점하기' : z.i === n - 1 ? '결과 보기' : '다음 문제'}</button>`}</footer>`;
+  },
+  term: ({ d, i }) => { // d 며칠째(0부터), i 몇 번째 용어
+    const [title, T] = DAYS[d], t = T[i], cur = d === S.sq.n, seen = cur ? S.sq.t : NT, end = i === NT - 1;
+    return top(`SQL ${d + 1}일차, ${title}`, `${i + 1} / ${NT}`, `<div class="ticks" style="grid-template-columns:repeat(${NT},1fr)" role="img" aria-label="용어 ${NT}개 중 ${i + 1}번째">${T.map((_, k) => `<span class="m ${k < seen ? 'o' : ''} ${k === i ? 'n' : ''}"></span>`).join('')}</div>`)
+    + `<main style="gap:16px"><div><h1 style="font-size:${t.w.length > 9 ? 36 : 50}px;line-height:1.15;letter-spacing:-.03em;overflow-wrap:anywhere">${esc(t.w)}</h1><span class="r" style="font-size:16px">${esc(t.r)}</span></div><p style="font-size:21px;font-weight:700;line-height:1.4">${esc(t.m)}</p>${code(t)}<p class="note" style="padding:12px 16px">${esc(t.y)}</p>${t.o ? sheet(t.o[1], t.o[0]) : ''}<details><summary style="min-height:44px;line-height:44px;cursor:pointer;font-weight:700">원래 표 보기</summary><div style="display:grid;gap:12px">${sheet(['학생', '수강'].slice(0, t.t || 1).map(n => [n, TB[n]]))}</div></details></main>
+    <footer><div style="display:grid;grid-template-columns:72px 1fr;gap:10px"><button class="go p" data-a="tprev" ${i ? '' : 'disabled'}>앞</button><button class="go" data-a="tnext">${!end ? '외웠음, 다음' : cur && S.sq.e >= NE ? '용어 끝' : '외웠음, 문제 풀기'}</button></div></footer>`;
   },
   ask: () => { const n = S.z.ids.length - Object.keys(S.z.pick).length; return top('답안 내기') + `<main><h1>${n ? `${n}문제를 안 풀었음` : '다 풀었음'}</h1><p>내면 바로 채점하고 고칠 수 없다.</p></main><footer><button class="go" data-a="finish">채점하기</button><button class="go p" data-a="back">더 풀기</button></footer>`; },
   result: r => {
@@ -220,20 +234,27 @@ const W = {
   },
   set: () => {
     const l = lock();
-    return top('설정') + (l ? `<main><h1>잠긴 동안은 못 바꿈</h1><p>${l.k === 'study' ? `${l.n}개를 더 풀면` : `모의고사에서 ${l.need}점을 넘으면`} 바꿀 수 있다.</p></main><footer><button class="go" data-a="${l.k === 'study' ? 'do:q' : 'mode:exam'}">${l.k === 'study' ? '풀러 가기' : '모의고사 보기'}</button></footer>` : `<main style="gap:0;padding-top:6px">${[['0', '시험', KIND[S.kind]], ['1', '시험 날짜', md(S.date)], ['2', '하루 루틴', `${clock(S.study)}, ${goal()}문제`], ['3', '알람', ''], ['4', '폰 잠금 규칙', ''], ['5', '폰 권한', '']].map(([i, n, v]) => `<button class="row" data-a="edit:${i}"><b class="g" style="font-size:17px">${n}</b><span class="r">${v}</span></button>`).join('')}<h2 style="margin:26px 0 4px">미리 보기</h2>${[['ring:apply', '필기 접수 알람'], ['ring:apply2', '실기 접수 알람'], ['ring:study', '공부 알람'], ['ring:eve', '시험 전날 알람'], ['lock:study', '공부 시간 잠금'], ['lock:score', '점수 잠금']].map(([a, n]) => `<button class="row" data-a="${a}"><b class="g" style="font-size:17px">${n}</b><span class="r">보기</span></button>`).join('')}</main>`);
+    return top('설정') + (l ? `<main><h1>잠긴 동안은 못 바꿈</h1><p>${l.k === 'study' ? `${l.n}개를 더 풀면` : `모의고사에서 ${l.need}점을 넘으면`} 바꿀 수 있다.</p></main><footer><button class="go" data-a="${l.k === 'study' ? sqOn() ? S.sq.t < NT ? 'do:t' : 'do:e' : 'do:q' : 'mode:exam'}">${l.k === 'study' ? '풀러 가기' : '모의고사 보기'}</button></footer>` : `<main style="gap:0;padding-top:6px">${[['0', '시험', KIND[S.kind]], ['1', '시험 날짜', md(S.date)], ['2', '하루 루틴', `${clock(S.study)}, ${sqOn() ? 'SQL' : goal() + '문제'}`], ['3', '알람', ''], ['4', '폰 잠금 규칙', ''], ['5', '폰 권한', '']].map(([i, n, v]) => `<button class="row" data-a="edit:${i}"><b class="g" style="font-size:17px">${n}</b><span class="r">${v}</span></button>`).join('')}<h2 style="margin:26px 0 4px">미리 보기</h2>${[['ring:apply', '필기 접수 알람'], ['ring:apply2', '실기 접수 알람'], ['ring:study', '공부 알람'], ['ring:eve', '시험 전날 알람'], ['lock:study', '공부 시간 잠금'], ['lock:score', '점수 잠금']].map(([a, n]) => `<button class="row" data-a="${a}"><b class="g" style="font-size:17px">${n}</b><span class="r">보기</span></button>`).join('')}</main>`);
   },
   ring: k => {
     const rd = RD[near(S.date)[0]], ap = (n, r, o) => ['#C5163F', '#fff', '#F4A9BA', o.d, o.min, n + ' 접수 시작', `큐넷에서 ${n}를 접수할 시간. ${md(r.a[1])} 오후 6시에 닫힌다. 가까운 시험장은 빨리 찰 수 있다.`, '접수하러 가기'];
-    const [bg, ink, sh, dt, m, t, b, go1] = k === 'apply' ? ap('필기', rd.w, S.apply) : k === 'apply2' ? ap('실기', rd.p, S.apply2) : { study: ['#17131A', '#FBDDE4', '#D98BA0', today(), S.study, '공부 시간', `오늘은 ${goal()}문제. 다 풀 때까지 다른 앱은 잠긴다.`, '풀러 가기'], eve: ['#FFD43B', '#17131A', '#9A7A00', add(S.date, -1), S.eve.min, '내일이 시험', `신분증, ${S.kind === 'p' ? '검은 볼펜, ' : ''}시험장 위치, 시작 시간을 확인하고 일찍 자기. 내일은 폰을 잠그지 않는다.`, '확인했음'] }[k];
+    const [bg, ink, sh, dt, m, t, b, go1] = k === 'apply' ? ap('필기', rd.w, S.apply) : k === 'apply2' ? ap('실기', rd.p, S.apply2) : { study: ['#17131A', '#FBDDE4', '#D98BA0', today(), S.study, '공부 시간', `오늘은 ${sqOn() ? `SQL ${S.sq.n + (sqToday() ? 0 : 1)}일차, 용어 ${NT}개와 문제 ${NE}개` : goal() + '문제'}. 다 할 때까지 다른 앱은 잠긴다.`, '풀러 가기'], eve: ['#FFD43B', '#17131A', '#9A7A00', add(S.date, -1), S.eve.min, '내일이 시험', `신분증, ${S.kind === 'p' ? '검은 볼펜, ' : ''}시험장 위치, 시작 시간을 확인하고 일찍 자기. 내일은 폰을 잠그지 않는다.`, '확인했음'] }[k];
     return `<div class="full" style="background:${bg};color:${ink}"><b style="font-size:18px">${md(dt)}</b><span class="big">${clock(m).slice(3)}</span><div style="flex:1;display:grid;place-items:center;min-height:200px"><svg aria-hidden="true" viewBox="0 0 200 200" style="width:220px;overflow:visible"><g class="bell"><path d="M80 158h40v18H80z" fill="${sh}"/><path d="M100 22c-34 0-52 24-52 56 0 44-10 58-22 70h148c-12-12-22-26-22-70 0-32-18-56-52-56z" fill="${ink}"/><path d="M100 22c34 0 52 24 52 56 0 44 10 58 22 70h-46c6-18 8-40 6-72-1-26-12-46-34-54z" fill="${sh}"/><path d="M90 8h20v18H90z" fill="${ink}"/></g></svg></div><h1>${t}</h1><p style="font-size:17px">${b}</p><button class="go" style="background:${ink};color:${bg}" data-a="ringgo:${k}">${go1}</button><button class="go" style="background:none;border:2px solid ${ink};color:${ink};min-height:52px;font-size:17px" data-a="back">${k === 'study' ? 5 : 10}분 뒤 다시</button></div>`;
   },
   lockv: k => {
     const st = k === 'study', g = goal(), n = st ? Math.max(1, g - done()) : 0, nd = PASS + (left() <= 3 ? 5 : -10), s = Math.min(last()?.s ?? 40, nd - 2), bn = "border:2px solid #fff;background:none;color:#fff";
-    return `<div class="full" style="background:#17131A;color:#fff;gap:24px"><div><b style="color:#F7B3C3;font-size:17px">${st ? '공부 시간' : `시험 ${left()}일 전`}</b><h1 style="font-size:44px;line-height:1.15;margin-top:6px">${st ? `${n}문제 남음` : '점수가 낮아서 잠김'}</h1></div>${st ? `<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:10px 6px">${Array.from({ length: g }, (_, i) => `<span style="height:20px;border:2px solid #F7B3C3;background:${i < g - n ? '#F7B3C3' : 'none'}"></span>`).join('')}</div><p style="font-size:18px">다 풀면 바로 풀린다.</p>` : `<div><b style="font-size:104px;line-height:.9;letter-spacing:-.05em">${s}</b><b style="font-size:18px"> 점</b><div style="position:relative;height:34px;background:#3A3239;margin:22px 0 14px"><div style="width:${s}%;height:34px;background:#F7B3C3"></div><span style="position:absolute;left:${nd}%;top:-8px;width:4px;height:50px;background:#FFD43B"></span></div><b style="color:#FFD43B;font-size:18px">${nd}점부터 풀림</b></div>`}<div style="margin-top:auto;display:grid;gap:12px"><button class="go p" data-a="lockgo:${k}">${st ? '이어서 풀기' : '모의고사 보기'}</button><div class="two"><button class="go" style="${bn}" data-a="back">전화</button><button class="go" style="${bn}" data-a="back">긴급 해제</button></div><p style="text-align:center;font-size:15px;color:#D5C8CE">긴급 해제는 하루 1번, 10분 (미리 보기)</p></div></div>`;
+    return `<div class="full" style="background:#17131A;color:#fff;gap:24px"><div><b style="color:#F7B3C3;font-size:17px">${st ? '공부 시간' + (sqOn() ? ', SQL' : '') : `시험 ${left()}일 전`}</b><h1 style="font-size:44px;line-height:1.15;margin-top:6px">${st ? `${n}개 남음` : '점수가 낮아서 잠김'}</h1></div>${st ? `<div style="display:grid;grid-template-columns:repeat(10,1fr);gap:10px 6px">${Array.from({ length: g }, (_, i) => `<span style="height:20px;border:2px solid #F7B3C3;background:${i < g - n ? '#F7B3C3' : 'none'}"></span>`).join('')}</div><p style="font-size:18px">다 풀면 바로 풀린다.</p>` : `<div><b style="font-size:104px;line-height:.9;letter-spacing:-.05em">${s}</b><b style="font-size:18px"> 점</b><div style="position:relative;height:34px;background:#3A3239;margin:22px 0 14px"><div style="width:${s}%;height:34px;background:#F7B3C3"></div><span style="position:absolute;left:${nd}%;top:-8px;width:4px;height:50px;background:#FFD43B"></span></div><b style="color:#FFD43B;font-size:18px">${nd}점부터 풀림</b></div>`}<div style="margin-top:auto;display:grid;gap:12px"><button class="go p" data-a="lockgo:${k}">${st ? '이어서 풀기' : '모의고사 보기'}</button><div class="two"><button class="go" style="${bn}" data-a="back">전화</button><button class="go" style="${bn}" data-a="back">긴급 해제</button></div><p style="text-align:center;font-size:15px;color:#D5C8CE">긴급 해제는 하루 1번, 10분 (미리 보기)</p></div></div>`;
   }
 };
+const week = () => { // SQL 기간 홈: 날마다 윗줄 용어 8칸, 아랫줄 문제 16칸
+  const sd = sqToday();
+  return `<div style="background:#fff;padding:16px;display:grid;gap:14px;clip-path:polygon(0 0,calc(100% - 24px) 0,100% 24px,100% 100%,0 100%)">${DAYS.slice(0, Math.max(S.wk, S.sq.n)).map(([title], d) => {
+    const cur = d === S.sq.n, a = S.rd['L' + (d + 1)] || {}, t = d < S.sq.n ? NT : cur ? S.sq.t : 0, q = LES[d].map(x => a[x]), began = t || q.some(x => x != null);
+    return `<div style="display:grid;gap:6px"><div class="bar" style="min-height:44px"><b>${d + 1}일차 ${title}</b>${d <= S.sq.n ? `<button class="r" data-a="les:${d}" style="flex:none;min-height:44px;font-size:15px;font-weight:700;text-decoration:underline;text-underline-offset:3px;padding-right:12px">${!cur ? '다시 보기' : began ? '이어서' : sd ? '미리 하기' : '시작'}</button>` : `<span class="s" style="flex:none;padding-right:12px">${md(add(today(), d - S.sq.n + (sd ? 1 : 0)))}</span>`}</div>${marks(Array.from({ length: NT }, (_, i) => i < t ? 1 : null), 13, 16)}${marks(q, 13, 16)}</div>`;
+  }).join('')}<p class="s" style="font-size:13px">윗줄 용어, 아랫줄 문제. 검정 맞음, 빨강 틀림.${S.wk > S.sq.n || sd ? ` 문제 풀이는 ${md(sqEnd())}부터.` : ''}</p></div>`;
+};
 const wait = q => q.x ? '답을 골라 칠하기' : '답을 써 넣기';
-const keyRow = (q, n) => `<details style="border-bottom:1.5px solid #F6CBD5"><summary style="padding:13px 0;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none"><b style="flex:1;font-size:17px;line-height:1.35">${esc(q.k)}</b><span class="r" style="flex:none;font-size:14px">${n ? n.due <= today() ? '오늘' : `${gap(today(), n.due)}일 뒤` : q.p ? '실기' : q.s + '과목'}</span></summary><div class="note" style="margin-bottom:14px;font-size:15px;display:grid;gap:8px"><p>${esc(q.q)}</p>${q.t ? sheet(q.t) : ''}${code(q)}<p>정답 <b>${esc(show(q))}</b></p><p>${esc(q.w)}</p></div></details>`;
+const keyRow = (q, n) => `<details style="border-bottom:1.5px solid #F6CBD5"><summary style="padding:13px 0;cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none"><b style="flex:1;font-size:17px;line-height:1.35">${esc(q.k)}</b><span class="r" style="flex:none;font-size:14px">${n ? n.due <= today() ? '오늘' : `${gap(today(), n.due)}일 뒤` : q.p ? '실기' : q.day ? 'SQL' : q.s + '과목'}</span></summary><div class="note" style="margin-bottom:14px;font-size:15px;display:grid;gap:8px"><p>${esc(q.q)}</p>${q.t ? sheet(q.t) : ''}${code(q)}<p>정답 <b>${esc(show(q))}</b></p><p>${esc(q.w)}</p>${code({ c: q.ec })}</div></details>`;
 
 // ---------- 문제 풀기 ----------
 const start = (title, ids, o = {}) => { S.z = { title, ids, i: 0, pick: {}, log: [], g: 0, seed: String(Math.random()), mode: 'learn', ...o }; save(); go('quiz'); };
@@ -250,6 +271,12 @@ const round = r => { // 한 번에 30개씩, 안 푼 것부터
 const exam = () => {
   const k = S.kind, pk = (s, n) => shuffle(ROUND[s]).slice(0, n);
   start(k === 'w' ? '실전 모의고사' : '실기 모의고사', k === 'w' ? SEC.w.flatMap(s => pk(s, SUB[s][2])) : [...pk('c', 9), ...pk('q', 5), ...pk('t', 6)], { mode: 'exam', t0: Date.now(), k });
+};
+const again = d => start(`SQL ${d + 1}일차 다시`, shuffle(LES[d]));
+const lesson = d => { // 그날 문제 16개 가운데 안 푼 것부터
+  if (S.z?.sql === d + 1) return go('quiz');
+  const k = 'L' + (d + 1); S.rd[k] = S.rd[k] || {}; const ids = LES[d].filter(x => !(x in S.rd[k]));
+  start(`SQL ${d + 1}일차 문제`, ids, { round: k, sql: d + 1 });
 };
 const mix = (k, n) => start('섞어 풀기', shuffle(POOL[k]).slice(0, n));
 const tick = () => { const s = Math.max(0, LIM[S.z.k] - Math.floor((Date.now() - S.z.t0) / 1000)); return `${Math.floor(s / 60)}:${p2(s % 60)}`; };
@@ -277,21 +304,31 @@ const ACT = {
   date: d => { setDate(d); draw(); }, rd: i => { setDate(best(+i)); mon = null; draw(); },
   mon: n => { const b = day(mon || S.date || recommend()); mon = iso(new Date(b.getFullYear(), b.getMonth() + +n, 1, 12)); if (mon.slice(0, 7) < today().slice(0, 7)) mon = today(); draw(); },
   hour: h => { S.study = h * 60; draw(); }, goal: (k, n) => { S[k] = +n; draw(); },
-  step: (k, d) => { const [by, lo, hi] = { wake: [30, 0, 720], study: [10, 0, 1430], len: [10, 20, 300] }[k]; S[k] = Math.min(hi, Math.max(lo, S[k] + by * d)); draw(); },
+  step: (k, d) => { const [by, lo, hi] = { wake: [30, 0, 720], study: [10, 0, 1430], len: [10, 20, 300], wk: [1, 0, 7] }[k]; S[k] = Math.min(hi, Math.max(lo, S[k] + by * d)); draw(); },
   pt: k => { pt = +k; draw(); }, up: n => { const p = S.plan[pt]; [p[n - 1], p[n]] = [p[n], p[n - 1]]; draw(); },
   flip: k => { if (k === 'study') S.stOn = +!S.stOn; else S[k].on = +!S[k].on; draw(); },
   al: (k, d) => { const f = m => (m + +d + 1440) % 1440; if (k === 'study') S.study = f(S.study); else S[k].min = f(S[k].min); draw(); },
   ad: (k, d) => setAd(k, add(S[k].d, +d)),
   perm: k => N ? N.ask(k) : toast('폰 앱에서만 켤 수 있음'),
   apply: () => N ? N.apply() : Object.assign(document.createElement('a'), { href: 'https://www.q-net.or.kr', target: '_blank', rel: 'noopener' }).click(),
-  do: k => k === 'r' ? due().length ? ACT.review() : go('notes') : k === 'k' ? go('study') : S.z?.round && SEC[S.kind].includes(isNaN(S.z.round) ? S.z.round : +S.z.round) ? go('quiz') : (r => r ? round(r) : mix(S.kind, 30))(ORDER[S.kind].find(r => ROUND[r].some(x => !(x in (S.rd[r] || {}))))),
+  do: k => k === 'r' ? due().length ? ACT.review() : go('notes') : k === 'k' ? go('study') : k === 't' ? ACT.les(S.sq.n - (sqToday() ? 1 : 0)) : k === 'e' ? sqToday() ? again(S.sq.n - 1) : lesson(S.sq.n) : S.z?.round && SEC[S.kind].includes(isNaN(S.z.round) ? S.z.round : +S.z.round) ? go('quiz') : (r => r ? round(r) : mix(S.kind, 30))(ORDER[S.kind].find(r => ROUND[r].some(x => !(x in (S.rd[r] || {}))))),
+  // 오늘 것은 하던 데부터, 끝낸 날은 용어를 처음부터 다시
+  les: d => { d = +d; if (d !== S.sq.n) return go('term', { d, i: 0 }); S.sq.t < NT ? go('term', { d, i: S.sq.t }) : lesson(d); },
+  tprev: () => go('term', { d: A.d, i: A.i - 1 }),
+  tnext: () => {
+    const { d, i } = A, cur = d === S.sq.n, was = done() < goal(); let fin = false;
+    if (cur && S.sq.t < i + 1) { S.sq.t = i + 1; fin = sqCheck(); save(); }
+    if (i < NT - 1) return go('term', { d, i: i + 1 });
+    if (fin) { if (was) toast(`SQL ${S.sq.n}일차 끝, 잠금 풀림`); return ACT.home(); }
+    trail = []; V = 'home'; A = null; cur ? lesson(d) : again(d);
+  },
   sec: r => S.z?.round === String(r) ? go('quiz') : round(r),
   mode: m => ({ exam: () => S.z?.mode === 'exam' && S.z.k === S.kind ? go('quiz') : exam(), mix: () => mix(S.kind, S.kind === 'w' ? 30 : 20), wmix: () => mix('w', 30), notes: () => go('notes', 'all') })[m](),
   pick: i => { const z = S.z; if (z.mode !== 'exam' && z.g) return; z.pick[z.i] = opts(z, Q[z.ids[z.i]])[i]; save(); draw(); },
   prev: () => { S.z.i--; save(); draw(); $('main').scrollTop = 0; }, fwd: () => { S.z.i++; save(); draw(); $('main').scrollTop = 0; }, submit: () => go('ask'), finish,
   grade: () => {
     const z = S.z, q = Q[z.ids[z.i]]; if (!z.pick[z.i]) return;
-    if (!z.g) { const was = done() < goal(), ok = right(q, z.pick[z.i]) ? 1 : 0; z.g = 1; z.log[z.i] = ok; if (z.round) S.rd[z.round][q.id] = ok; record(q.id, ok); save(); draw(); $('#why')?.scrollIntoView({ block: 'nearest' }); if (was && done() >= goal()) toast(`오늘 ${goal()}문제 끝, 잠금 풀림`); return; }
+    if (!z.g) { const was = done() < goal(), ok = right(q, z.pick[z.i]) ? 1 : 0; z.g = 1; z.log[z.i] = ok; if (z.round) S.rd[z.round][q.id] = ok; if (z.sql === S.sq.n + 1) { S.sq.e = Math.min(NE, S.sq.e + 1); sqCheck(); } record(q.id, ok); save(); draw(); $('#why')?.scrollIntoView({ block: 'nearest' }); if (was && done() >= goal()) toast(sqOn() ? `SQL ${S.sq.n}일차 끝, 잠금 풀림` : `오늘 ${goal()}문제 끝, 잠금 풀림`); return; }
     if (z.i === z.ids.length - 1) return end(false);
     z.i++; z.g = 0; save(); draw(); $('main').scrollTop = 0;
   },
@@ -299,16 +336,17 @@ const ACT = {
   tab: k => go('notes', k, true), review: () => { const t = due(); start('오답 다시 풀기', shuffle(t.length ? t : Object.keys(S.notes).filter(k => Q[k]))); },
   studied: () => { D().k = 1; save(); toast('오늘 외우기 끝'); ACT.home(); },
   ring: k => N ? N.ring(k) : go('ring', k), lock: k => N ? N.lock(k) : go('lockv', k),
-  ringgo: k => k.startsWith('apply') ? ACT.apply() : k === 'study' ? ACT.do('q') : back(), lockgo: k => k === 'study' ? ACT.do('q') : ACT.mode('exam')
+  ringgo: k => k.startsWith('apply') ? ACT.apply() : k === 'study' ? today1() : back(), lockgo: k => k === 'study' ? today1() : ACT.mode('exam')
 };
 const setAd = (k, d) => { if (d < today()) d = today(); S[k].d = d; S[k].own = 1; draw(); };
 const back = window.back = () => {
   if (V === 'setup' && !S.ready) { if (!A) return false; go('setup', A - 1, true); return true; }
   if (!trail.length) { if (V === 'home') return false; V = 'home'; A = null; } else [V, A] = trail.pop();
-  if (V === 'quiz' && !S.z || V === 'result' && !A || V === 'ask') { V = 'home'; A = null; }
+  if (V === 'term' && A.d > S.sq.n || V === 'quiz' && !S.z || V === 'result' && !A || V === 'ask') { V = 'home'; A = null; }
   save(); draw(); return true;
 };
-window.jump = v => { trail = []; V = 'home'; A = null; if (!S.ready) return draw(); v === 'study' ? ACT.do('q') : v === 'score' ? ACT.lockgo('score') : draw(); };
+const today1 = () => ACT.do(!sqOn() ? 'q' : S.sq.t < NT && !sqToday() ? 't' : 'e');
+window.jump = v => { trail = []; V = 'home'; A = null; if (!S.ready) return draw(); v === 'study' ? today1() : v === 'score' ? ACT.lockgo('score') : draw(); };
 window.refresh = () => { if (V === 'home' || V === 'set' || V === 'setup' && A === 5) draw(); };
 app.addEventListener('click', e => {
   if (e.target.matches('.al input')) { try { e.target.showPicker(); } catch (x) {} return; }
