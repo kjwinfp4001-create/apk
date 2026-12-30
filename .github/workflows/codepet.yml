@@ -7,6 +7,7 @@ on:
 jobs:
   exe:
     runs-on: windows-latest
+    permissions: { contents: write }
     env: { PYTHONUTF8: "1" }
     steps:
       - uses: actions/checkout@v4
@@ -28,3 +29,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: codepet-wintest, path: wintest }
+      - name: 받아 갈 임시 가지에 올리기 (받은 뒤 지움)
+        if: always()
+        shell: bash
+        run: |
+          mkdir out && cp dist/CodePet.exe out/ && cp wintest/*.png out/ && cd out
+          git init -q -b codepet-out && git add -A
+          git -c user.name=codepet -c user.email=codepet@users.noreply.github.com commit -qm "빌드 결과"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" codepet-out
