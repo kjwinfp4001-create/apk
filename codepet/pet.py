@@ -135,7 +135,7 @@ class Pet:
         self.root = r = tk.Tk()
         r.withdraw()
         r.title("CodePet")
-        self.S = max(1.0, r.winfo_fpixels("1i") / 96)
+        self.S = float(os.environ.get("CODEPET_SCALE") or max(1.0, r.winfo_fpixels("1i") / 96))
         self.data = {"step": 0, "path": "", "x": None, "y": None, "done": [], "open": True}
         try:
             self.data.update(json.load(open(SAVE, encoding="utf-8")))
@@ -181,7 +181,7 @@ class Pet:
         self.f_body = (body, px(14))
         self.f_bold = (body, px(14), "bold")
         self.f_small = (body, px(12))
-        self.f_code = (code, px(14))
+        self.f_code = (code, px(13))
 
     def px(self, n):
         return int(round(n * self.S))
@@ -292,7 +292,7 @@ class Pet:
         b.overrideredirect(True)
         b.attributes("-topmost", True)
         b.configure(bg="#050b18")
-        self.bw = self.px(470)
+        self.bw = self.px(560)
         outer = tk.Frame(b, bg=TEAL)
         outer.pack(fill="both", expand=True, padx=self.px(3), pady=self.px(3))
         inn = tk.Frame(outer, bg=BG)
@@ -343,7 +343,7 @@ class Pet:
         T("bad", foreground=RED)
         T("good", foreground=GREEN)
         foot = self.foot = tk.Frame(inn, bg=BG)
-        foot.pack(fill="x", padx=p, pady=self.px(12))
+        foot.pack(side="bottom", fill="x", padx=p, pady=self.px(12), before=body)
         self.btns = {}
         for k, t, f in (("prev", "이전", self.prev), ("copy", "예시 복사", self.copy_example), ("run", "실행", self.run_game), ("hide", "숨기기", lambda: self.show_bubble(False)), ("next", "다음", self.next)):
             self.btns[k] = self.button(foot, t, f)
@@ -380,8 +380,11 @@ class Pet:
     def show_bubble(self, on):
         self.data["open"] = bool(on)
         if on:
+            if not self.b.winfo_viewable():
+                self.b.geometry(f"{self.bw}x{self.px(300)}+-9000+-9000")
+                self.b.deiconify()
+                self.b.update_idletasks()
             self.render()
-            self.b.deiconify()
             self.b.lift()
         else:
             self.b.withdraw()
@@ -408,7 +411,7 @@ class Pet:
 
     def code(self, s, tx=None):
         tx = tx or self.tx
-        for ln in s.split("\n"):
+        for ln in re.sub(r" {2,}#", "  #", s).split("\n"):
             k = ln.find("#")
             tx.insert("end", ln if k < 0 else ln[:k], ("code",))
             if k >= 0:
@@ -477,8 +480,10 @@ class Pet:
             self.btns["next"].pack(side="right")
         self.fit()
 
-    def fit(self):
-        """내용 길이에 맞게 말풍선 높이 정하기 (화면의 78%까지)"""
+    def fit(self, again=True):
+        """내용 길이에 맞게 말풍선 높이 정하기 (화면의 78%까지). 안에 든 버튼 크기는 한 번 그려진 뒤에야 나와서 두 번 잰다"""
+        if not self.data["open"]:
+            return
         x, y = self.data["x"], self.data["y"]
         l, t, r, b = work_area(x + self.pw // 2, y + self.ph // 2, self.root)
         maxh = int((b - t) * 0.78)
@@ -492,6 +497,8 @@ class Pet:
         self.bh = max(self.px(240), min(maxh, need + other + self.px(6)))
         self.place()
         self.tx.yview_moveto(0)
+        if again:
+            self.root.after(30, lambda: self.fit(False))
 
     def draw_status(self, prep, end):
         for w in self.st.winfo_children():

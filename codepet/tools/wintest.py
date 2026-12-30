@@ -56,7 +56,10 @@ click(s["x"] + 70, s["y"] + 90)
 if not state()["open"]: bad.append("클릭해도 안 나옴")
 w.SetCursorPos(s["x"] + 70, s["y"] + 90); w.mouse_event(8, 0, 0, 0, 0); w.mouse_event(16, 0, 0, 0, 0); time.sleep(1.5); shot("7_메뉴")
 stop(p)
-for n in (7, 12, 32, 36):
+env["CODEPET_SCALE"] = "1.5"
+p = start(12, A); shot("8_배율150"); stop(p)
+del env["CODEPET_SCALE"]
+for n in (7, 12, 31, 39, 46):
     p = start(n, A); shot(f"8_단계{n}"); stop(p)
 print("문제:", bad)
 sys.exit(1 if bad else 0)

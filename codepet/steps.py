@@ -755,7 +755,7 @@ STEPS = [
     # ===== 3. 장애물·주파수 생성
     S(2, "장애물 나오게",
       ["`[]`는 목록. `append`로 뒤에 하나씩 넣음.", "`{}`는 이름표 붙은 묶음. 종류와 자리를 같이 담기 좋음.", "`random.choice([...])`는 하나를 랜덤으로 뽑음."],
-      "import random                                # 맨 위\nstars = []                                   # while 위\nstar_time = 0\n\nif now - star_time >= 4000:                  # while 안\n    star_time = now\n    y = random.choice([100, 200])\n    stars.append({\"kind\": \"gold\", \"rect\": pygame.Rect(900, y, 20, 20)})", "4초마다 별이 하나씩 목록에 들어감.",
+      "import random                                # 맨 위\nstars = []                                   # while 위\nstar_time = 0\n\nif now - star_time >= 4000:                  # while 안\n    star_time = now\n    y = random.choice([100, 200])\n    rect = pygame.Rect(900, y, 20, 20)\n    stars.append({\"kind\": \"gold\", \"rect\": rect})", "4초마다 별이 하나씩 목록에 들어감.",
       ["`obstacles` 빈 목록, `spawn_time` 0 만들기", "1500마다 작살 하나 넣기", "`\"kind\"`는 `\"harpoon\"`", "`\"rect\"`는 왼쪽 1280, 위 380 또는 580, 가로 120, 세로 30"],
       ["아직 안 보임", "`print(len(obstacles))`를 넣어 보면 숫자가 늘어남"], "장애물 랜덤 생성", s_spawn),
     S(2, "장애물 움직이기",
@@ -804,7 +804,7 @@ STEPS = [
     # ===== 5. 체력·점수·게임오버
     S(4, "점수 글씨",
       ["글씨는 그림으로 바꿔서 붙임.", "`render(글자, True, 색)`이 글자 그림을 만듦.", "`f\"...{변수}\"`는 글자 사이에 변수 값을 끼움.", "`\"malgungothic\"`은 한글이 되는 글꼴(맑은 고딕)."],
-      "font = pygame.font.SysFont(\"malgungothic\", 20)               # while 위\n\ntext = font.render(f\"돈 {money}원\", True, (255, 255, 0))     # while 안\nscreen.blit(text, (300, 10))", "노란 글씨로 돈이 보임.",
+      "# while 위\nfont = pygame.font.SysFont(\"malgungothic\", 20)\n\n# while 안\ntext = font.render(f\"돈 {money}원\", True, (255, 255, 0))\nscreen.blit(text, (300, 10))", "노란 글씨로 돈이 보임.",
       ["`font` 만들기, 크기 40", "`점수 ...` 글씨를 흰색으로", "오른쪽 위 (1040, 20)에 붙이기"],
       ["오른쪽 위에 점수가 보이고 먹을 때마다 오름"], "점수 표시", s_score),
     S(4, "체력 표시",
@@ -854,7 +854,7 @@ STEPS = [
       ["밝아지고 2초 뒤 클리어 글씨"], "1스테이지 클리어 화면", s_clear),
     S(4, "타이틀",
       ["처음 상태를 타이틀로 바꾸면 됨.", "엔터 키는 `pygame.K_RETURN`."],
-      "mode = \"menu\"                                    # while 위\n\nif mode == \"menu\" and event.key == pygame.K_m:   # KEYDOWN 안\n    mode = \"shop\"\n\nif mode == \"menu\":                               # while 안\n    screen.blit(font.render(\"M을 눌러\", True, (255, 255, 0)), (100, 100))", "켜면 메뉴가 먼저 나오고 M을 누르면 상점.",
+      "mode = \"menu\"                                    # while 위\n\nif mode == \"menu\" and event.key == pygame.K_m:   # KEYDOWN 안\n    mode = \"shop\"\n\nif mode == \"menu\":                               # while 안\n    text = font.render(\"M을 눌러\", True, (255, 255, 0))\n    screen.blit(text, (100, 100))", "켜면 메뉴가 먼저 나오고 M을 누르면 상점.",
       ["`state` 처음 값을 `\"title\"`로", "타이틀 화면에 게임 이름과 `엔터` 글씨", "엔터를 누르면 `\"select\"`로"],
       ["켜면 게임 이름이 나옴", "엔터를 누르면 아직 멈춘 화면 (다음 단계에서 만듦)"], "타이틀 화면", s_title),
     S(4, "난이도 선택",
@@ -864,14 +864,14 @@ STEPS = [
       ["1, 2, 3을 고르는 화면", "어려움은 확실히 빠름"], "난이도 3단계 선택", s_level),
     S(4, "새우 대사",
       ["대사를 목록에 담고 번호를 하나씩 올림.", "`len(목록)`은 몇 개인지.", "번호가 개수 이상이면 대사가 끝난 것."],
-      "words = [\"안녕\", \"잘 가\"]              # while 위\npage = 0\n\npage = page + 1                        # 키를 눌렀을 때\nif page >= len(words):\n    mode = \"fight\"\n\nif mode == \"talk\":                     # while 안\n    screen.blit(font.render(words[page], True, (255, 255, 0)), (50, 200))", "누를 때마다 다음 말, 끝나면 싸움 시작.",
+      "words = [\"안녕\", \"잘 가\"]              # while 위\npage = 0\n\npage = page + 1                        # 키를 눌렀을 때\nif page >= len(words):\n    mode = \"fight\"\n\nif mode == \"talk\":                     # while 안\n    text = font.render(words[page], True, (255, 255, 0))\n    screen.blit(text, (50, 200))", "누를 때마다 다음 말, 끝나면 싸움 시작.",
       ["`lines`에 52Hz 고래 이야기 3줄 정도, `line`은 0", "`\"story\"`에서 엔터를 누르면 다음 대사 (`elif`로 잇기)", "끝나면 `\"play\"`로", "`\"story\"` 화면에 새우 네모와 대사 그리기"],
       ["엔터로 대사가 넘어가고 끝나면 게임 시작"], "새우 대사 화면", s_story),
 
     # ===== 6. 배경·스프라이트
     S(5, "배경 그림",
       ["`image.load`는 그림을 불러옴. 한 번만 하면 되니 `while` 위.", "`.convert()`를 붙이면 빨리 그려짐. 투명한 그림은 `.convert_alpha()`.", "`blit(그림, (왼쪽, 위))`로 붙임."],
-      "cat = pygame.image.load(\"images/cat.png\").convert_alpha()   # while 위\nscreen.blit(cat, (100, 50))                                  # while 안", "고양이가 왼쪽 100, 위 50에 나옴.",
+      "# while 위\ncat = pygame.image.load(\"images/cat.png\").convert_alpha()\n\n# while 안\nscreen.blit(cat, (100, 50))", "고양이가 왼쪽 100, 위 50에 나옴.",
       ["`images/bg.png`를 `bg`에 불러오기", "`\"play\"`의 `screen.fill` 자리에 배경을 (0, 0)에 붙이기", "다른 화면도 바꾸고 싶으면 똑같이"],
       ["바다 그림이 보임", "네모들이 그림 앞에 있음"], "배경 그림 적용", s_bg, [("images/bg.png", "1280×720, 양 끝이 이어지게")]),
     S(5, "배경 스크롤",
