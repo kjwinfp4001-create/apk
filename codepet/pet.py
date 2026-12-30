@@ -435,7 +435,7 @@ class Pet:
         st = None if prep or end else STEPS[n - 1]
         self.l_group.configure(text="0. 준비" if prep else "끝" if end else f"{st['group'] + 1}. {GROUPS[st['group']]}")
         self.l_num.configure(text=f"{min(n, N)} / {N}")
-        self.l_title.configure(text="준비하기" if prep else "1스테이지 완성" if end else st["title"])
+        self.l_title.configure(text="준비하기" if prep else "마무리" if end else st["title"])
         self.b.update_idletasks()
         w = self.bw - self.px(40)
         self.bar.delete("all")
@@ -481,19 +481,16 @@ class Pet:
         self.fit()
 
     def fit(self, again=True):
-        """내용 길이에 맞게 말풍선 높이 정하기 (화면의 78%까지). 안에 든 버튼 크기는 한 번 그려진 뒤에야 나와서 두 번 잰다"""
+        """내용 길이에 맞게 말풍선 높이 정하기 (화면의 86%까지). 안에 든 버튼 크기는 한 번 그려진 뒤에야 나와서 두 번 잰다"""
         if not self.data["open"]:
             return
         x, y = self.data["x"], self.data["y"]
         l, t, r, b = work_area(x + self.pw // 2, y + self.ph // 2, self.root)
-        maxh = int((b - t) * 0.78)
-        self.bh = maxh
-        self.b.geometry(f"{self.bw}x{maxh}")
-        self.b.update_idletasks()
+        maxh = int((b - t) * 0.86)
         self.b.update_idletasks()
         need = self.tx.count("1.0", "end", "update", "ypixels")
         need = need[-1] if isinstance(need, tuple) else (need or 0)
-        other = maxh - self.tx.winfo_height()
+        other = self.b.winfo_reqheight() - self.tx.winfo_reqheight()      # 글 상자 빼고 나머지 높이
         self.bh = max(self.px(240), min(maxh, need + other + self.px(6)))
         self.place()
         self.tx.yview_moveto(0)
@@ -599,6 +596,12 @@ class Pet:
         self.items(["파일 → 폴더 열기 → `main.py`가 있는 폴더", "`main.py`를 열고 옆에 나를 두기", "커밋하려면 소스 제어(`Ctrl+Shift+G`) → 리포지토리 초기화"])
 
     def body_end(self):
+        left = [i for i in range(1, len(STEPS) + 1) if i not in self.data["done"]]
+        if left:
+            self.tx.insert("end", f"{len(left)}개 남음\n", "big")
+            self.rich("아직 통과 안 한 단계: " + ", ".join(map(str, left)))
+            self.rich("나를 오른쪽 클릭 → 단계 고르기.", "dim")
+            return
         self.tx.insert("end", "전부 통과!\n", "big")
         self.rich("52Hz 1스테이지를 직접 다 만들었음.")
         self.head("커밋에 쓸 것")

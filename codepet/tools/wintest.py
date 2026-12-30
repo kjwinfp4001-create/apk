@@ -59,7 +59,7 @@ stop(p)
 env["CODEPET_SCALE"] = "1.5"
 p = start(12, A); shot("8_배율150"); stop(p)
 del env["CODEPET_SCALE"]
-for n in (7, 12, 31, 39, 46):
+for n in (1, 7, 45, 46):
     p = start(n, A); shot(f"8_단계{n}"); stop(p)
 print("문제:", bad)
 sys.exit(1 if bad else 0)
