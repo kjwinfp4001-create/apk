@@ -58,10 +58,15 @@ public class Vision {
         // 나뭇결 같은 무늬에 안 속게, 이 판의 선 진하기에 맞춘 기준
         float[] t = new float[(n - 1) * (n - 1)]; int c = 0; for (int i = 0; i < n - 1; i++) for (int j = 0; j < n - 1; j++) t[c++] = line(r[0] + (j + .5f) * s, r[1] + i * s, s, false); Arrays.sort(t); thr = Math.max(12, t[t.length * 7 / 10] * .5f);
         for (float dy = -2; dy <= 2; dy += .5f) for (float dx = -2; dx <= 2; dx += .5f) { if ((dx % 1 != 0 && dy % 1 != 0)) continue; float x = r[0] + dx * s, y = r[1] + dy * s; if (x < 0 || y < 0 || x + s * (n - 1) >= w || y + s * (n - 1) >= h) continue;
-            float in = 0, ot = 0; int a = 0, b = 0;
-            for (int i = 0; i < n; i++) for (int j = -1; j < n; j++) { float o = j < 0 ? -.3f : j == n - 1 ? j + .3f : j + .5f, v = cross(x + o * s, y + i * s, s, false), u = cross(x + i * s, y + o * s, s, true); if (j < 0 || j == n - 1) { ot += v + u; b += 2; } else { in += v + u; a += 2; } }
-            float v = in / a * 1.5f - ot / b; if (v > best) { best = v; out = new float[]{x, y, x + s * (n - 1), y + s * (n - 1)}; } }
+            float v = fit(x, y, s, n); if (v > best) { best = v; out = new float[]{x, y, x + s * (n - 1), y + s * (n - 1)}; } }
         if (out == null || best < .55f) return null; float[] q = snap(out, n, false); return Math.abs(q[0] - out[0]) + Math.abs(q[1] - out[1]) > s * .5f ? out : q;
+    }
+    /** 이 자리에 줄 n개짜리 판이 얼마나 맞는지 (detect 뒤에만) */
+    public float fit(float[] r, int n) { return fit(r[0], r[1], (r[2] - r[0]) / (n - 1), n); }
+    private float fit(float x, float y, float s, int n) {
+        float in = 0, ot = 0; int a = 0, b = 0;
+        for (int i = 0; i < n; i++) for (int j = -1; j < n; j++) { float o = j < 0 ? -.3f : j == n - 1 ? j + .3f : j + .5f, v = cross(x + o * s, y + i * s, s, false), u = cross(x + i * s, y + o * s, s, true); if (j < 0 || j == n - 1) { ot += v + u; b += 2; } else { in += v + u; a += 2; } }
+        return in / a * 1.5f - ot / b;
     }
     /** (x,y)를 지나는 선이 있으면 1. ver: 세로선 */
     private int cross(float x, float y, float s, boolean ver) { return line(x, y, s, ver) > thr ? 1 : 0; }

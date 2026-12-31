@@ -405,7 +405,7 @@ class AutoService : AccessibilityService() {
     private fun start(color: Int) {
         pick = color; choosing = false; Log.i(TAG, "내 색 ${arrayOf("자동", "흑", "백")[color]}")
         if (st.useOk && st.ok == null) { editOk(); return }
-        restore(); if (st.game == 0 && chess == null) Vision.Chess().let { if (it.load(looks)) chess = it }; gap = false; jumped = false
+        restore(); if (st.game == 0 && chess == null) Vision.Chess().let { if (it.load(looks)) chess = it }; gap = false; jumped = false; lined = false
         unflash(); done = null; chOpen = false; walked = false; dead = false; exc = 0; odd = false; frozen = HashSet(); running = true; fitting = false; quiz = 0; whose = 0; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
         if (!st.mini) resize(true)      // 시작하면 그 자리에서 작은 네모로
         val g = gen
@@ -512,6 +512,8 @@ class AutoService : AccessibilityService() {
                         v.stones(r, st.size)?.joinToString("").also { if (it == null) why = "판이 가려졌거나 다른 화면" }
                     }
                 } catch (e: Exception) { Log.e(TAG, "read", e); null }
+                // 바둑·오목은 자리가 틀려도 뭔가 읽히므로, 처음 한 번 판 선이 더 잘 맞는 자리가 있는지 봄
+                if (first && !lined && st.game != 0 && now1 != null) try { lined = true; grid()?.let { q -> if (!near(q, r) && v.fit(q, st.size) > v.fit(r, st.size) + .15f) { st.put(key, q); r = q; now1 = see(q); Log.i(TAG, "판 자리를 새로 찾음 ${q.joinToString()}") } } } catch (e: Exception) { Log.e(TAG, "find", e) }
                 // 처음인데 저장된 자리에 판이 없으면 화면 전체에서 찾음
                 if (first && !lost && now1 == null && bad % 6 == 3) try { grid()?.let { q -> val c = chess
                     if (st.game == 0) { val c2 = Vision.Chess(); if (c2.learn(v, q)) { chess = c2; c2.save(looks); now1 = String(c2.norm(c2.read(v, q)!!)) } else if (c != null) c.read(v, q, can)?.let { c.turnBy(it); now1 = String(c.norm(it)) } } else now1 = see(q)
@@ -542,7 +544,7 @@ class AutoService : AccessibilityService() {
     // ───────── 판이 사라졌을 때 ─────────
     private var gap = false; private var jumped = false; private var ice: Set<Int>? = null
     private fun step(a: String, b: String, m: Int) = if (st.game == 0) Learn.chessMove(a, b, m == 2) != null else Learn.stoneMove(a, b, '0' + (3 - m)) >= 0 && a.indices.none { b[it] == '0' + m && a[it] != b[it] }
-    private var tone: FloatArray? = null
+    private var tone: FloatArray? = null; private var lined = false
     /** 판 바닥색이 두던 판과 같은지 */
     private fun tinted(v: Vision, r: FloatArray): Boolean { val a = tone ?: return false; val b = v.tone(r, st.size); return (0..2).all { kotlin.math.abs(a[it] - b[it]) < 16 } }
     private fun near(q: FloatArray?, r: FloatArray) = q != null && (0..3).all { kotlin.math.abs(q[it] - r[it]) < (r[2] - r[0]) / st.size / 2 }
