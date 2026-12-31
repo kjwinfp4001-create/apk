@@ -42,7 +42,7 @@ class MainActivity : Activity() {
         Ring.plan(this)
     }
 
-    private fun inset() { web.evaluateJavascript("document.documentElement.style.setProperty('--nb','${foot / resources.displayMetrics.density}px')", null) }
+    private fun inset() { web.evaluateJavascript("document.documentElement?.style.setProperty('--nb','${foot / resources.displayMetrics.density}px')", null) }
     @Suppress("DEPRECATION") private fun full() {
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
