@@ -32,8 +32,11 @@ def now(): return int(sh('date +%s') or 0) * 1000
 def until(s):
     while now() < T + s * 1000: time.sleep(.3)
 until(-50); ok('23:59에 저절로 켜짐', PKG in top() and 'Awake' in sh('dumpsys power | grep mWakefulness='), top().strip()); shot('저절로켜짐')
-until(-24); shot('24초'); until(-6); shot('6초'); until(1); shot('0시'); until(6); shot('불꽃'); until(14); shot('불꽃2')
+until(-24); shot('24초'); until(-6); shot('6초')
+for q in (1, 3, 5.5, 8, 11.5, 20, 25.5, 30, 34, 44): until(q); shot(f'{q}초뒤')
+ok('불꽃 그림판', '불꽃 그림판 true' in log()); ok('곡 준비', '곡 준비됨' in log())
 ok('앱 안 죽음', PKG in top() and 'FATAL' not in adb('logcat', '-d', '-s', 'AndroidRuntime')); ok('화면 오류 없음', 'Error' not in log(), [l for l in log().split('\n') if 'Error' in l])
+sh(f'am force-stop {PKG}'); start(); time.sleep(6); shot('나중에다시열기'); ok('다시 열어도 새해 화면', PKG in top())
 sh('input keyevent 4'); time.sleep(2); print('예약:', re.findall('예약 (.*)', log()))
 ok('내년 것 다시 예약', '2027-12-31T14:58:57' in log())
 print('결과:', '모두 통과' if not bad else bad); raise SystemExit(bool(bad))
