@@ -405,7 +405,7 @@ class AutoService : AccessibilityService() {
     private fun start(color: Int) {
         pick = color; choosing = false; Log.i(TAG, "내 색 ${arrayOf("자동", "흑", "백")[color]}")
         if (st.useOk && st.ok == null) { editOk(); return }
-        restore(); gap = false; jumped = false
+        restore(); if (st.game == 0 && chess == null) Vision.Chess().let { if (it.load(looks)) chess = it }; gap = false; jumped = false
         unflash(); done = null; chOpen = false; walked = false; dead = false; exc = 0; odd = false; frozen = HashSet(); running = true; fitting = false; quiz = 0; whose = 0; ready = false; todo = null; oppPass = false; wasMini = false; rate = -1; thinking = false; gen++; seen = null; same = 0; bad = 0; base = null; before = null; want = null; tries = 0; count = 0; fail = 0; first = true; track = null; startAt = System.currentTimeMillis(); lostAsked = false
         if (!st.mini) resize(true)      // 시작하면 그 자리에서 작은 네모로
         val g = gen
@@ -488,7 +488,7 @@ class AutoService : AccessibilityService() {
         if (covers()) { place(); panel?.let { runCatching { wm.updateViewLayout(it, plp) } }; if (!covers()) { Log.i(TAG, "창 비킴"); h.postDelayed({ scan(g) }, 300); return } }
         val can = can(); val hidden = covers(); val pm = want != null && tries > 0 && st.game == 0 && move.length == 5 && todo == null; val bd = before; val mv = move; val old = base ?: before
         if (gap && !getSystemService(android.os.PowerManager::class.java).isInteractive) { again(g, 3000); return }      // 화면이 꺼져 있으면 쉼
-        val lost = gap && !first; val last = want ?: base ?: before; val hunt = lost && bad >= 10 && bad % 6 == 4
+        val lost = gap && !first; val last = want ?: base ?: before; val hunt = lost && bad % 6 == 4
         val fix = bad > 0 && bad % 8 == 6 && !first && old != null
         shot { v ->
             if (g != gen) return@shot
@@ -505,17 +505,23 @@ class AutoService : AccessibilityService() {
                         else if (first) { val c2 = Vision.Chess(); if (c2.learn(v, r)) { chess = c2; c = c2; c2.save(looks) } }     // 새 판이면 다시 세팅
                         if (c != null && fix && can != null) c.relocate(v, r, can)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.put(key, it); r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
                         val x = c?.read(v, r, can); if (x == null && c != null) why = if (c.badCount in 1..3) "${Track.nm(c.screen(c.badCell))} 칸을 못 알아봄" else "판이 가려졌거나 다른 화면"
+                        if (first && x != null) c!!.turnBy(x)
                         x?.let { String(c!!.norm(it)) }
                     } else {
                         if (fix) v.relocate(r, st.size, old!!)?.let { if (kotlin.math.abs(it[1] - r[1]) > 3) { st.put(key, it); r = it; Log.i(TAG, "판 위치 다시 맞춤 ${it.joinToString()}") } }
                         v.stones(r, st.size)?.joinToString("").also { if (it == null) why = "판이 가려졌거나 다른 화면" }
                     }
                 } catch (e: Exception) { Log.e(TAG, "read", e); null }
+                // 처음인데 저장된 자리에 판이 없으면 화면 전체에서 찾음
+                if (first && !lost && now1 == null && bad % 6 == 3) try { grid()?.let { q -> val c = chess
+                    if (st.game == 0) { val c2 = Vision.Chess(); if (c2.learn(v, q)) { chess = c2; c2.save(looks); now1 = String(c2.norm(c2.read(v, q)!!)) } else if (c != null) c.read(v, q, can)?.let { c.turnBy(it); now1 = String(c.norm(it)) } } else now1 = see(q)
+                    if (now1 != null) { st.put(key, q); r = q; err = ""; Log.i(TAG, "판 자리를 새로 찾음 ${q.joinToString()}") } } } catch (e: Exception) { Log.e(TAG, "find", e) }
                 // 판이 사라진 뒤: 진짜 그 판인지 확인하고, 자리가 바뀌었으면 화면 전체에서 찾음
                 if (lost && last != null) try {
-                    val x = now1; if (x != null && (kind(last, x) == 0 || (st.game != 0 && !sure(last, x) && grid().let { q -> q == null || (0..3).any { k -> kotlin.math.abs(q[k] - r[k]) > (r[2] - r[0]) / st.size / 2 } }))) { now1 = null; why = "다른 화면" }
-                    if (now1 == null && hunt) grid()?.let { q -> see(q)?.let { y -> if (kind(last, y) != 0) { st.put(key, q); r = q; now1 = y; Log.i(TAG, "판 자리가 바뀜 ${q.joinToString()}") } } }
+                    val x = now1; if (x != null && !(same(last, x) || tinted(v, r) || near(grid(), r))) { now1 = null; why = "다른 화면" }
+                    if (now1 == null && hunt) grid()?.let { q -> see(q)?.let { y -> if (same(last, y) || tinted(v, q)) { st.put(key, q); r = q; now1 = y; Log.i(TAG, "판 자리가 바뀜 ${q.joinToString()}") } } }
                 } catch (e: Exception) { Log.e(TAG, "find", e); now1 = null }
+                else if (st.game != 0 && now1 != null) tone = v.tone(r, st.size)
                 val b = now1
                 if (hidden && b == null) why = "떠 있는 창이 판을 가림"
                 if (b == null && bad == 5) runCatching { Unread.save(this, v, r, why) }
@@ -536,19 +542,16 @@ class AutoService : AccessibilityService() {
     // ───────── 판이 사라졌을 때 ─────────
     private var gap = false; private var jumped = false; private var ice: Set<Int>? = null
     private fun step(a: String, b: String, m: Int) = if (st.game == 0) Learn.chessMove(a, b, m == 2) != null else Learn.stoneMove(a, b, '0' + (3 - m)) >= 0 && a.indices.none { b[it] == '0' + m && a[it] != b[it] }
+    private var tone: FloatArray? = null
+    /** 판 바닥색이 두던 판과 같은지 */
+    private fun tinted(v: Vision, r: FloatArray): Boolean { val a = tone ?: return false; val b = v.tone(r, st.size); return (0..2).all { kotlin.math.abs(a[it] - b[it]) < 16 } }
+    private fun near(q: FloatArray?, r: FloatArray) = q != null && (0..3).all { kotlin.math.abs(q[it] - r[it]) < (r[2] - r[0]) / st.size / 2 }
+    /** 돌만 보고도 두던 판이 확실한지. 체스는 기물 모양이 다 읽혔으면 판이 맞음 */
+    private fun same(a: String, b: String) = st.game == 0 || sure(a, b) || (a.count { it != '0' } >= 3 && (a == b || step(a, b, me)))
     /** 두던 돌이 다 남아 있어서 그 판이 확실한지 */
     private fun sure(a: String, b: String) = a.count { it != '0' } >= 6 && a.indices.all { a[it] == '0' || a[it] == b[it] }
-    /** 다시 보인 판이 두던 판(a)과 어떤 사이인지: 0 다른 화면 1 그대로거나 한 수 뒤 2 새 게임 3 몇 수 지난 판 */
-    private fun kind(a: String, b: String): Int {
-        if (b == a || b == before || b == base || step(a, b, me)) return 1
-        if (st.game == 0) { if (b == Track.START) return 2; if (b.count { it == 'K' } != 1 || b.count { it == 'k' } != 1) return 0
-            fun c(x: String, w: Boolean, p: Boolean): Int = x.count { it != '.' && it.isUpperCase() == w && (!p || it.lowercaseChar() == 'p') }
-            for (w in listOf(true, false)) for (p in listOf(true, false)) if (c(b, w, p) > c(a, w, p)) return 0
-            return 3 }
-        if (b.all { it == '0' }) return 2
-        val n = a.count { it != '0' }; val gone = a.indices.count { a[it] != '0' && a[it] != b[it] }
-        return if (gone > (if (st.game == 2) 0 else maxOf(4, n * 4 / 10))) 0 else 3
-    }
+    /** 다시 보인 판이 두던 판(a)과 어떤 사이인지: 1 그대로거나 한 수 뒤 2 새 게임 3 몇 수 지났거나 무른 판 */
+    private fun kind(a: String, b: String) = if (b == a || b == before || b == base || step(a, b, me)) 1 else if (if (st.game == 0) b == Track.START else b.all { it == '0' }) 2 else 3
     /** 두던 판을 파일로 (앱이 꺼졌다 켜져도 이어 두게) */
     private val looks by lazy { java.io.File(filesDir, "chess.bin") }
     private val now by lazy { java.io.File(filesDir, "now.json") }
@@ -576,7 +579,7 @@ class AutoService : AccessibilityService() {
         if (gap && !first && last != null) { gap = false; when (kind(last, b)) {
             1 -> { Log.i(TAG, "판 돌아옴 · 이어 둠"); if (want != null && b == before) { tries = 0; tapAt = 0 }; if (todo == null) say("판이 돌아옴 · 이어 둠") }
             2 -> { stop("새 게임이 시작됨 · 이어 두려면 시작을 눌러 줘"); return }
-            else -> { Log.i(TAG, "판 돌아옴 · 몇 수 지나 있음"); finishTodo(); want = null; base = null; before = null; track = null; first = true; jumped = true; pick = if (st.game == 0) 3 - me else me; whose = 0 }
+            else -> { Log.i(TAG, "판 돌아옴 · 몇 수 지났거나 무른 판"); finishTodo(); want = null; base = null; before = null; track = null; first = true; jumped = true; pick = if (st.game == 0) 3 - me else me; whose = 0 }
         } }
         // 내가 방금 누른 뒤
         // 생각하는 동안 판이 바뀌었으면 누르지 않고 다시 봄
@@ -611,6 +614,7 @@ class AutoService : AccessibilityService() {
         val old = rec.takeIf { first && !jumped && whose == 0 && it != null && it.game == st.game && it.last.length == b.length && it.ch == st.ch && (pick == 0 || pick == (if (st.game == 0) 3 - it.me else it.me)) && (it.last == b || step(it.last, b, it.me)) && it.plies.isNotEmpty() }
         if (old != null) { pick = if (st.game == 0) 3 - old.me else old.me; whose = if (old.last != b || !old.plies.last().mine) 1 else 2; Log.i(TAG, "저장된 판 이어 둠") }
         if (first && jumped && st.game == 0 && whose == 0) { quiz = 2; ask("지금 누구 차례?", "두던 판을 이어서 둠"); return }
+        if (first && old == null && st.game == 0 && whose == 0 && b != Track.START && b !in Moves.next(Track.START, true)) { quiz = 2; ask("지금 누구 차례?", "두던 판을 이어서 둠"); return }
         if (first && st.game != 0 && whose == 0 && unsure(b)) { quiz = if (pick == 0) 1 else 2; ask(if (quiz == 1) "내 색이 뭐야?" else "지금 누구 차례?", "두던 판을 이어서 둠"); return }
         if (first) { first = false; val go = begin(b); whose = 0; if (!go) base = b
             if (old != null) { exc = old.exc; walked = old.walked; dead = old.dead; frozen = HashSet(ice ?: Challenge.frozen(st.ch, b, me == 1)) }

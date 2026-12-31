@@ -155,6 +155,13 @@ public class Vision {
         return o;
     }
 
+    /** 판 바닥색 (칸 한가운데들의 가운데값). 다른 화면과 구별할 때 */
+    public float[] tone(float[] r, int n) {
+        float sx = (r[2] - r[0]) / (n - 1), sy = (r[3] - r[1]) / (n - 1), q = Math.max(1, sx * .05f); int m = (n - 1) * (n - 1); float[][] t = new float[3][m]; float[] c = new float[3];
+        for (int i = 0; i < m; i++) { float x = r[0] + (i % (n - 1) + .5f) * sx, y = r[1] + (i / (n - 1) + .5f) * sy; avg(x - q, y - q, x + q, y + q, c); for (int k = 0; k < 3; k++) t[k][i] = c[k]; }
+        for (int k = 0; k < 3; k++) { Arrays.sort(t[k]); c[k] = t[k][m / 2]; } return c;
+    }
+
     /** 바둑·오목판이 밀렸을 때: 전 판과 돌 2개까지만 다른 자리 */
     public float[] relocate(float[] r, int n, String base) {
         float c = (r[3] - r[1]) / (n - 1);
@@ -268,7 +275,18 @@ public class Vision {
             char[] o = new char[64]; float[][] cost = new float[64][13]; badCell = -1; badCount = 0;
             for (int i = 0; i < 64; i++) { o[i] = one(v.cell(r, i), ((i >> 3) + i) & 1, cost[i]); if (o[i] == '?') { badCount++; badCell = i; } }
             if (badCount == 0 && kings(o)) return o;
-            if (can == null || badCount > 10) return null;
+            char[] x = badCount > 10 ? null : pick(o, cost, can); return x != null ? x : guess(o, cost);
+        }
+        /** 못 알아본 칸이 한두 개뿐이고 가장 닮은 기물이 뚜렷하면 그걸로 봄 */
+        private char[] guess(char[] o, float[][] cost) {
+            if (badCount < 1 || badCount > 2) return null; char[] q = o.clone();
+            for (int i = 0; i < 64; i++) if (o[i] == '?') { int a = 0; float x = 9, y = 9; for (int k = 1; k < 13; k++) if (cost[i][k] < x) { y = x; x = cost[i][k]; a = k; } else y = Math.min(y, cost[i][k]); if (x > .72f || y - x < .07f) return null; q[i] = KIND.charAt(a); }
+            return kings(q) ? q : null;
+        }
+        /** 화면에서 흰 기물이 아래쪽인지 (게임 도중에 시작할 때). 애매하면 그대로 */
+        public void turnBy(char[] o) { float a = 0, b = 0; int n = 0, m = 0; for (int i = 0; i < 64; i++) if (o[i] != '.') { if (Character.isUpperCase(o[i])) { a += i >> 3; n++; } else { b += i >> 3; m++; } } if (n > 0 && m > 0 && Math.abs(a / n - b / m) > 1) whiteBottom = a / n > b / m; }
+        private char[] pick(char[] o, float[][] cost, java.util.Collection<String> can) {
+            if (can == null) return null;
             float b1 = 9e9f, b2 = 9e9f; char[] best = null;
             for (String s : can) { char[] c = norm(s.toCharArray()); float t = 0; int miss = 0;
                 for (int i = 0; i < 64 && t < b2; i++) { if (o[i] == c[i]) continue; float x = cost[i][KIND.indexOf(c[i])]; if (o[i] == '?') t += x; else { float y = cost[i][KIND.indexOf(o[i])]; miss++; t += y > .3f && x < .6f ? x - y + .2f : 9; } }

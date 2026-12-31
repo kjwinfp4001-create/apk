@@ -32,7 +32,7 @@ def find(text):
 import re
 import glob; print(glob.glob('**/*.apk',recursive=True),flush=True); print(sh('install','-r',[f for f in glob.glob('**/SeaBoard.apk',recursive=True)][0])); time.sleep(5); sh('shell','am','force-stop','com.example.autoboard')
 def prefs(**k):
-    x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"+''.join(f'<boolean name="{a}" value="{str(v).lower()}" />' if isinstance(v,bool) else f'<int name="{a}" value="{v}" />' for a,v in k.items())+'</map>'
+    x="<?xml version='1.0' encoding='utf-8' standalone='yes' ?><map>"+''.join(f'<boolean name="{a}" value="{str(v).lower()}" />' if isinstance(v,bool) else f'<string name="{a}">{v}</string>' if isinstance(v,str) else f'<int name="{a}" value="{v}" />' for a,v in k.items())+'</map>'
     subprocess.run(['adb','shell','run-as com.example.autoboard sh -c "mkdir -p shared_prefs; cat > shared_prefs/auto.xml"'],input=x.encode(),timeout=60)
 def begin():
     sh('shell','settings','put','secure','enabled_accessibility_services','com.example.autoboard/com.example.autoboard.AutoService'); sh('shell','settings','put','secure','accessibility_enabled','1'); time.sleep(3)
@@ -46,11 +46,16 @@ def wait(n,t):
     for k in range(t//4):
         time.sleep(4)
         if cnt()>=z+n: break
-for nm,g,pr in (('체스*',0,{}),('바둑*',1,{'goSize':9})):
-    sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame'); prefs(sec=5,game=g,level=2,askColor=False,**pr); time.sleep(2)
-    sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); time.sleep(7); tap(*find(nm))
+B='120,900,700,1480'
+def leave(t): sh('shell','input','keyevent','3'); time.sleep(t)
+def back(): sh('shell','am','start','-n','com.example.boardgame/.MainActivity')
+def turn(): 
+    im=shot(); S.append(im); d=im.width/411; q=red(im); return im,d,q
+for nm,g,pr,rk in (('체스*',0,{},'rect0'),('바둑*',1,{'goSize':9},'rect1_9'),('오목*',2,{},'rect2_15')):
+    sh('shell','am','force-stop','com.example.autoboard'); sh('shell','am','force-stop','com.example.boardgame'); prefs(sec=5,game=g,level=2,askColor=False,**pr,**{rk:B}); time.sleep(2)
+    back(); time.sleep(7); tap(*find(nm))
     if g==1: tap(*find('9줄'))
-    tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); begin(); im=shot(); tap(*red(im)); wait(3,60); S.append(shot())
-    print('== 나감',nm,cnt(),flush=True); sh('shell','input','keyevent','3'); time.sleep(25); S.append(shot()); sh('shell','am','start','-a','android.settings.SETTINGS'); time.sleep(40); S.append(shot())
-    print('== 돌아옴',cnt(),flush=True); sh('shell','am','start','-n','com.example.boardgame/.MainActivity'); wait(3,60); S.append(shot()); print('== 이어 둠',cnt(),flush=True)
-    sh('shell','am','force-stop','com.example.autoboard'); prefs(sec=5,game=g,level=2,askColor=False,mini=False,**pr); time.sleep(2); begin(); im=shot(); tap(*red(im)); wait(2,60); S.append(shot()); print('== 껐다 켬',cnt(),flush=True)
+    tap(*find('쉬움')); tap(*find('대국 시작')); time.sleep(5); print('== 틀린 자리로 시작',nm,cnt(),flush=True); begin(); im=shot(); tap(*red(im)); wait(2,70); S.append(shot())
+    print('== 돌 적을 때 나갔다 오기',cnt(),flush=True); leave(12); back(); wait(2,45); S.append(shot())
+    print('== 무르기 하고 나갔다 오기',cnt(),flush=True); im=shot(); tap(im.width*.128,im.height*.93); time.sleep(.6); leave(8); back(); time.sleep(8); S.append(shot())
+    print('== 도중에 새로 시작 (기록 없음, 틀린 자리)',cnt(),flush=True); sh('shell','am','force-stop','com.example.autoboard'); sh('shell','run-as','com.example.autoboard','rm','-f','files/now.json'); prefs(sec=5,game=g,level=2,askColor=False,mini=False,**pr,**{rk:B}); time.sleep(2); begin(); im=shot(); tap(*red(im)); time.sleep(25); S.append(shot()); print('== 끝',cnt(),flush=True)
