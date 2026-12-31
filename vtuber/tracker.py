@@ -9,57 +9,36 @@ def _dist(a, b):
 
 
 def features(P, bs, w, h):
-    """P: (478,2) 픽셀 좌표(좌우 뒤집은 화면 = 거울), bs: 블렌드쉐입 dict"""
-    a, b = P[234], P[454]
-    left, right = (a, b) if a[0] < b[0] else (b, a)
-    fw = max(right[0] - left[0], 1.0)
-    midx = (left[0] + right[0]) / 2
-    nose = P[1]
-    yaw = (nose[0] - midx) / (fw / 2)
-    e1, e2 = P[33], P[263]
-    eL, eR = (e1, e2) if e1[0] < e2[0] else (e2, e1)
-    eye_y = (eL[1] + eR[1]) / 2
-    chin, top = P[152], P[10]
-    pitch = (nose[1] - eye_y) / max(chin[1] - eye_y, 1.0)
-    roll = math.atan2(eR[1] - eL[1], eR[0] - eL[0])
-    cx = midx / w - 0.5
-    cy = ((top[1] + chin[1]) / 2) / h - 0.5
+    """P: (478,2) 픽셀 좌표(좌우 뒤집은 거울 좌표), bs: 뒤집지 않은 화면에서 잰 표정 점수. 웹판 features 와 같은 계산"""
+    b = lambda k: float(bs.get(k, 0.0))
+    left, right = (P[234], P[454]) if P[234][0] < P[454][0] else (P[454], P[234])
+    fw, midx, nose = max(right[0] - left[0], 1.0), (left[0] + right[0]) / 2, P[1]
+    eL, eR = (P[33], P[263]) if P[33][0] < P[263][0] else (P[263], P[33])
+    eye_y, chin, top = (eL[1] + eR[1]) / 2, P[152], P[10]
     eyes = []
     for c1, c2, u, d in ((33, 133, 159, 145), (263, 362, 386, 374)):
-        C1, C2 = P[c1], P[c2]
-        ew = max(_dist(C1, C2), 1e-3)
-        ear = _dist(P[u], P[d]) / ew
-        cen = ((C1[0] + C2[0]) / 2, (C1[1] + C2[1]) / 2)
+        ew = max(_dist(P[c1], P[c2]), 1e-3)
+        cen = ((P[c1][0] + P[c2][0]) / 2, (P[c1][1] + P[c2][1]) / 2)
         ir = P[468] if _dist(P[468], cen) < _dist(P[473], cen) else P[473]
-        gx = (ir[0] - cen[0]) / (ew / 2)
-        eyes.append((cen[0], ear, gx))
+        eyes.append((cen[0], _dist(P[u], P[d]) / ew, (ir[0] - cen[0]) / (ew / 2), b('eyeBlinkRight' if c1 == 33 else 'eyeBlinkLeft')))   # 33번 = 사람의 오른쪽 눈
     eyes.sort(key=lambda e: e[0])                    # 화면 왼쪽 눈 먼저
-    b1, b2 = bs.get('eyeBlinkLeft', 0.0), bs.get('eyeBlinkRight', 0.0)
-    lo, hi = min(b1, b2), max(b1, b2)
-    if hi - lo < 0.25:
-        bL = bR = (b1 + b2) / 2
-    elif eyes[0][1] < eyes[1][1]:                   # 더 많이 감은 눈 = 눈 높이 작은 쪽
-        bL, bR = hi, lo
-    else:
-        bL, bR = lo, hi
-    gx = (eyes[0][2] + eyes[1][2]) / 2
-    gy = (bs.get('eyeLookDownLeft', 0) + bs.get('eyeLookDownRight', 0)) / 2 - \
-         (bs.get('eyeLookUpLeft', 0) + bs.get('eyeLookUpRight', 0)) / 2
-    mg = _dist(P[13], P[14]) / max(_dist(P[10], P[152]), 1.0)
-    brow = bs.get('browInnerUp', 0) * 0.6 + \
-        (bs.get('browOuterUpLeft', 0) + bs.get('browOuterUpRight', 0)) / 2 * 0.4 - \
-        (bs.get('browDownLeft', 0) + bs.get('browDownRight', 0)) / 2 * 0.6
-    out = dict(yaw=yaw, pitch=pitch, roll=roll, cx=cx, cy=cy, blinkL=bL, blinkR=bR,
-               gx=gx, gy=gy, jaw=bs.get('jawOpen', 0.0), mg=mg, brow=brow,
-               smile=(bs.get('mouthSmileLeft', 0) + bs.get('mouthSmileRight', 0)) / 2,
-               funnel=bs.get('mouthFunnel', 0.0), pucker=bs.get('mouthPucker', 0.0),
-               stretch=(bs.get('mouthStretchLeft', 0) + bs.get('mouthStretchRight', 0)) / 2,
-               frown=(bs.get('mouthFrownLeft', 0) + bs.get('mouthFrownRight', 0)) / 2,
-               mx=bs.get('mouthRight', 0) - bs.get('mouthLeft', 0),
-               smL=bs.get('mouthSmileLeft', 0), smR=bs.get('mouthSmileRight', 0),
-               up=(bs.get('mouthUpperUpLeft', 0) + bs.get('mouthUpperUpRight', 0)) / 2,
-               press=max(bs.get('mouthClose', 0), (bs.get('mouthPressLeft', 0) + bs.get('mouthPressRight', 0)) / 2),
-               wide=(bs.get('eyeWideLeft', 0) + bs.get('eyeWideRight', 0)) / 2)
+    # 입꼬리 높이·입 너비 (얼굴 기울기 빼고, 두 눈 사이 거리로 나눔): 진짜 웃음인지 그냥 벌린 건지 가르는 데 씀
+    ed = max(_dist(eL, eR), 1e-3)
+    ux, uy = (eR[0] - eL[0]) / ed, (eR[1] - eL[1]) / ed
+    down = lambda q: (-(q[0] - nose[0]) * uy + (q[1] - nose[1]) * ux) / ed
+    out = dict(yaw=(nose[0] - midx) / (fw / 2), pitch=(nose[1] - eye_y) / max(chin[1] - eye_y, 1.0), roll=math.atan2(eR[1] - eL[1], eR[0] - eL[0]),
+               cx=midx / w - 0.5, cy=((top[1] + chin[1]) / 2) / h - 0.5,
+               blinkL=eyes[0][3], blinkR=eyes[1][3], earL=eyes[0][1], earR=eyes[1][1],
+               cornerY=(down(P[61]) + down(P[291])) / 2, mouthW=_dist(P[61], P[291]) / ed, gx=(eyes[0][2] + eyes[1][2]) / 2,
+               gy=(b('eyeLookDownLeft') + b('eyeLookDownRight')) / 2 - (b('eyeLookUpLeft') + b('eyeLookUpRight')) / 2,
+               jaw=b('jawOpen'), mg=_dist(P[13], P[14]) / max(_dist(P[10], P[152]), 1.0),
+               smile=(b('mouthSmileLeft') + b('mouthSmileRight')) / 2, funnel=b('mouthFunnel'), pucker=b('mouthPucker'),
+               stretch=(b('mouthStretchLeft') + b('mouthStretchRight')) / 2, frown=(b('mouthFrownLeft') + b('mouthFrownRight')) / 2,
+               mx=b('mouthRight') - b('mouthLeft'), smL=b('mouthSmileLeft'), smR=b('mouthSmileRight'),
+               up=(b('mouthUpperUpLeft') + b('mouthUpperUpRight')) / 2,
+               press=max(b('mouthClose'), (b('mouthPressLeft') + b('mouthPressRight')) / 2), wide=(b('eyeWideLeft') + b('eyeWideRight')) / 2,
+               bd=(b('browDownLeft') + b('browDownRight')) / 2, bi=b('browInnerUp'),
+               brow=b('browInnerUp') * 0.6 + (b('browOuterUpLeft') + b('browOuterUpRight')) / 2 * 0.4 - (b('browDownLeft') + b('browDownRight')) / 2 * 0.6)
     return {k: float(v) for k, v in out.items()}
 
 
@@ -241,7 +220,6 @@ class Tracker(threading.Thread):
                     continue
             else:
                 self.dark_since = None
-            frame = cv2.flip(frame, 1)
             h, w = frame.shape[:2]
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
             img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
@@ -260,7 +238,7 @@ class Tracker(threading.Thread):
                 self.fps = n / (time.time() - tf)
                 n, tf = 0, time.time()
             if res.face_landmarks:
-                P = np.array([(q.x * w, q.y * h) for q in res.face_landmarks[0]], np.float32)
+                P = np.array([((1 - q.x) * w, q.y * h) for q in res.face_landmarks[0]], np.float32)      # 거울로 뒤집기
                 bs = {}
                 if res.face_blendshapes:
                     bs = {c.category_name: float(c.score) for c in res.face_blendshapes[0]}

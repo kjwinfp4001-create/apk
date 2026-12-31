@@ -1,12 +1,12 @@
 # 52Hz VTuber - 카메라를 따라 움직이는 버츄얼 아바타
-import json, math, os, random, sys, time
+import json, os, sys, threading, time
 
 os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
 os.environ.setdefault('OPENCV_VIDEOIO_MSMF_ENABLE_HW_TRANSFORMS', '0')   # MSMF 카메라 빨리 열기
-import numpy as np
 import pygame
 
-from rig import Rig, rest_params, CH, CW
+from motion import FC_STEPS, FaceCal, Motion
+from rig import CH, Rig
 from tracker import Tracker
 from extras import Mic, VirtualCam
 
@@ -29,8 +29,8 @@ def settings_path():
 
 
 def load_settings():
-    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None, acc=0,
-             mic=False, vcam=False, fox=True, pad=False, keys={})
+    s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None,
+             mic=False, vcam=False, fox=True, pad=False, full=True, face=None, keys={})
     try:
         with open(settings_path(), encoding='utf-8') as f:
             s.update(json.load(f))
@@ -51,9 +51,9 @@ def save_settings(s):
 ACTIONS = [
     ('fox', '여우 빼기/끼기', ['ctrl+1']), ('pad', '게임패드 들기/내리기', ['ctrl+2']),
     ('bg', '배경 바꾸기', ['ctrl+3']), ('recenter', '지금 자세를 정면으로', ['ctrl+4']),
-    ('mirror', '좌우 반전', ['ctrl+5']), ('smile', '눈웃음 고정', ['ctrl+6']),
+    ('mirror', '좌우 반전', ['ctrl+5']), ('full', '전신/상반신 바꾸기', ['ctrl+6']),
     ('camera', '카메라 켜기/끄기', ['ctrl+7']), ('top', '항상 위', ['ctrl+8']),
-    ('mic', '마이크 립싱크', ['ctrl+9']),
+    ('mic', '마이크 립싱크', ['ctrl+9']), ('face', '내 얼굴 맞추기', ['ctrl+-']),
     ('vcam', '가상 카메라·숨기기 (잘 안쓰는 키로 하세요)', ['ctrl+0']),
 ]
 MOD_KEYS = (pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
@@ -73,9 +73,15 @@ def clamp(v, a, b):
     return a if v < a else b if v > b else v
 
 
-def sstep(e0, e1, x):
-    t = clamp((x - e0) / (e1 - e0), 0.0, 1.0)
-    return t * t * (3 - 2 * t)
+def beep(hz):
+    if IS_WIN:
+        def go():
+            try:
+                import winsound
+                winsound.Beep(hz, 130)
+            except Exception:
+                pass
+        threading.Thread(target=go, daemon=True).start()
 
 
 # ------------------------------------------------------------ 윈도우 API
@@ -159,199 +165,6 @@ class Win:
             self.u.SetWindowPos(h, 0, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010)
 
 
-# ------------------------------------------------------------ 움직임 상태
-class Motion:
-    def __init__(self):
-        self.p = rest_params()
-        self.neutral = None
-        self.calib = []
-        self.idle_gaze = (0.0, 0.0)
-        self.next_gaze = 0.0
-        self.next_blink = time.time() + 2.0
-        self.blink_t = -1.0
-        self.hair = [0.0, 0.0, 0.0, 0.0]          # x, y, vx, vy
-        self.rib = [0.0, 0.0, 0.0, 0.0]
-        self.bird_next = time.time() + 3.0
-        self.bird_t = -1.0
-        self.bird_hops = 0
-        self.bird_dir = 1.0
-        self.track_w = 0.0                         # 0=대기 동작, 1=카메라
-        self.smile_lock = False                    # 눈웃음 고정
-        self.eye_v = {}
-        self.hl = [0.0, 0.0, 0.0, 0.0]
-        self.voice = None                          # (크기, 오, 이) 마이크
-
-    def recalibrate(self):
-        self.neutral = None
-        self.calib = []
-
-    def _ease(self, k, target, dt, tau):
-        a = 1.0 - math.exp(-dt / max(tau, 1e-4))
-        self.p[k] += (target - self.p[k]) * a
-
-    def _spring(self, st, ax, ay, k, c, dt):
-        for _ in range(2):
-            h = dt / 2
-            fx = k * (ax - st[0]) - c * st[2]
-            fy = k * (ay - st[1]) - c * st[3]
-            st[2] += fx * h; st[3] += fy * h
-            st[0] += st[2] * h; st[1] += st[3] * h
-
-    def update(self, raw, have, now, t, dt, mirror):
-        p = self.p
-        tgt = {}
-        # ---- 대기 동작 (카메라 없을 때)
-        if now > self.next_gaze:
-            if random.random() < 0.35:
-                self.idle_gaze = (0.0, 0.0)
-            else:
-                self.idle_gaze = (random.uniform(-0.55, 0.55), random.uniform(-0.35, 0.3))
-            self.next_gaze = now + random.uniform(1.0, 3.2)
-        idle = dict(yaw=0.13 * math.sin(t * 0.45) + 0.05 * math.sin(t * 1.1),
-                    pitch=0.07 * math.sin(t * 0.33 + 1.0),
-                    head_roll=0.035 * math.sin(t * 0.27 + 0.5),
-                    head_x=4 * math.sin(t * 0.21), head_y=0.0,
-                    gaze_x=self.idle_gaze[0], gaze_y=self.idle_gaze[1],
-                    brow=0.0, mouth=0.0, smile_eye=0.0, m_round=0.0, m_wide=0.0,
-                    m_smile=0.0, m_frown=0.0, m_x=0.0, m_sa=0.0, m_up=0.0, m_press=0.0)
-        # 자동 깜빡임
-        if now > self.next_blink and self.blink_t < 0:
-            self.blink_t = now
-        blink_o = 1.0
-        if self.blink_t >= 0:
-            e = now - self.blink_t
-            if e < 0.07:
-                blink_o = 1 - e / 0.07
-            elif e < 0.13:
-                blink_o = 0.0
-            elif e < 0.26:
-                blink_o = (e - 0.13) / 0.13
-            else:
-                self.blink_t = -1
-                self.next_blink = now + random.uniform(1.8, 5.5)
-                if random.random() < 0.15:
-                    self.next_blink = now + 0.25        # 두 번 깜빡
-        idle['eye_L'] = idle['eye_R'] = blink_o
-
-        # ---- 카메라
-        sgn = 1.0 if mirror else -1.0
-        if have:
-            if self.neutral is None:
-                self.calib.append(raw)
-                if len(self.calib) >= 20:
-                    keys = ('yaw', 'pitch', 'roll', 'cx', 'cy', 'gx', 'gy', 'brow')
-                    self.neutral = {k: float(np.median([c[k] for c in self.calib])) for k in keys}
-            n = self.neutral or {k: raw[k] for k in ('yaw', 'pitch', 'roll', 'cx', 'cy', 'gx', 'gy', 'brow')}
-            yaw = clamp((raw['yaw'] - n['yaw']) / 0.5, -1.2, 1.2)
-            pitch = clamp((raw['pitch'] - n['pitch']) / 0.16, -1.2, 1.2)
-            roll = clamp(raw['roll'] - n['roll'], -0.3, 0.3) * 0.85
-            wide = 0.3 * sstep(0.15, 0.5, raw.get('wide', 0.0))       # 놀라면 눈 크게
-            oL = 1.0 - sstep(0.30, 0.66, raw['blinkL'])
-            oR = 1.0 - sstep(0.30, 0.66, raw['blinkR'])
-            oL = oL + wide * sstep(0.9, 1.0, oL)
-            oR = oR + wide * sstep(0.9, 1.0, oR)
-            if not mirror:
-                oL, oR = oR, oL
-            mo = max(sstep(0.04, 0.42, raw['jaw']), sstep(0.012, 0.11, raw['mg']))
-            cam = dict(yaw=yaw * sgn, pitch=pitch, head_roll=roll * sgn,
-                       head_x=clamp((raw['cx'] - n['cx']) * 170, -32, 32) * sgn,
-                       head_y=clamp((raw['cy'] - n['cy']) * 110, -22, 22),
-                       gaze_x=clamp((raw['gx'] - n['gx']) / 0.30, -1, 1) * sgn,
-                       gaze_y=clamp((raw['gy'] - n['gy']) * 2.2, -1, 1),
-                       brow=clamp((raw['brow'] - n['brow']) * 2.2, -0.6, 1.0),
-                       mouth=mo, eye_L=oL, eye_R=oR,
-                       smile_eye=sstep(0.35, 0.75, raw.get('smile', 0.0)),
-                       m_round=sstep(0.15, 0.5, max(raw.get('funnel', 0.0), raw.get('pucker', 0.0))),
-                       m_wide=sstep(0.25, 0.6, max(raw.get('smile', 0.0), raw.get('stretch', 0.0) * 1.3)),
-                       m_smile=sstep(0.15, 0.7, raw.get('smile', 0.0)),
-                       m_frown=sstep(0.15, 0.6, raw.get('frown', 0.0)),
-                       m_x=clamp(raw.get('mx', 0.0) * 2.2, -1, 1) * sgn,
-                       m_sa=clamp(sstep(0.1, 0.7, raw.get('smR', 0.0)) - sstep(0.1, 0.7, raw.get('smL', 0.0)), -1, 1) * sgn,
-                       m_up=sstep(0.1, 0.5, raw.get('up', 0.0)),
-                       m_press=sstep(0.2, 0.7, raw.get('press', 0.0)) * (1 - sstep(0.1, 0.3, raw['jaw'])))
-        self.track_w += ((1.0 if have else 0.0) - self.track_w) * (1 - math.exp(-dt / (0.25 if have else 0.8)))
-        wv = self.track_w
-        for k, v in idle.items():
-            tgt[k] = v if not have else (v * (1 - wv) + cam[k] * wv)
-        if have and wv > 0.6:
-            tgt['eye_L'], tgt['eye_R'] = cam['eye_L'], cam['eye_R']
-        if self.smile_lock:
-            tgt['smile_eye'] = 1.0
-        # 마이크: 카메라 입과 목소리 입 중 큰 쪽
-        if self.voice is not None:
-            lv, vr, vw, vp = self.voice
-            tgt['m_press'] = max(tgt['m_press'], vp)
-            if lv > tgt['mouth']:
-                tgt['mouth'] = lv * 0.9
-                g = sstep(0.05, 0.3, lv)
-                tgt['m_round'] = max(tgt['m_round'], vr * g)
-                tgt['m_wide'] = max(tgt['m_wide'], vw * g * (1 - vr))
-        # ---- 부드럽게 따라가기
-        taus = dict(yaw=0.075, pitch=0.075, head_roll=0.08, head_x=0.12, head_y=0.12,
-                    gaze_x=0.045, gaze_y=0.06, brow=0.1, mouth=0.07, eye_L=0.025, eye_R=0.025,
-                    smile_eye=0.18, m_round=0.07, m_wide=0.07,
-                    m_smile=0.1, m_frown=0.12, m_x=0.1, m_sa=0.1, m_up=0.08, m_press=0.04)
-        for k, tau in taus.items():
-            if k in ('eye_L', 'eye_R'):
-                continue
-            self._ease(k, tgt[k], dt, tau)
-        # 눈 뜨고 감기: 살짝 튕기는 스프링 (깜빡임 끝에 통통)
-        for k in ('eye_L', 'eye_R'):
-            v = self.eye_v.get(k, 0.0)
-            for _ in range(3):
-                h = dt / 3
-                v += (1400.0 * (tgt[k] - p[k]) - 42.0 * v) * h
-                p[k] += v * h
-            p[k] = clamp(p[k], 0.0, 1.3)
-            self.eye_v[k] = v
-        # 하이라이트: 눈동자보다 살짝 늦게 따라옴 + 반짝
-        hx_t, hy_t = p['gaze_x'] * 11 + p['yaw'] * 6, p['gaze_y'] * 9 + p['pitch'] * 3
-        self._spring(self.hl, hx_t, hy_t, 140.0, 9.0, dt)
-        p['hl_x'] = clamp((self.hl[0] - hx_t) * 0.6, -4, 4) + 0.35 * math.sin(t * 2.7)
-        p['hl_y'] = clamp((self.hl[1] - hy_t) * 0.6, -3, 3) + 0.25 * math.sin(t * 2.1 + 1)
-        p['body_x'] = p['head_x'] * 0.85 + p['yaw'] * 3.0              # 상체가 같이 옮겨감
-        p['body_roll'] = p['head_roll'] * 0.22 + p['yaw'] * 0.012 + p['head_x'] * 0.0015
-        self._ease('body_yaw', clamp(p['yaw'] * 0.5 + p['head_x'] * 0.004, -0.8, 0.8), dt, 0.22)   # 몸도 조금 늦게 같이 돌아감
-        p['breath'] = math.sin(t * 2 * math.pi / 3.8)
-        # ---- 머리카락·리본 출렁임
-        ax = p['head_x'] + p['yaw'] * 18 + p['body_x']
-        ay = p['head_y'] + p['pitch'] * 9
-        self._spring(self.hair, ax, ay, 85.0, 8.5, dt)
-        self._spring(self.rib, ax, ay, 42.0, 3.6, dt)
-        p['hair_dx'] = clamp((self.hair[0] - ax) * 1.3, -18, 18)
-        p['hair_dy'] = clamp((self.hair[1] - ay) * 1.0, -15, 15)
-        p['rib_dx'] = clamp((self.rib[0] - ax) * 1.7, -38, 38)
-        p['rib_dy'] = clamp((self.rib[1] - ay) * 1.2, -20, 20)
-        # ---- 새 콩콩
-        if self.bird_t < 0 and now > self.bird_next:
-            self.bird_t = now
-            self.bird_hops = 2 if random.random() < 0.35 else 1
-            self.bird_dir = random.choice((-1.0, 1.0))
-        hop, sq, rot = 0.0, 0.0, 0.0
-        if self.bird_t >= 0:
-            e = now - self.bird_t
-            if e < 0.10:                               # 준비 (웅크림)
-                sq = 0.10 * math.sin(e / 0.10 * math.pi / 2)
-            elif e < 0.48:                             # 점프
-                ph = (e - 0.10) / 0.38
-                hop = 15 * math.sin(ph * math.pi)
-                sq = -0.07 * math.sin(ph * math.pi)
-                rot = 0.10 * self.bird_dir * math.sin(ph * math.pi)
-            elif e < 0.66:                             # 착지
-                ph = (e - 0.48) / 0.18
-                sq = 0.11 * math.sin(ph * math.pi) * (1 - ph * 0.3)
-            else:
-                self.bird_hops -= 1
-                if self.bird_hops > 0:
-                    self.bird_t = now
-                else:
-                    self.bird_t = -1
-                    self.bird_next = now + random.uniform(3.5, 8.5)
-        p['bird_hop'] = hop + 1.2 * math.sin(t * 2 * math.pi / 3.8 + 0.4)
-        p['bird_sq'] = sq
-        p['bird_rot'] = rot - clamp(self.hair[2] * 0.002, -0.08, 0.08)
-
-
 # ------------------------------------------------------------ 앱
 class App:
     def __init__(self):
@@ -370,7 +183,12 @@ class App:
             self.S['height'] = min(HEIGHTS, key=lambda v: abs(v - hh))
         self.rig = Rig(resource('assets'))
         self.win = Win()
-        self.motion = Motion()
+        with open(resource(os.path.join('assets', 'rig.json')), encoding='utf-8') as f:
+            d = json.load(f)
+        self.motion = Motion(d['STRANDS'], d['STRAND_GROUP'])
+        self.motion.prof = self.S.get('face') if isinstance(self.S.get('face'), dict) and self.S['face'].get('v') == 1 else None
+        self.motion.p['full'] = 1.0 if self.S.get('full', True) else 0.0
+        self.cal = FaceCal()
         self.tracker = Tracker(resource('face_landmarker.task'), self.S.get('cam', 0))
         self.tracker.enabled = bool(self.S.get('camera', True))
         self.tracker.start()
@@ -396,7 +214,7 @@ class App:
     def make_window(self):
         H = int(self.S['height'])
         s = H / CH
-        self.rig.build(s)
+        self.rig.build(s, bool(self.S.get('full', True)))
         transparent = BGS[self.S['bg']][0] == '투명'
         flags = pygame.NOFRAME if transparent else 0
         if self.S.get('pos') and IS_WIN:
@@ -504,6 +322,9 @@ class App:
         if self.rb is not None:
             return self.on_key_rebind(k, mod)
         if k == pygame.K_ESCAPE:
+            if self.cal.on:                                      # 얼굴 맞추는 중이면 그것만 그만두기
+                self.cal.stop()
+                return True
             return False
         act = self.action_for(k, mod)
         if act == 'bg':
@@ -512,12 +333,18 @@ class App:
             self.make_window()
             self.say(self.T('배경: ' + BGS[S['bg']][0],
                             'background: ' + ['green', 'blue', 'white', 'transparent'][S['bg']]))
-        elif act == 'acc':
-            S['acc'] = (int(S.get('acc', 0)) + 1) % 3
-            self.say(self.T('머리 장식: ', 'hair: ') + [self.T('머리띠', 'headband'), self.T('핀', 'pin'), self.T('둘 다', 'both')][S['acc']])
-        elif act == 'smile':
-            self.motion.smile_lock = not self.motion.smile_lock
-            self.say(self.T('눈웃음 고정 ', 'eye smile ') + ('ON' if self.motion.smile_lock else 'OFF'))
+        elif act == 'full':
+            S['full'] = not S.get('full', True)
+            self.say(self.T('전신', 'full body') if S['full'] else self.T('상반신', 'upper body'))
+        elif act == 'face':
+            if self.cal.on:
+                self.cal.stop()
+                self.say(self.T('얼굴 맞추기 그만둠', 'calibration stopped'))
+            elif not self.tracker.enabled or self.tracker.status in ('off', 'loading', 'opening', 'nocam', 'error'):
+                self.say(self.T('먼저 카메라를 켜 주세요', 'turn on the camera first'), 3.0)
+            else:
+                self.cal.start()
+                beep(660)
         elif act == 'recenter':
             self.motion.recalibrate()
             self.say(self.T('정면 다시 맞춤', 'recentered'))
@@ -528,18 +355,6 @@ class App:
             S['camera'] = not S.get('camera', True)
             self.tracker.enabled = S['camera']
             self.say(self.T('카메라 켜짐', 'camera on') if S['camera'] else self.T('카메라 꺼짐', 'camera off'))
-        elif act == 'camnext':
-            S['cam'] = (int(S.get('cam', 0)) + 1) % 4
-            self.tracker.set_camera(S['cam'])
-            self.motion.recalibrate()
-            self.say(self.T('카메라 %d번' % S['cam'], 'camera #%d' % S['cam']))
-        elif act in ('sizeup', 'sizedown'):
-            up = act == 'sizeup'
-            cur = min(range(len(HEIGHTS)), key=lambda i: abs(HEIGHTS[i] - S['height']))
-            cur = clamp(cur + (1 if up else -1), 0, len(HEIGHTS) - 1)
-            S['height'] = HEIGHTS[cur]
-            self.remember_pos()
-            self.make_window()
         elif act == 'top':
             S['top'] = not S.get('top', False)
             self.win.set_topmost(S['top'])
@@ -592,7 +407,9 @@ class App:
 
     def build_keymap(self):
         ov = self.S.get('keys') or {}
-        self.keymap = {n: list(ov.get(n, d)) for n, _, d in ACTIONS}
+        used = {t for n, _, _ in ACTIONS for t in ov.get(n, [])}
+        # 새로 생긴 동작의 처음 키를 이미 다른 데 쓰고 있으면 겹치지 않게 비움
+        self.keymap = {n: list(ov[n]) if n in ov else [t for t in d if t not in used] for n, _, d in ACTIONS}
 
     def on_key_rebind(self, k, mod):
         rb = self.rb
@@ -682,6 +499,29 @@ class App:
             self.screen.blit(f.render(ACTIONS[i][1], True, (255, 255, 255)), (x + 14, y + 4))
             y += rowH
 
+    def draw_cal(self):
+        c = self.cal
+        w, h = self.draw_text_box([self.T('내 얼굴 맞추기  %d / 5' % (c.i + 1), 'face calibration %d / 5' % (c.i + 1)), FC_STEPS[c.i][0], c.note,
+                                   self.T('Esc 그만두기', 'Esc stop')], 10, 10, self.font, alpha=215)
+        pygame.draw.rect(self.screen, (60, 52, 90), (10, 12 + h, w, 8), border_radius=4)
+        if c.bar > 0:
+            pygame.draw.rect(self.screen, (255, 220, 120), (10, 12 + h, max(8, int(w * c.bar)), 8), border_radius=4)
+
+    def cal_step(self, raw, have, dt):
+        r = self.cal.step(raw, have, dt)
+        if r in ('next', 'retry'):
+            beep(660 if r == 'next' else 330)
+        elif r == 'fail':
+            self.say(self.T('표정 차이가 잘 안 보였어요. 밝은 곳에서 다시 해 주세요', 'calibration failed'), 5.0)
+        elif r:
+            beep(990)
+            f = r[1]
+            self.S['face'] = self.motion.prof = f
+            save_settings(self.S)
+            self.motion.recalibrate()
+            bad = ', '.join(f['bad'])
+            self.say(self.T('맞춤 완료 (%s은 차이가 작아서 기본 방식으로)' % bad if bad else '내 얼굴 맞춤 완료', 'calibrated'), 5.0)
+
     # ---- 반복
     def run(self):
         clock = pygame.time.Clock()
@@ -726,22 +566,23 @@ class App:
                 self.hot_prev = dn
             raw, rt = self.tracker.get()
             have = raw is not None and (now - rt) < 0.6 and self.tracker.enabled
-            self.motion.update(raw, have, now, t, dt, self.S['mirror'])
-            self.motion.p['acc'] = int(self.S.get('acc', 0))
-            self.motion.p['fox'] = 1.0 if self.S.get('fox', True) else 0.0
-            self.motion.p['pad'] = 1.0 if self.S.get('pad', False) else 0.0
-            self.motion.voice = self.mic.get() if self.mic.on else None
+            self.cal_step(raw, have, dt)
+            mo = self.motion
+            mo.pad, mo.full = bool(self.S.get('pad', False)), bool(self.S.get('full', True))
+            mo.voice = self.mic.get() if self.mic.on else None
+            mo.update(raw, have, t, t, dt, self.S['mirror'])
+            mo.p['fox'] = 1.0 if self.S.get('fox', True) else 0.0
+            self.rig.set_face_scale(mo.p['full'] >= 0.999)
             # 그리기
             bg = BGS[self.S['bg']][1]
-            self.screen.fill(bg)
-            for img, x, y in self.rig.render(self.motion.p, t):
-                h, w = img.shape[:2]
-                surf = pygame.image.frombuffer(img, (w, h), 'RGBA')
-                self.screen.blit(surf, (x, y), special_flags=pygame.BLEND_PREMULTIPLIED)
+            fb = self.rig.render(mo.p, bg)
+            self.screen.blit(pygame.image.frombuffer(fb, (self.rig.W, self.rig.H), 'RGBX'), (0, 0))
             if self.vcam.on:
                 self.vcam.send(self.screen)                     # 글자(도움말) 넣기 전에 보냄
             if self.rb is not None:
                 self.draw_rebind()
+            elif self.cal.on:
+                self.draw_cal()
             elif self.help_until > now:
                 self.draw_help()
             elif self.S.get('help', True) and self.tracker.enabled and self.tracker.status != 'ok':
@@ -762,7 +603,7 @@ class App:
                 pygame.image.save(self.screen, selftest + '.png')
                 rep = dict(status=self.tracker.status, error=self.tracker.error, cam_fps=self.tracker.fps,
                            frames=frames, draw_fps=frames / t, tracked_frames=tracked_frames,
-                           params={k: round(float(v), 3) for k, v in self.motion.p.items()}, raw=raw)
+                           params={k: round(float(v), 3) for k, v in self.motion.p.items() if isinstance(v, (int, float))}, raw=raw)
                 with open(selftest + '.json', 'w', encoding='utf-8') as f:
                     json.dump(rep, f, ensure_ascii=False, indent=1, default=str)
                 running = False

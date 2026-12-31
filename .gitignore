@@ -5,3 +5,5 @@ boardengine/src/main/jniLibs/
 boardengine/src/main/assets/engine/
 autoboard/src/main/jniLibs/
 autoboard/src/main/assets/engine/
+vtuber/raster.so
+vtuber/raster.dll

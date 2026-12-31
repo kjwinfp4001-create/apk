@@ -7,11 +7,15 @@ jobs:
   exe:
     runs-on: windows-latest
     permissions: { contents: write }
+    env: { PYTHONUTF8: "1" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pygame numpy mediapipe pyinstaller sounddevice pyvirtualcam
+      - name: 그리기 엔진 만들기 (C)
+        shell: bash
+        run: gcc -O3 -shared -static -o vtuber/raster.dll vtuber/raster.c && ls -la vtuber/raster.dll
       - name: 얼굴 추적 모델 받기
         shell: pwsh
         run: |
@@ -23,7 +27,7 @@ jobs:
           if (Test-Path "testface.png") { $env:VTUBER_TESTIMG = "$PWD\testface.png" }
           python vtuber/ci_test.py
       - name: exe 만들기
-        run: pyinstaller --onefile --noconsole --name VTuber --icon vtuber/icon.ico --paths vtuber --add-data "vtuber/assets;assets" --add-data "vtuber/face_landmarker.task;." --add-data "vtuber/icon.png;." --collect-all mediapipe --collect-all pyvirtualcam --collect-all sounddevice --hidden-import _sounddevice_data --exclude-module tkinter vtuber/app.py
+        run: pyinstaller --onefile --noconsole --name VTuber --icon vtuber/icon.ico --paths vtuber --add-data "vtuber/assets;assets" --add-data "vtuber/face_landmarker.task;." --add-data "vtuber/icon.png;." --add-binary "vtuber/raster.dll;." --collect-all mediapipe --collect-all pyvirtualcam --collect-all sounddevice --hidden-import _sounddevice_data --exclude-module tkinter vtuber/app.py
       - name: exe 실행 시험 (사진을 카메라 대신 넣어서 12초)
         timeout-minutes: 6
         shell: pwsh
@@ -49,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         continue-on-error: true
-        with: { name: selftest, path: "selftest.*" }
+        with: { name: selftest, path: "selftest.*\nci_*.png" }
       - name: Release
         uses: softprops/action-gh-release@v2
         with: { tag_name: "vtuber-${{ github.run_number }}", files: "dist/VTuber.exe" }
