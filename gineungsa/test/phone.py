@@ -54,6 +54,7 @@ print(adb('install', '-r', 'Gineungsa.apk')); sh('settings put global hide_error
 time.sleep(45); ui(); setdate('123010002026.00'); print(sh('date'))
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(8); shot('첫화면'); ok('첫 화면', find('어떤 시험') is not None)
 tap('다음'); shot('날짜'); ok('추천 날짜', find('추천') is not None); tap('이날로'); shot('루틴'); tap('다음'); shot('알람'); tap('1월 5일(화)'); time.sleep(2); shot('날짜고르기'); ok('알람 날짜를 누르면 달력', 'datePicker' in ui() or 'date_picker' in ui()); sh('input keyevent 4'); time.sleep(1); tap('다음'); tap('다음'); shot('권한'); ok('권한 화면', find('다른 앱 위에 표시') is not None); tap('시작하기'); shot('홈'); ok('홈은 SQL 1일차', find('SQL 1일차') is not None)
+tap('기출 풀러 가기'); shot('기출고르기'); ok('필기와 실기 고르기', find('어느 쪽을 풀까') is not None); tap('답 쓰기, 12문제'); shot('기출실기'); ok('기출 실기 문제', find('1 / 12') is not None and find('기출 유형') is not None); sh('input keyevent 4'); time.sleep(1); ok('풀던 기출 이어서', find('1 / 12 이어서') is not None); sh('input keyevent 4'); time.sleep(1); ok('뒤로 가면 홈', find('오늘 할 일') is not None)
 al = sh(f'dumpsys alarm'); w = set(re.findall(r'gineungsa[^\n]*?(study|apply|apply2|eve)\b', al)); ok('알람 걸림', len(re.findall(r'(?m)^\s*RTC_WAKEUP[^\n]*' + PKG, al)) >= 4, [x[:160] for x in re.findall(r'[^\n]*' + PKG + r'[^\n]*', al)][:8])
 
 # 허락
