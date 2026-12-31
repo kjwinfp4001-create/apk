@@ -92,6 +92,7 @@ const RD = [
 const fresh = () => ({ kind: 'w', date: null, wake: 480, study: 960, len: 60, gw: 30, gp: 10, wk: 7, sq: { n: 0, t: 0, e: 0, last: null }, plan: [['q', 'k'], ['r', 'q', 'k']], apply: { on: 1, min: 600, d: null, end: null, own: 0 }, apply2: { on: 1, min: 600, d: null, end: null, own: 0 }, stOn: 1, eve: { on: 1, min: 1200 }, ready: 0, first: null, rd: {}, notes: {}, gh: {}, gi: 0, exams: [], day: {}, z: null });
 let S = fresh();
 try { const t = N ? N.load() : localStorage.getItem('gineungsa'); if (t) S = { ...S, ...JSON.parse(t) }; } catch (e) {}
+if (S.z?.gk === 'w' && S.z.ids.length !== 60) S.z = null; // 20문제이던 때 풀던 것
 if (S.z?.round && !S.z.mx) S.z = null; // 섞기 전에 풀던 것은 남은 문제를 섞어서 다시 (푼 기록은 그대로)
 const save = () => { try { const t = JSON.stringify(S); N ? N.save(t) : localStorage.setItem('gineungsa', t); } catch (e) {} };
 const D = () => { if (S.day.d !== today()) S.day = { d: today(), n: 0, ids: [], k: 0 }; return S.day; };
@@ -212,8 +213,8 @@ const W = {
     <footer>${ex ? `<div style="display:grid;grid-template-columns:72px 1fr;gap:10px"><button class="go p" data-a="prev" ${z.i ? '' : 'disabled'}>앞</button>${z.i === n - 1 ? `<button class="go" data-a="submit">답안 내기 (<span id="cnt">${Object.keys(z.pick).length}</span> / ${n})</button>` : '<button class="go" data-a="fwd">다음</button>'}</div>` : `<button class="go" id="gr" data-a="grade" ${pk ? '' : 'disabled'}>${!pk ? wait(q) : !g ? '채점하기' : z.i === n - 1 ? '결과 보기' : '다음 문제'}</button>`}</footer>`;
   },
   gi: () => {
-    const card = (k, a) => { const ids = GI[k], h = ids.filter(x => S.gh[x]), ok = h.filter(x => S.gh[x].ok).length, z = S.z?.gk === k ? S.z : null; return `<button class="k" data-a="gk:${k}" style="border:3px solid var(--ink);padding:20px 22px 22px;display:grid;gap:10px"><span class="bar" style="align-items:flex-end;min-height:0"><b style="font-size:60px;line-height:1.1;letter-spacing:-.04em">${KIND[k]}</b><b class="r" style="font-size:17px">${z ? `${z.i + 1} / ${z.ids.length} 이어서` : a}</b></span><span class="track" style="display:block;height:10px"><span style="display:block;height:100%;background:var(--ink);width:${h.length / ids.length * 100}%"></span></span><span style="font-size:15px">${ids.length}개 중 ${h.length}개 풀어 봄${h.length ? `, ${ok}개 맞음` : ''}</span></button>`; };
-    return top('기출 풀기') + `<main><h1>어느 쪽을 풀까?</h1><div style="display:grid;gap:14px">${card('w', '보기 고르기, 20문제')}${card('p', '답 쓰기, 12문제')}</div><p class="s">풀 때마다 다시 섞인다. 안 푼 것과 틀린 것이 먼저 나온다.</p><p class="s">2026년 시험에 나온 유형으로 새로 만든 문제. 기출 원문은 공개되지 않아서 그대로 싣지 못했다.</p>${lock()?.k === 'study' && sqOn() ? '<p class="note">폰 잠금은 SQL을 끝내야 풀린다.</p>' : ''}</main>`;
+    const card = (k, a) => { const ids = GA[k], h = ids.filter(x => S.gh[x]), ok = h.filter(x => S.gh[x].ok).length, z = S.z?.gk === k ? S.z : null; return `<button class="k" data-a="gk:${k}" style="border:3px solid var(--ink);padding:20px 22px 22px;display:grid;gap:10px"><span class="bar" style="align-items:flex-end;min-height:0"><b style="font-size:60px;line-height:1.1;letter-spacing:-.04em">${KIND[k]}</b><b class="r" style="font-size:17px">${z ? `${z.i + 1} / ${z.ids.length} 이어서` : a}</b></span><span class="track" style="display:block;height:10px"><span style="display:block;height:100%;background:var(--ink);width:${h.length / ids.length * 100}%"></span></span><span style="font-size:15px">${ids.length}개 중 ${h.length}개 풀어 봄${h.length ? `, ${ok}개 맞음` : ''}</span></button>`; };
+    return top('기출 풀기') + `<main><h1>어느 쪽을 풀까?</h1><div style="display:grid;gap:14px">${card('w', `보기 고르기, ${GN2.w}문제`)}${card('p', `답 쓰기, ${GN2.p}문제`)}</div><p class="s">실제 시험과 같은 문제 수. 풀 때마다 다시 섞이고, 안 푼 것과 틀린 것이 먼저 나온다.</p><p class="s">2026년 시험에 나온 유형과 시험 범위로 새로 만든 문제. 기출 원문은 공개되지 않아서 그대로 싣지 못했다.</p>${lock()?.k === 'study' && sqOn() ? '<p class="note">폰 잠금은 SQL을 끝내야 풀린다.</p>' : ''}</main>`;
   },
   term: ({ d, i }) => { // d 며칠째(0부터), i 몇 번째 용어
     const [title, T] = DAYS[d], t = T[i], cur = d === S.sq.n, seen = cur ? S.sq.t : NT, end = i === NT - 1;
@@ -224,9 +225,9 @@ const W = {
   ask: () => { const n = S.z.ids.length - Object.keys(S.z.pick).length; return top('답안 내기') + `<main><h1>${n ? `${n}문제를 안 풀었음` : '다 풀었음'}</h1><p>내면 바로 채점하고 고칠 수 없다.</p></main><footer><button class="go" data-a="finish">채점하기</button><button class="go p" data-a="back">더 풀기</button></footer>`; },
   result: r => {
     const ex = r.ex, ok = r.log.filter(Boolean).length, n = r.log.length, sc = pts(r.log), win = sc >= PASS, bad = r.ids.filter((_, i) => !r.log[i]);
-    const sub = (r.gk ? Object.keys(GN) : [...SEC.w, ...SEC.p]).map(s => { const i = r.ids.map((id, k) => (r.gk ? Q[id].gi : Q[id].s) === s ? k : -1).filter(k => k >= 0), c = i.filter(k => r.log[k]).length; return [s, c, i.length]; }).filter(x => x[2]);
-    return `<header><div class="bar">${back1}<b>${esc(r.title)}</b><span style="width:44px"></span></div><div style="display:flex;align-items:center;gap:20px"><div style="position:relative;padding:14px 30px 14px 18px;flex:none"><b style="font-size:${String(sc).length > 3 && ex ? 64 : 88}px;line-height:.95;letter-spacing:-.05em">${ex ? sc : ok}<span style="font-size:28px;letter-spacing:0">${ex ? '점' : '개'}</span></b>${ex && win || !ex && ok === n ? '<svg aria-hidden="true" viewBox="0 0 200 130" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--red);stroke-width:5"><path d="M128 6C62-4 8 22 6 66c-2 40 46 60 98 58 54-2 92-26 90-64C192 24 146 4 92 10"/></svg>' : ''}</div><div><b style="font-size:27px;line-height:1.2">${ex ? win ? '합격' : '불합격' : n + '문제 중'}</b><br><span style="font-size:15px">${ex ? `${n}문제 중 ${ok}개` : `${n - ok}개 틀림`}</span></div></div></header>
-    <main style="gap:26px">${sub.length > 1 ? `<div style="display:grid;gap:14px">${sub.map(([s, c, m]) => `<div style="display:grid;gap:6px"><div class="bar" style="min-height:0"><b>${r.gk ? GN[s] : TT[s]}</b><span>${m}개 중 <b style="font-size:19px">${c}</b>개</span></div><div class="track"><div style="width:${c / m * 100}%"></div></div></div>`).join('')}</div>` : ''}
+    const sub = (r.gk === 'p' ? Object.keys(GN) : [...SEC.w, ...SEC.p]).map(s => { const i = r.ids.map((id, k) => (r.gk === 'p' ? Q[id].gi : Q[id].s) === s ? k : -1).filter(k => k >= 0), c = i.filter(k => r.log[k]).length; return [s, c, i.length]; }).filter(x => x[2]);
+    return `<header><div class="bar">${back1}<b>${esc(r.title)}</b><span style="width:44px"></span></div><div style="display:flex;align-items:center;gap:20px"><div style="position:relative;padding:14px 30px 14px 18px;flex:none"><b style="font-size:${String(sc).length > 3 && ex ? 64 : 88}px;line-height:.95;letter-spacing:-.05em">${ex ? sc : ok}<span style="font-size:28px;letter-spacing:0">${ex ? '점' : '개'}</span></b>${ex && win || !ex && ok === n ? '<svg aria-hidden="true" viewBox="0 0 200 130" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:none;stroke:var(--red);stroke-width:5"><path d="M128 6C62-4 8 22 6 66c-2 40 46 60 98 58 54-2 92-26 90-64C192 24 146 4 92 10"/></svg>' : ''}</div><div><b style="font-size:27px;line-height:1.2">${ex ? win ? '합격' : '불합격' : n + '문제 중'}</b><br><span style="font-size:15px">${ex ? `${n}문제 중 ${ok}개` : `${n - ok}개 틀림${r.gk ? `, ${sc}점` : ''}`}</span></div></div></header>
+    <main style="gap:26px">${sub.length > 1 ? `<div style="display:grid;gap:14px">${sub.map(([s, c, m]) => `<div style="display:grid;gap:6px"><div class="bar" style="min-height:0"><b>${r.gk === 'p' ? GN[s] : TT[s]}</b><span>${m}개 중 <b style="font-size:19px">${c}</b>개</span></div><div class="track"><div style="width:${c / m * 100}%"></div></div></div>`).join('')}</div>` : ''}
     ${ex ? `<div class="note"><b>${lock()?.k === 'score' ? `${lock().need}점부터 폰 잠금이 풀린다` : '점수 때문에 잠기지 않음'}</b></div>` : ''}
     ${bad.length ? `<div><h2>틀린 ${bad.length}문제</h2>${bad.map(id => keyRow(Q[id])).join('')}</div>` : '<h2>전부 맞음</h2>'}</main><footer class="two">${r.gk ? `<button class="go" data-a="gk:${r.gk}" style="grid-column:1/-1">다시 섞어서 한 번 더</button>` : ''}${bad.length ? `<button class="go ${r.gk ? 'p' : ''}" data-a="redo">틀린 것 다시</button>` : ''}<button class="go ${bad.length || r.gk ? 'p' : ''}" data-a="home" ${bad.length ? '' : 'style="grid-column:1/-1"'}>홈</button></footer>`;
   },
@@ -276,7 +277,7 @@ const round = r => { // 안 푼 것 가운데 30개를 섞어서
 };
 const exam = () => {
   const k = S.kind, pk = (s, n) => shuffle(ROUND[s]).slice(0, n);
-  start(k === 'w' ? '실전 모의고사' : '실기 모의고사', shuffle(k === 'w' ? SEC.w.flatMap(s => pk(s, SUB[s][2])) : [...pk('c', 9), ...pk('q', 5), ...pk('t', 6)]), { mode: 'exam', t0: Date.now(), k });
+  start(k === 'w' ? '실전 모의고사' : '실기 모의고사', shuffle(k === 'w' ? SEC.w.flatMap(s => pk(s, SUB[s][2])) : [...pk('c', 5), ...pk('q', 4), ...pk('t', 3)]), { mode: 'exam', t0: Date.now(), k });
 };
 const again = d => start(`SQL ${d + 1}일차 다시`, shuffle(LES[d]));
 const lesson = d => { // 그날 문제 16개 가운데 안 푼 것을 섞어서
@@ -284,14 +285,23 @@ const lesson = d => { // 그날 문제 16개 가운데 안 푼 것을 섞어서
   const k = 'L' + (d + 1); S.rd[k] = S.rd[k] || {}; const ids = LES[d].filter(x => !(x in S.rd[k]));
   start(`SQL ${d + 1}일차 문제`, shuffle(ids), { round: k, sql: d + 1, mx: 1 });
 };
-// 기출: 묶음마다 정한 수만큼. 안 푼 것과 틀린 것은 자주, 맞힌 것은 드물게, 방금 푼 것은 거의 안 나옴. 같은 묶음이 이어지지 않게 섞음
-const GQ = { w: { py: 4, ja: 4, ht: 3, ne: 3, db: 2, sq: 2, ux: 2 }, p: { py: 4, ja: 3, sq: 3, ux: 2 } };
+// 기출: 실제 시험과 같은 문제 수(필기 60, 실기 12)를 묶음마다 정한 수만큼 뽑음. 안 푼 것과 틀린 것은 자주, 맞힌 것은 드물게, 방금 푼 것은 거의 안 나옴
+// 필기는 나온 유형 60개에 시험 범위 문제 190개를 더함: c는 C와 개념, n2 n3 n4는 2~4과목 범위 문제
+const GQ = { w: { py: 7, ja: 7, ht: 4, c: 2, ne: 5, db: 5, n2: 5, sq: 3, n3: 7, ux: 3, n4: 12 }, p: { py: 4, ja: 3, sq: 3, ux: 2 } };
+const GA = { w: [...GI.w, ...POOL.w], p: GI.p }, GN2 = Object.fromEntries(Object.entries(GQ).map(([k, q]) => [k, Object.values(q).reduce((a, b) => a + b)]));
+const grp = q => q.gi || (q.s !== 1 ? 'n' + q.s : q.l === 'Python' ? 'py' : q.l === 'Java' ? 'ja' : q.l === 'JavaScript' || /HTML|자바스크립트/.test(q.q) ? 'ht' : 'c');
+const spread = (ids, key) => { // 같은 묶음이 이어지지 않게: 남은 것의 절반이 넘는 묶음은 먼저, 아니면 아무 묶음이나
+  const g = {}, out = []; let last; shuffle(ids).forEach(x => (g[key(Q[x])] ||= []).push(x));
+  while (out.length < ids.length) {
+    const left = ids.length - out.length, c = Object.keys(g).filter(k => g[k].length && k !== last), big = c.find(k => g[k].length * 2 > left);
+    const bag = c.flatMap(k => g[k].map(() => k)), k = big || bag[Math.floor(Math.random() * bag.length)] || last;
+    out.push(g[k].pop()); last = k;
+  }
+  return out;
+};
 const gpick = k => {
-  const all = GI[k], n = Object.values(GQ[k]).reduce((a, b) => a + b), w = id => { const h = S.gh[id]; if (!h) return 5; return (h.ok ? 1.5 / h.ok ** 2 : 6) * (S.gi - h.t < n ? .1 : 1); };
-  const ids = Object.entries(GQ[k]).flatMap(([g, c]) => all.filter(x => Q[x].gi === g).map(x => [Math.random() ** (1 / w(x)), x]).sort((a, b) => b[0] - a[0]).slice(0, c).map(x => x[1]));
-  let best = ids, low = 99;
-  for (let i = 0; i < 400 && low; i++) { const a = shuffle(ids), c = a.filter((x, j) => j && Q[x].gi === Q[a[j - 1]].gi).length; if (c < low) { low = c; best = a; } }
-  return best;
+  const w = id => { const h = S.gh[id]; if (!h) return 5; return (h.ok ? 1.5 / h.ok ** 2 : 6) * (S.gi - h.t < GN2[k] ? .1 : 1); };
+  return spread(Object.entries(GQ[k]).flatMap(([g, c]) => GA[k].filter(x => grp(Q[x]) === g).map(x => [Math.random() ** (1 / w(x)), x]).sort((a, b) => b[0] - a[0]).slice(0, c).map(x => x[1])), q => k === 'w' ? q.s : q.gi);
 };
 const mix = (k, n) => start('섞어 풀기', shuffle(POOL[k]).slice(0, n));
 const tick = () => { const s = Math.max(0, LIM[S.z.k] - Math.floor((Date.now() - S.z.t0) / 1000)); return `${Math.floor(s / 60)}:${p2(s % 60)}`; };
@@ -344,7 +354,7 @@ const ACT = {
   prev: () => { S.z.i--; save(); draw(); $('main').scrollTop = 0; }, fwd: () => { S.z.i++; save(); draw(); $('main').scrollTop = 0; }, submit: () => go('ask'), finish,
   grade: () => {
     const z = S.z, q = Q[z.ids[z.i]]; if (!z.pick[z.i]) return;
-    if (!z.g) { const was = done() < goal(), ok = right(q, z.pick[z.i]) ? 1 : 0; z.g = 1; z.log[z.i] = ok; if (z.round) S.rd[z.round][q.id] = ok; if (q.gi) S.gh[q.id] = { ok: ok ? (S.gh[q.id]?.ok || 0) + 1 : 0, t: S.gi++ }; if (z.sql === S.sq.n + 1) { S.sq.e = Math.min(NE, S.sq.e + 1); sqCheck(); } record(q.id, ok); save(); draw(); $('#why')?.scrollIntoView({ block: 'nearest' }); if (was && done() >= goal()) toast(sqOn() ? `SQL ${S.sq.n}일차 끝, 잠금 풀림` : `오늘 ${goal()}문제 끝, 잠금 풀림`); return; }
+    if (!z.g) { const was = done() < goal(), ok = right(q, z.pick[z.i]) ? 1 : 0; z.g = 1; z.log[z.i] = ok; if (z.round) S.rd[z.round][q.id] = ok; if (z.gk || q.gi) S.gh[q.id] = { ok: ok ? (S.gh[q.id]?.ok || 0) + 1 : 0, t: S.gi++ }; if (z.sql === S.sq.n + 1) { S.sq.e = Math.min(NE, S.sq.e + 1); sqCheck(); } record(q.id, ok); save(); draw(); $('#why')?.scrollIntoView({ block: 'nearest' }); if (was && done() >= goal()) toast(sqOn() ? `SQL ${S.sq.n}일차 끝, 잠금 풀림` : `오늘 ${goal()}문제 끝, 잠금 풀림`); return; }
     if (z.i === z.ids.length - 1) return end(false);
     z.i++; z.g = 0; save(); draw(); $('main').scrollTop = 0;
   },

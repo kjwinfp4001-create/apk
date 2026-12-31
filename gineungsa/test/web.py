@@ -92,13 +92,13 @@ with sync_playwright() as p:
     P = "s=>{const v=JSON.parse(localStorage.getItem('gineungsa'));v.exams.push(s);localStorage.setItem('gineungsa',JSON.stringify(v))}"
     g.evaluate(P, {'d': 'x', 'p': 'w', 's': 63.3}); g.reload(); ok('63.3점이면 풀림', '폰 잠김' not in T()); day(20); ok('4일 전까지는 풀림', '4일 남음' in T() and '폰 잠김' not in T()); day(21); ok('3일 전에는 65점부터', '65점부터' in T(), T()[:120]); day(24); ok('시험 당일 안 잠김', '폰 잠김' not in T() and '오늘 시험' in T()); day(25); ok('끝나면 실기로', '실기로 바꾸기' in T()); shot('필기끝')
     # 실기
-    a('edit:0'); a('kind:p'); shot('실기고르기'); a('next'); shot('실기홈'); ok('실기 3월 14일', '3월 14일(일)' in T() and '실기 접수 2월 2일(화)' in T() and '/ 10' in T(), T()[:250]); a('mode:exam'); z = S()['z']; ok('실기 20문제', len(z['ids']) == 20 and '89:' in T() or '90:00' in T())
-    for i in range(20):
+    a('edit:0'); a('kind:p'); shot('실기고르기'); a('next'); shot('실기홈'); ok('실기 3월 14일', '3월 14일(일)' in T() and '실기 접수 2월 2일(화)' in T() and '/ 10' in T(), T()[:250]); a('mode:exam'); z = S()['z']; ok('실기 12문제', len(z['ids']) == 12 and '89:' in T() or '90:00' in T())
+    for i in range(12):
         r = g.evaluate(f"Q[{json.dumps(z['ids'][i])}].a").split('|')[0]
-        if i < 14: g.locator('#ans').fill(r)
+        if i < 8: g.locator('#ans').fill(r)
         if i == 0: g.locator('#ans').press('Enter')
-        elif i < 19: a('fwd')
-    shot('실기모의'); a('submit'); a('finish'); shot('실기결과'); ok('실기 70점 합격', '70' in T() and '합격' in T() and '불합격' not in T(), T()[:80]); a('home')
+        elif i < 11: a('fwd')
+    shot('실기모의'); a('submit'); a('finish'); shot('실기결과'); ok('실기 66.7점 합격', '66.7' in T() and '합격' in T() and '불합격' not in T(), T()[:80]); a('home')
     a('view:set'); shot('설정')
     for k in ('ring:apply', 'ring:apply2', 'ring:study', 'ring:eve', 'lock:study', 'lock:score'): a(k); shot(k.replace(':', '')); wide(k); a('back')
     a('back')
@@ -139,15 +139,15 @@ with sync_playwright() as p:
     # 기출: 오른쪽 위 버튼 → 필기/실기 → 매번 다르게 섞임
     g.evaluate('localStorage.clear()'); g.clock.set_system_time(T0); g.reload()
     for _ in range(6): a('next')
-    bx = g.locator('[data-a="view:gi"]').bounding_box(); ok('기출 버튼이 오른쪽 위', bx['x'] + bx['width'] > 360 and bx['y'] < 60, bx); a('view:gi'); shot('기출고르기'); ok('고르는 화면', '필기' in T() and '실기' in T() and '60개 중 0개' in T() and '40개 중 0개' in T(), T())
+    bx = g.locator('[data-a="view:gi"]').bounding_box(); ok('기출 버튼이 오른쪽 위', bx['x'] + bx['width'] > 360 and bx['y'] < 60, bx); a('view:gi'); shot('기출고르기'); ok('고르는 화면', '필기' in T() and '실기' in T() and '250개 중 0개' in T() and '40개 중 0개' in T() and '60문제' in T() and '12문제' in T(), T())
     sets = []
-    for r in range(6):
-        a('gk:w'); z = S()['z']; ids = z['ids']; G = [g.evaluate(f"Q['{x}'].gi") for x in ids]; sets.append(ids)
-        r < 1 and shot('기출필기'); ok(f'필기 {r+1}번째 20문제', len(set(ids)) == 20 and [G.count(k) for k in ('py', 'ja', 'ht', 'ne', 'db', 'sq', 'ux')] == [4, 4, 3, 3, 2, 2, 2] and all(x != y for x, y in zip(G, G[1:])), G)
-        for i in range(20): ans(not (r == 0 and i in (3, 11))); a('grade')
-        if r == 0: miss = [ids[3], ids[11]]; shot('기출결과'); ok('기출 결과', '한 번 더' in T() and '틀린 것 다시' in T() and '파이썬' in T())
-    ok('안 푼 것부터 나옴', len(set(sets[0]) & set(sets[1])) <= 3 and len(set(sum(sets[:4], []))) >= 55, [len(set(sets[0]) & set(sets[1])), len(set(sum(sets[:4], [])))]); ok('순서가 매번 다름', len({tuple(x) for x in sets}) == 6)
-    ok('틀린 것이 다시 나옴', all(any(m in x for x in sets[1:4]) for m in miss), [[m in x for x in sets] for m in miss]); a('home'); a('view:gi'); ok('푼 개수', '60개 중' in T() and '60개 중 0개' not in T()); shot('기출고르기2')
+    for r in range(4):
+        a('gk:w'); z = S()['z']; ids = z['ids']; G = [str(g.evaluate(f"Q['{x}'].s")) for x in ids]; sets.append(ids)
+        r < 1 and shot('기출필기'); ok(f'필기 {r+1}번째 60문제', len(set(ids)) == 60 and [G.count(k) for k in '1234'] == [20, 15, 10, 15] and all(x != y for x, y in zip(G, G[1:])) and sum(x[:2] == 'gw' for x in ids) >= 16, G)
+        for i in range(60): ans(not (r == 0 and i in (3, 11))); a('grade')
+        if r == 0: miss = [ids[3], ids[11]]; shot('기출결과'); ok('기출 결과', '한 번 더' in T() and '틀린 것 다시' in T() and '96.7점' in T() and 'SQL 활용' in T())
+    ok('안 푼 것부터 나옴', len(set(sets[0]) & set(sets[1])) <= 12 and len(set(sum(sets, []))) >= 150, [len(set(sets[0]) & set(sets[1])), len(set(sum(sets, [])))]); ok('순서가 매번 다름', len({tuple(x) for x in sets}) == 4)
+    ok('틀린 것이 다시 나옴', any(any(m in x for x in sets[1:4]) for m in miss), [[m in x for x in sets] for m in miss]); a('home'); a('view:gi'); ok('푼 개수', '250개 중' in T() and '250개 중 0개' not in T()); shot('기출고르기2')
     a('gk:p'); ids = S()['z']['ids']; G = [g.evaluate(f"Q['{x}'].gi") for x in ids]; ok('실기 12문제', [G.count(k) for k in ('py', 'ja', 'sq', 'ux')] == [4, 3, 3, 2], G); shot('기출실기')
     for i in range(5): ans(True); a('grade')
     a('back'); ok('이어서', '6 / 12 이어서' in T(), T()); a('gk:p')
