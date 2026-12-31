@@ -45,7 +45,7 @@ jobs:
           for i in range(0, len(t), 4000): print('SHOT:' + t[i:i + 4000])
           P
   release:
-    needs: [build, phone]
+    needs: [build]
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/newyear'
     runs-on: ubuntu-latest
     permissions: { contents: write }

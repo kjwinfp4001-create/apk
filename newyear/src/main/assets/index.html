@@ -32,6 +32,9 @@ main p{margin:0}
 #bye,#bell{display:none}
 #clock{font-size:clamp(16px,min(4.6vw,2.6vh),26px);margin-top:.7em;font-variant-numeric:tabular-nums}
 [data-p=last] #clock,[data-p=ten] #clock,[data-p=new] #clock{display:none}
+#meme{display:none;white-space:pre;line-height:1.02;will-change:transform}
+#meme b{display:block;font-weight:400;font-size:var(--l,24px);line-height:1.5;color:#ffb46a}
+[data-p=meme] #meme{display:block}[data-p=meme] #hm,[data-p=meme] #sec,[data-p=meme] #clock{display:none}
 main{transition:opacity .45s}
 main.hide{opacity:0}
 [data-p=last] #hm,[data-p=last] #sec u,[data-p=new] #hm,[data-p=new] #sec u{display:none}
@@ -46,6 +49,7 @@ main.hide{opacity:0}
   <p id="top">2027년까지</p>
   <p id="hm"></p>
   <div id="sec"></div>
+  <p id="meme"></p>
   <p id="clock"></p>
   <p id="bye">새해 복 많이 받으세요</p>
   <p id="bell"></p>
@@ -66,6 +70,7 @@ button:active{transform:scale(.96)}
 <footer id="f">
   <div class="seg" role="group" aria-label="미리보기">
     <button id="b0" aria-pressed="true">지금</button>
+    <button id="bm" aria-pressed="false">밈</button>
     <button id="b60" aria-pressed="false">1분 전</button>
     <button id="b10" aria-pressed="false">10초 전</button>
     <button id="bn" aria-pressed="false">0시</button>
@@ -380,15 +385,29 @@ function setPhase(p){
   if(p==='ten')$('top').textContent=Y-1+'년, 안녕';
   if(p==='new')$('top').textContent=zodiac(Y);
   if(p!=='new'){if(was==='new'){sparks=[];shells=[]}if(full){full=false;document.body.classList.remove('gala');m.classList.remove('hide');night=0;sunUp=1;try{src?.stop()}catch{}}}
+  if(p!=='meme'){mi=-1;$('meme').textContent=''}
   p==='day'?wake():fade();
 }
+/* 23:57~23:59 올해 밈, 유행한 순서대로 5초씩 */
+const MEME=[['1월','윤정아 윤정아\n왜요 쌤 왜요 쌤'],['1월','난리자베스'],['2월','아기 원숭이\n펀치'],['3월','푸바오\n돌아오는\n주파수'],['3월','냐냐냥!!!'],['상반기','67'],['상반기','영크크'],['상반기','자려고 누웠는데\n양의지'],['5월','거제 야호'],['5월','V stepped\ninto the crowd'],['7월','연애의 조건\n× 레몬 탱'],['8월','OO삐'],['9월','이거\n장원영이네'],['9월','2026년 11월\n북극곰'],['10월','L을 가져가'],['10월','나 왜 이 순간이\n영원할 것 같지?'],['10월','체포하겠어'],['11월','줴줴이야'],['11월','라우럴'],['11월','오늘 밤\n바나나 54000개를\n먹을 거야'],['연말','여보, 산타 카리나\n봤어?'],['올해 내내','야르'],['올해 내내','밤티'],['올해 1위','딸깍']];
+let mi=-1;
+function meme(i){
+  if(i===mi)return;mi=i;const e=$('meme'),[l,t]=MEME[i];
+  if(!calm&&e.textContent){const c=e.cloneNode(true),q=e.getBoundingClientRect();c.removeAttribute('id');c.style.cssText=e.style.cssText+`;position:absolute;left:${q.left}px;top:${q.top}px;white-space:pre;line-height:1.02;margin:0`;c.firstChild.remove();m.append(c);
+    c.animate([{transform:'none',opacity:1},{transform:`translateY(${-h*.5}px) scale(.12)`,opacity:0}],{duration:1500,easing:'cubic-bezier(.4,0,.7,1)'}).onfinish=()=>c.remove();lamp(cx+R(-.2,.2)*w,cy,R(16,26))}
+  e.style.fontSize='100px';e.style.setProperty('--l','1px');e.textContent=t;const k=Math.min(w*.9/e.offsetWidth,hz*.52/e.offsetHeight,2.6);e.style.fontSize=100*k+'px';e.style.setProperty('--l',Math.max(22,Math.min(38,w*.07))+'px');
+  const b=document.createElement('b');b.textContent=l;e.prepend(b);
+  if(!calm)e.animate([{transform:`scale(2.4) rotate(${i%2?-14:14}deg)`,opacity:0},{transform:`scale(.93) rotate(${i%2?2:-2}deg)`,opacity:1,offset:.55},{transform:'none'}],{duration:480,easing:'cubic-bezier(.15,.9,.25,1)'});
+  rings.push({t:0,b:.6});buzz(25);if(on&&ac){tone(120,46,.6,.4);tone(293.7*Math.pow(2,i/12),0,.16,.5,'triangle')}
+}
 function step(){
-  if(off){const r=T-now();if(r<=61000&&r>0||left()<-40000)$('b0').click()}
+  if(off){const r=T-now();if(r<=181000&&r>0||left()<-40000)$('b0').click()}
   const L=left(),s=Math.ceil(L/1000);
   if(!off&&L<-864e5)setTarget();
   if(s===ls)return;const prev=ls;ls=s;
-  dim=[$('top'),$('hm'),$('clock')].map(e=>{const q=document.createRange();q.selectNodeContents(e);return q.getBoundingClientRect()});
-  if(s>60){
+  dim=[$('top'),$('hm'),$('clock'),$('meme')].map(e=>{const q=document.createRange();q.selectNodeContents(e);return q.getBoundingClientRect()});
+  if(s>60&&s<=180){setPhase('meme');$('top').textContent=Y+'년까지 '+(s>=60?(s/60|0)+'분 ':'')+s%60+'초';meme(Math.min(23,(180-s)/5|0))}
+  else if(s>60){
     setPhase('day');const D=s/86400|0,H=(s%86400)/3600|0,M=(s%3600)/60|0;
     $('hm').textContent=(D?D+'일 ':'')+(D||H?H+'시간 ':'')+M+'분';$('hm').className=D?'long':'';
     digits(String(s%60).padStart(2,'0'),'초');$('clock').textContent=clock();
@@ -489,7 +508,7 @@ function frame(nw){
   clouds.forEach((c,i)=>{const x=(c[0]+t*c[4])%(w+c[2]*1.4)-c[2]*.2;g.fillStyle=css(mix(C(SKY,2,P,DEEP),C(SKY,0,P,DEEP),.35+i*.06),.5);g.beginPath();g.ellipse(x,c[1],c[2]/2,c[3],0,0,TAU);g.ellipse(x+c[2]*.16,c[1]-c[3]*.8,c[2]*.24,c[3]*.9,0,0,TAU);g.fill()});
 
   /* 풍등 */
-  if(phase==='day'&&(spawn-=dt)<0&&lamps.length<16){spawn=2.4;lamp(R(.04,.96)*w,hz-4,R(7,22)*Math.min(1.4,Math.max(1,w/600)))}
+  if((phase==='day'||phase==='meme')&&(spawn-=dt)<0&&lamps.length<16){spawn=2.4;lamp(R(.04,.96)*w,hz-4,R(7,22)*Math.min(1.4,Math.max(1,w/600)))}
   for(const l of lamps){{const u=dim.some(b=>b.width&&l.x>b.left-l.s*2&&l.x<b.right+l.s*2&&l.y>b.top-l.s*1.6&&l.y<b.bottom+l.s*1.6)?.22:1;l.a+=Math.max(-dt*1.6,Math.min(dt*1.4,u-l.a))}if(l.hold)l.y+=(l.hold-l.y)*Math.min(1,dt*.55);else l.y-=l.v*dt;if(l.pop!==undefined&&(l.pop-=full?Math.min(raw,1):dt)<=0){if(full&&fx)blast({t:G,k:'peony',x:l.x/w,y:Math.min(l.y,hz*.8)/h,s:.5,c:GOLD,c2:RED},false);else burst(l.x,Math.min(l.y,hz*.8),.62);l.dead=1}if(l.y<-40)l.dead=1;drawLamp(l,t)}
   lamps=lamps.filter(l=>!l.dead);
 
@@ -533,14 +552,14 @@ let idle;
 function wake(){foot.classList.remove('off');fade()}
 function fade(){clearTimeout(idle);if(phase!=='day')idle=setTimeout(()=>{if(!foot.matches(':focus-within:has(:focus-visible)'))foot.classList.add('off')},3200)}
 addEventListener('pointerdown',wake,true);addEventListener('pointermove',wake);addEventListener('keydown',wake);
-const press=id=>['b0','b60','b10','bn'].forEach(i=>$(i).setAttribute('aria-pressed',i===id));
+const press=id=>['b0','bm','b60','b10','bn'].forEach(i=>$(i).setAttribute('aria-pressed',i===id));
 const jump=(id,ms)=>$(id).onclick=()=>{
   press(id);flash=0;rings=[];sparks=[];shells=[];lamps=lamps.filter(l=>!l.hold&&l.pop===undefined);
   if(id==='bn'&&now()>=T&&now()<T+864e5){press('b0');off=0;replay=true}
   else if(ms===null){off=0;setTarget()}else off=T-ms-now();
   ls=null;phase='';step();wake();
 };
-jump('b0',null);jump('b60',60000);jump('b10',10000);jump('bn',0);
+jump('b0',null);jump('bm',180000);jump('b60',60000);jump('b10',10000);jump('bn',0);
 cv.addEventListener('pointerdown',e=>{if(full&&fx)blast({t:gsec()+.02,k:['peony','ring','palm','willow'][Math.random()*4|0],x:e.clientX/w,y:Math.min(e.clientY,hz)/h,s:.8,c:PALS[Math.random()*8|0],c2:PALS[Math.random()*8|0]},false);else if(phase==='new')burst(e.clientX,Math.min(e.clientY,hz),.95);else lamp(e.clientX,Math.min(e.clientY,hz-4),R(12,24))});
 const sound=(v,ring)=>{on=v;try{if(on){if(!ac)audio();ac.resume();if(full)playScore();else if(ring)gong();if(left()<6e4)compose()}else ac?.suspend()}catch{on=false}
   $('snd').setAttribute('aria-pressed',on);$('snd').textContent=on?'소리 끄기':'소리 켜기'};
