@@ -1,6 +1,5 @@
 package com.example.secretai
 
-import android.animation.ObjectAnimator
 import android.app.Activity
 import android.app.Dialog
 import android.content.Intent
@@ -31,7 +30,7 @@ class MainActivity : Activity() {
     private lateinit var shade: View; private lateinit var side: LinearLayout; private lateinit var list: LinearLayout; private lateinit var count: TextView
     private lateinit var axes: LinearLayout; private lateinit var total: TextView; private lateinit var recent: TextView; private lateinit var meter: Bar
     private lateinit var pTitle: TextView; private lateinit var pText: TextView; private lateinit var pBar: Bar; private lateinit var pick: TextView; private lateinit var get: TextView; private lateinit var firstBack: View; private lateinit var again: TextView; private var wait: TextView? = null
-    private var doing: TextView? = null
+    private var doing: TextView? = null; private var dot: View? = null
     private var last: Brain.State? = null
     private var page = "talk"; private var said: Pair<Line, String>? = null; private var change = false
 
@@ -111,7 +110,8 @@ class MainActivity : Activity() {
         return col(text(pretty(l.t)).apply { setTextIsSelectable(true); setLineSpacing(0f, 1.35f) }, r.apply { layoutParams = lp(MP, WC, 0f, -11, 2, 0, 0) }).apply { clipChildren = false; layoutParams = lp(MP, WC, 0f, 0, 4, 0, 6) }
     }
     private fun waiting() = "AI 깨우는 중 · ${Brain.seconds}초" + if (Brain.seconds > 40) "\n\n너무 오래 걸리면 왼쪽 메뉴에서\nAI 파일을 더 작은 걸로 바꿔 보세요" else ""
-    private fun live() { doing?.text = Brain.doing; if (Brain.state == Brain.State.LOADING) { sub.text = "AI 깨우는 중 ${Brain.seconds}초"; wait?.text = waiting() }; if (first.visibility == View.VISIBLE) { pText.text = Brain.why; pBar.to(Brain.part, false) } }
+    // 계속 도는 애니메이션은 AI 계산을 느리게 해서, 점은 글자가 늘 때만 깜빡임
+    private fun live() { doing?.text = Brain.doing; dot?.let { it.alpha = if (it.alpha < 1f) 1f else .3f }; if (Brain.state == Brain.State.LOADING) { sub.text = "AI 깨우는 중 ${Brain.seconds}초"; wait?.text = waiting() }; if (first.visibility == View.VISIBLE) { pText.text = Brain.why; pBar.to(Brain.part, false) } }
 
     private fun draw(end: Boolean = true) {
         val st = Brain.state; val s = Brain.store; val setup = change || st == Brain.State.NONE || st == Brain.State.COPYING || st == Brain.State.BAD
@@ -125,8 +125,8 @@ class MainActivity : Activity() {
         else if (s.chat.log.isEmpty()) { log.gravity = Gravity.CENTER; log.addView(text("무슨 얘기 할까?", 28).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(18)) })
             log.addView(row(*listOf("심심해", "배고파", "물은 몇 도에 끓어?").map { q -> text(q, 15).apply { background = press(round(R.color.bg, 22, R.color.line), 22); gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); isClickable = true; setOnClickListener { send(q) }; layoutParams = lp(WC, dp(44), 0f, 4, 0, 4, 0) } }.toTypedArray()).apply { gravity = Gravity.CENTER }) }
         else { log.gravity = Gravity.TOP; s.chat.log.forEach { log.addView(line(it)) } }
-        if (busy) { val dot = View(this).apply { background = round(R.color.ink, 7); layoutParams = lp(dp(13), dp(13), 0f, 0, 0, 10, 0); ObjectAnimator.ofFloat(this, "alpha", 1f, .25f).apply { duration = 700; repeatMode = ObjectAnimator.REVERSE; repeatCount = -1 }.start() }
-            doing = text(Brain.doing, 15, R.color.mute); log.addView(row(dot, doing!!).apply { layoutParams = lp(MP, WC, 0f, 0, 6, 0, 6) }) }
+        if (busy) { val x = View(this).apply { background = round(R.color.ink, 7); layoutParams = lp(dp(13), dp(13), 0f, 0, 0, 10, 0) }; dot = x
+            doing = text(Brain.doing, 15, R.color.mute); log.addView(row(x, doing!!).apply { layoutParams = lp(MP, WC, 0f, 0, 6, 0, 6) }) }
         go.setImageResource(if (Brain.busy != null) R.drawable.ic_stop else R.drawable.ic_send); go.contentDescription = if (Brain.busy != null) "멈추기" else "보내기"; go.alpha = if (st == Brain.State.READY) 1f else .35f
         if (end) down()
         // 왼쪽 목록
