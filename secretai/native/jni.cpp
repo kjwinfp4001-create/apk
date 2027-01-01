@@ -1,0 +1,35 @@
+#include <jni.h>
+#include <sys/auxv.h>
+#include "engine.h"
+#define F(r, n) extern "C" JNIEXPORT r JNICALL Java_com_example_secretai_Native_##n
+static std::string str(JNIEnv * e, jbyteArray a) { std::string s(e->GetArrayLength(a), 0); e->GetByteArrayRegion(a, 0, s.size(), (jbyte *) &s[0]); return s; }
+static jbyteArray arr(JNIEnv * e, const std::string & s) { jbyteArray a = e->NewByteArray(s.size()); e->SetByteArrayRegion(a, 0, s.size(), (const jbyte *) s.data()); return a; }
+// 계산 명령(dotprod, fp16)이 없는 오래된 폰이면 튕기지 않고 안내하려고 먼저 물어봄
+F(jboolean, supported)(JNIEnv *, jobject) {
+#ifdef __aarch64__
+    unsigned long h = getauxval(AT_HWCAP); return (h & (1ul << 20)) && (h & (1ul << 10));
+#else
+    return true;
+#endif
+}
+F(jlong, load)(JNIEnv * e, jobject, jbyteArray path, jint nt) {
+    auto * g = new Engine(); if (!g->load(str(e, path).c_str(), 2048, nt > 0 ? nt : 2)) { delete g; return 0; } g->threads(nt > 0 ? nt : 2); return (jlong) g;
+}
+F(jint, tune)(JNIEnv *, jobject, jlong h) { return ((Engine *) h)->tune(); }
+F(void, stop)(JNIEnv *, jobject, jlong h) { ((Engine *) h)->stop = true; }
+F(void, choose)(JNIEnv *, jobject, jlong h, jint k) { ((Engine *) h)->choose(k); }
+F(void, reset)(JNIEnv *, jobject, jlong h) { ((Engine *) h)->reset(); }
+F(void, free)(JNIEnv *, jobject, jlong h) { delete (Engine *) h; }
+F(jobjectArray, generate)(JNIEnv * e, jobject, jlong h, jobjectArray roles, jobjectArray texts, jint max, jint seed, jobject cb) {
+    std::vector<Msg> m; int n = e->GetArrayLength(roles);
+    for (int i = 0; i < n; i++) {
+        auto r = (jbyteArray) e->GetObjectArrayElement(roles, i); auto t = (jbyteArray) e->GetObjectArrayElement(texts, i);
+        m.push_back({str(e, r), str(e, t)}); e->DeleteLocalRef(r); e->DeleteLocalRef(t);
+    }
+    jmethodID on = e->GetMethodID(e->GetObjectClass(cb), "on", "(III)V");
+    auto a = ((Engine *) h)->generate(m, max, (unsigned) seed, [&](int x, int y, int z) { e->CallVoidMethod(cb, on, x, y, z); });
+    if (a.size() != 2 || e->ExceptionCheck()) return nullptr;
+    jobjectArray o = e->NewObjectArray(2, e->FindClass("[B"), nullptr);
+    for (int i = 0; i < 2; i++) { auto b = arr(e, a[i]); e->SetObjectArrayElement(o, i, b); e->DeleteLocalRef(b); }
+    return o;
+}

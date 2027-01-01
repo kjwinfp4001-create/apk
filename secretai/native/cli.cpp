@@ -1,0 +1,33 @@
+// 시험용: ARM 컴퓨터에서 진짜 AI 파일로 답과 속도를 확인
+#include "engine.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+static std::string ask(Engine & e, std::vector<Msg> & h, const char * q, int pick, int max_new) {
+    h.push_back({"user", q}); auto a = e.generate(h, max_new, 11, nullptr);
+    if (a.size() != 2) { printf("실패 답 없음: %s\n", q); exit(1); }
+    printf("\n물음: %s\n답1: %s\n답2: %s\n  [읽기 %d개 %.1f개/초, 재사용 %d, 쓰기 %.1f개/초]\n", q, a[0].c_str(), a[1].c_str(), e.prompt_n, e.prompt_n / e.prompt_s, e.reused, e.gen_n / e.gen_s);
+    e.choose(pick); h.push_back({"assistant", a[pick]}); fflush(stdout); return a[0] + "\n" + a[1];
+}
+int main(int c, char ** v) {
+    Engine e; e.repack = c > 4; int nt = c > 3 ? atoi(v[3]) : 2;
+    if (!e.load(v[1], 2048, nt)) { puts("실패 불러오기"); return 1; }
+    int bad = 0; auto ok = [&](const char * n, bool b) { printf("%s %s\n", b ? "통과" : "실패", n); bad += !b; };
+    if (!strcmp(v[2], "same")) {                              // 기억 재사용해도 처음부터 읽은 것과 같은 답인지
+        e.greedy = true; std::vector<Msg> h{{"system", "짧게 답해."}}; std::string x[3], y[3]; int used = 0; const char * q[] = {"안녕", "물은 몇 도에 끓어?", "하늘은 왜 파래?"};
+        for (int i = 0; i < 3; i++) { x[i] = ask(e, h, q[i], i % 2, 24); used += e.reused; }
+        std::vector<Msg> g{h[0]}; for (int i = 0; i < 3; i++) { e.reset(); g.push_back(h[1 + 2 * i]); auto a = e.generate(g, 24, 1, nullptr); y[i] = a[0] + "\n" + a[1]; g.push_back(h[2 + 2 * i]); ok("재사용해도 같은 답", x[i] == y[i]); }
+        ok("재사용이 일어남", used > 0);
+        std::vector<Msg> big{h[0]}; for (int i = 0; i < 60; i++) { big.push_back({"user", "아주 긴 이야기를 계속 늘어놓는 중이야 정말로 길다"}); big.push_back({"assistant", "그래 계속 말해 봐 듣고 있어"}); } big.push_back({"user", "끝"});
+        ok("긴 대화도 안 터짐", e.generate(big, 200, 1, nullptr).size() == 2);
+        std::string l; for (int i = 0; i < 3000; i++) l += "긴글"; ok("아주 긴 말도 안 터짐", e.generate({{"user", l}}, 40, 1, nullptr).size() == 2);
+        printf("스레드 %d\n", e.tune()); ok("맞춘 뒤에도 작동", e.generate(g, 24, 1, nullptr).size() == 2);
+        return bad;
+    }
+    const char * sys = v[2]; auto has = [](const std::string & s, const char * w) { return s.find(w) != std::string::npos; };
+    { std::vector<Msg> h{{"system", sys}}; ok("물은 100도", has(ask(e, h, "물은 몇 도에 끓어?", 0, 320), "100")); }
+    { std::vector<Msg> h{{"system", sys}}; ok("수도는 서울", has(ask(e, h, "한국 수도가 어디야?", 0, 320), "서울")); }
+    { std::vector<Msg> h{{"system", sys}}; ask(e, h, "안녕! 내 이름은 민수야.", 1, 320); ok("앞말 기억", has(ask(e, h, "내 이름이 뭐라고 했지?", 0, 320), "민수")); }
+    { std::vector<Msg> h{{"system", sys}}; ask(e, h, "심심해", 0, 320); ask(e, h, "배고픈데 뭐 먹지?", 0, 320); ask(e, h, "오늘 날씨 어때?", 0, 320); ask(e, h, "하늘은 왜 파래?", 0, 320); }
+    return bad;
+}

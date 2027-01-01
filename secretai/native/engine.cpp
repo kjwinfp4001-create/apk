@@ -1,0 +1,139 @@
+#include "engine.h"
+#include "llama.h"
+#include <algorithm>
+#include <chrono>
+#include <thread>
+
+static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+static std::string rtrim(std::string s) { while (!s.empty() && isspace((unsigned char) s.back())) s.pop_back(); return s; }
+static std::string trim(std::string s) { s = rtrim(s); size_t i = 0; while (i < s.size() && isspace((unsigned char) s[i])) i++; return s.substr(i); }
+// 글자가 중간에 잘린 꼬리(UTF-8)를 뗌
+static std::string whole(std::string s) {
+    size_t i = s.size(), back = 0;
+    while (i > 0 && back < 4 && ((unsigned char) s[i - 1] & 0xC0) == 0x80) { i--; back++; }
+    if (i == 0) return "";
+    unsigned char c = s[i - 1]; size_t need = c < 0x80 ? 0 : (c >> 5) == 6 ? 1 : (c >> 4) == 14 ? 2 : (c >> 3) == 30 ? 3 : 9;
+    return back == need ? s : s.substr(0, i - 1);
+}
+static int letters(const std::string & s) { int n = 0; for (unsigned char c : s) n += (c & 0xC0) != 0x80; return n; }
+
+bool Engine::load(const char * path, int n_ctx, int nt) {
+    static bool once = false;
+    if (!once) { once = true; llama_log_set([](ggml_log_level l, const char * t, void *) { if (l >= GGML_LOG_LEVEL_ERROR) fputs(t, stderr); }, nullptr); llama_backend_init(); }
+    auto mp = llama_model_default_params();
+    mp.load_mode = LLAMA_LOAD_MODE_MMAP;                      // 램이 모자라면 폰이 잠깐 내려놓을 수 있게
+    mp.use_extra_bufts = repack;                              // 램을 두 배로 쓰지 않게 (램 4GB 폰)
+    model = llama_model_load_from_file(path, mp);
+    if (!model) return false;
+    vocab = llama_model_get_vocab(model);
+    auto cp = llama_context_default_params();
+    cp.n_ctx = n_ctx; cp.n_batch = 128; cp.n_ubatch = 128; cp.n_seq_max = 2; cp.kv_unified = true; cp.no_perf = true;
+    cp.n_threads = cp.n_threads_batch = nt;
+    ctx = llama_init_from_model(model, cp);
+    if (!ctx) return false;
+    batch = llama_batch_ext_init(ctx);
+    return batch != nullptr;
+}
+Engine::~Engine() { if (batch) llama_batch_ext_free(batch); if (ctx) llama_free(ctx); if (model) llama_model_free(model); }
+void Engine::threads(int n) { llama_set_n_threads(ctx, n, std::max(n, (int) std::min(8u, std::thread::hardware_concurrency()))); }
+void Engine::reset() { llama_memory_clear(llama_get_memory(ctx), true); cached.clear(); base.clear(); open = false; }
+
+int Engine::tune() {
+    reset();
+    int best = 2; double bt = 1e9; const int cores = std::max(2u, std::thread::hardware_concurrency()); llama_token t = llama_vocab_bos(vocab); if (t < 0) t = 1;
+    for (int n : {2, 3, 4, 6, 8}) {
+        if (n > cores) break;
+        llama_set_n_threads(ctx, n, n); llama_memory_clear(llama_get_memory(ctx), true);
+        double d = 0;
+        for (int i = 0; i < 6; i++) { double a = now(); if (!feed(&t, 1, i, 0, true)) return best; llama_synchronize(ctx); if (i > 1) d += now() - a; }
+        if (d < bt * .95) { bt = d; best = n; }
+    }
+    reset(); threads(best);
+    return best;
+}
+
+std::string Engine::format(const std::vector<Msg> & m, bool ask) const {
+    std::vector<llama_chat_message> c; size_t len = 256;
+    for (auto & x : m) { c.push_back({x.role.c_str(), x.text.c_str()}); len += x.text.size() + 64; }
+    const char * t = llama_model_chat_template(model, nullptr); std::string b(len, 0);
+    int n = llama_chat_apply_template(t ? t : "gemma", c.data(), c.size(), ask, &b[0], b.size());
+    if (n < 0) n = llama_chat_apply_template("gemma", c.data(), c.size(), ask, &b[0], b.size());
+    if (n > (int) b.size()) { b.resize(n); n = llama_chat_apply_template(t ? t : "gemma", c.data(), c.size(), ask, &b[0], b.size()); }
+    b.resize(std::max(0, n)); return b;
+}
+std::vector<int> Engine::tokens(const std::string & s, bool first) const {
+    std::vector<int> v(s.size() + 8); int n = llama_tokenize(vocab, s.data(), s.size(), v.data(), v.size(), first, true);
+    v.resize(std::max(0, n)); return v;
+}
+bool Engine::feed(const int * t, int n, int pos, int seq, bool logits) {
+    llama_batch_ext_clear(batch);
+    for (int i = 0; i < n; i++) { int k = llama_batch_ext_add_token(batch, seq, t[i]); if (k < 0) return false; llama_pos p = pos + i; llama_batch_ext_set_pos(batch, k, &p); if (logits && i == n - 1) llama_batch_ext_set_output_logits(batch, k, true); }
+    return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) == 0;
+}
+
+std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsigned seed, const Progress & on) {
+    stop = false; reused = prompt_n = gen_n = 0; prompt_s = gen_s = 0;
+    auto mem = llama_get_memory(ctx);
+    const int room = (int) llama_n_ctx(ctx) - 2 * max_new - 16;
+    // 기억 칸을 넘으면 오래된 대화부터 뺌
+    while (true) {
+        int n = tokens(format(m, true), true).size(); if (n <= room) break;
+        size_t s = !m.empty() && m[0].role == "system";
+        if (m.size() > s + 2) m.erase(m.begin() + s, m.begin() + s + 2);
+        else { auto & t = m.back().text; if (t.size() < 32) return {}; t = whole(t.substr(0, t.size() * 3 / 4)); }
+    }
+    const std::string all = format(m, true);
+    if (open || cached.empty() || all.compare(0, cached.size(), cached) != 0) reset();
+    const bool first = cached.empty(); base = all;
+    auto tk = tokens(first ? all : all.substr(cached.size()), first);
+    int pos = llama_memory_seq_pos_max(mem, 0) + 1; reused = pos;
+    if (tk.empty() || pos + (int) tk.size() > room + max_new) { reset(); return {}; }
+    double a = now(); const int N = tk.size(); prompt_n = N;
+    for (int i = 0; i < N;) {
+        int k = std::min(64, N - i);
+        if (stop || !feed(&tk[i], k, pos, 0, i + k == N)) { reset(); return {}; }
+        i += k; pos += k; if (on) on(i, N, 0);
+    }
+    llama_synchronize(ctx); prompt_s = now() - a; a = now();
+    llama_memory_seq_cp(mem, 0, 1, -1, -1); open = true;
+    llama_sampler * sm[2]; int at[2] = {-1, -1}, p[2] = {pos, pos}; bool live[2] = {true, true};
+    for (int k = 0; k < 2; k++) {
+        ans[k].clear(); pend[k] = -1; sm[k] = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (greedy) { llama_sampler_chain_add(sm[k], llama_sampler_init_greedy()); continue; }
+        llama_sampler_chain_add(sm[k], llama_sampler_init_top_k(40));
+        llama_sampler_chain_add(sm[k], llama_sampler_init_top_p(.92f, 1));
+        llama_sampler_chain_add(sm[k], llama_sampler_init_temp(k ? .9f : .5f));   // 하나는 얌전하게, 하나는 자유롭게
+        llama_sampler_chain_add(sm[k], llama_sampler_init_dist(seed + k * 7919));
+    }
+    bool good = true;
+    for (int i = 0; i < max_new && (live[0] || live[1]) && !stop; i++) {
+        llama_batch_ext_clear(batch); int nx[2] = {-1, -1};
+        for (int k = 0; k < 2; k++) if (live[k]) {
+            llama_token t = llama_sampler_sample(sm[k], ctx, at[k]);
+            if (llama_vocab_is_eog(vocab, t)) { live[k] = false; continue; }
+            char b[256]; int n = llama_token_to_piece(vocab, t, b, sizeof b, 0, false); if (n > 0) ans[k].append(b, n);
+            pend[k] = t; gen_n++;
+            int j = llama_batch_ext_add_token(batch, k, t); llama_pos q = p[k]; llama_batch_ext_set_pos(batch, j, &q); llama_batch_ext_set_output_logits(batch, j, true); nx[k] = j;
+        }
+        if (on) on(N, N, letters(ans[0]) + letters(ans[1]));
+        if (nx[0] < 0 && nx[1] < 0) break;
+        if (i + 1 == max_new) break;
+        if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) { good = false; break; }
+        for (int k = 0; k < 2; k++) if (nx[k] >= 0) { at[k] = nx[k]; p[k]++; pend[k] = -1; }
+    }
+    llama_synchronize(ctx); gen_s = now() - a;
+    for (auto s : sm) llama_sampler_free(s);
+    if (!good) { reset(); return {}; }
+    return {trim(whole(ans[0])), trim(whole(ans[1]))};
+}
+
+void Engine::choose(int k) {
+    if (!open) return;
+    auto mem = llama_get_memory(ctx);
+    if (k == 1) { llama_memory_seq_rm(mem, 0, -1, -1); llama_memory_seq_cp(mem, 1, 0, -1, -1); }
+    llama_memory_seq_rm(mem, 1, -1, -1); open = false;
+    if (pend[k] >= 0 && !feed(&pend[k], 1, llama_memory_seq_pos_max(mem, 0) + 1, 0, true)) { reset(); return; }
+    std::string t = trim(ans[k]);
+    if (whole(ans[k]) != ans[k] || t.empty()) { reset(); return; }   // 글자가 중간에 잘렸으면 처음부터 다시 읽음
+    cached = base + t;
+}
