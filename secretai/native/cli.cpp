@@ -26,6 +26,12 @@ int main(int c, char ** v) {
         printf("스레드 %d\n", e.tune()); ok("맞춘 뒤에도 작동", e.generate(g, 24, 1, nullptr).size() == 2);
         return bad;
     }
+    if (!strcmp(v[2], "lab")) {                               // 지시문 고르기: 파일 한 줄 = 지시문 하나
+        FILE * f = fopen(v[4], "r"); char l[2000];
+        while (fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; printf("\n\n##### %s", l);
+            for (const char * q : {"물은 몇 도에 끓어?", "한국 수도가 어디야?", "심심해", "배고픈데 뭐 먹지?", "하늘은 왜 파래?", "세종대왕이 누구야?", "너 누구야?", "나 오늘 시험 망쳤어", "재밌는 얘기 해줘", "잠 안 올 때 어떻게 해?"}) { std::vector<Msg> h{{"system", l}}; ask(e, h, q, 0, 200); } }
+        return 0;
+    }
     const char * sys = v[2]; auto has = [](const std::string & s, const char * w) { return s.find(w) != std::string::npos; };
     { std::vector<Msg> h{{"system", sys}}; ok("물은 100도", has(ask(e, h, "물은 몇 도에 끓어?", 0, 320), "100")); }
     { std::vector<Msg> h{{"system", sys}}; ok("수도는 서울", has(ask(e, h, "한국 수도가 어디야?", 0, 320), "서울")); }

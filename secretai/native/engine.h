@@ -20,12 +20,13 @@ struct Engine {
     void choose(int k);                                       // 고른 답만 기억에 남김 (다음 답이 빨라짐)
     void reset();
     std::atomic<bool> stop{false};
+    bool foreign = false;                                     // true면 아랍 글자 같은 외국 글자도 허락 (번역 물을 때)
     bool repack = false;                                      // 램을 더 쓰고 빨라지는 방식 (시험용 비교)
     bool greedy = false;                                      // 시험용: 항상 같은 답
     int  reused = 0, prompt_n = 0, gen_n = 0; double prompt_s = 0, gen_s = 0;
 private:
     llama_model * model = nullptr; llama_context * ctx = nullptr; const llama_vocab * vocab = nullptr; llama_batch_ext * batch = nullptr;
-    std::string base, cached; std::string ans[2]; int pend[2] = {-1, -1}; bool open = false;
+    std::vector<int> ban; std::string base, cached; std::string ans[2]; int pend[2] = {-1, -1}; bool open = false;
     std::string format(const std::vector<Msg> & m, bool ask) const;
     std::vector<int> tokens(const std::string & s, bool first) const;
     bool feed(const int * t, int n, int pos, int seq, bool logits);

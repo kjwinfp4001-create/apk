@@ -2,6 +2,7 @@
 #include "llama.h"
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <thread>
 
 static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -17,6 +18,18 @@ static std::string whole(std::string s) {
 }
 static int letters(const std::string & s) { int n = 0; for (unsigned char c : s) n += (c & 0xC0) != 0x80; return n; }
 
+// 작은 AI가 한국어 답에 가끔 섞는 엉뚱한 글자 (아랍·키릴·태국·인도 글자, 점 붙은 알파벳)
+static bool odd(const std::string & s) {
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = s[i]; int n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 0;
+        if (n == 0 || i + n > s.size()) return false;
+        unsigned u = n == 1 ? c : n == 2 ? c & 31 : n == 3 ? c & 15 : c & 7; for (int k = 1; k < n; k++) u = u << 6 | (s[i + k] & 63);
+        if ((u >= 0xC0 && u <= 0x10FF && u != 0xD7 && u != 0xF7) || (u >= 0x1200 && u <= 0x1FFF)) return true;
+        i += n;
+    }
+    return false;
+}
+
 bool Engine::load(const char * path, int n_ctx, int nt) {
     static bool once = false;
     if (!once) { once = true; llama_log_set([](ggml_log_level l, const char * t, void *) { if (l >= GGML_LOG_LEVEL_ERROR) fputs(t, stderr); }, nullptr); llama_backend_init(); }
@@ -26,6 +39,7 @@ bool Engine::load(const char * path, int n_ctx, int nt) {
     model = llama_model_load_from_file(path, mp);
     if (!model) return false;
     vocab = llama_model_get_vocab(model);
+    for (int i = 0, n = llama_vocab_n_tokens(vocab); i < n; i++) { char b[256]; int k = llama_token_to_piece(vocab, i, b, sizeof b, 0, false); if (k > 0 && odd(std::string(b, k))) ban.push_back(i); }
     auto cp = llama_context_default_params();
     cp.n_ctx = n_ctx; cp.n_batch = 128; cp.n_ubatch = 128; cp.n_seq_max = 2; cp.kv_unified = true; cp.no_perf = true;
     cp.n_threads = cp.n_threads_batch = nt;
@@ -99,10 +113,11 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
     llama_sampler * sm[2]; int at[2] = {-1, -1}, p[2] = {pos, pos}; bool live[2] = {true, true};
     for (int k = 0; k < 2; k++) {
         ans[k].clear(); pend[k] = -1; sm[k] = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (!foreign && !ban.empty()) { std::vector<llama_logit_bias> x; for (int t : ban) x.push_back({t, -INFINITY}); llama_sampler_chain_add(sm[k], llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), x.size(), x.data())); }
         if (greedy) { llama_sampler_chain_add(sm[k], llama_sampler_init_greedy()); continue; }
         llama_sampler_chain_add(sm[k], llama_sampler_init_top_k(40));
         llama_sampler_chain_add(sm[k], llama_sampler_init_top_p(.92f, 1));
-        llama_sampler_chain_add(sm[k], llama_sampler_init_temp(k ? .9f : .5f));   // 하나는 얌전하게, 하나는 자유롭게
+        llama_sampler_chain_add(sm[k], llama_sampler_init_temp(k ? .8f : .35f));   // 하나는 얌전하게, 하나는 자유롭게
         llama_sampler_chain_add(sm[k], llama_sampler_init_dist(seed + k * 7919));
     }
     bool good = true;
