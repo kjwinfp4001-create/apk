@@ -36,6 +36,27 @@ class RulesTest {
     }
     @Test fun 시험_당일은_안_잠김() { assertNull(lock(st(0, "2027-01-16", 10.0), "2027-01-16T17:00")); assertNotNull(lock(st(40, "2027-01-15", 10.0), "2027-01-15T23:59")) }
     @Test fun 실기도_60점_기준에_10개() { assertEquals(50, lock(st(10, score = 45.0, kind = "p"), "2026-12-31T20:00")!!.need); assertEquals(10, lock(st(0, kind = "p"), "2026-12-31T16:00")!!.left) }
+    private fun JSONObject.pp(d: String, c: Int, s: Int = 0, n: Int = 0) = put("pp", JSONObject("""{"d":"$d","c":$c,"s":$s,"n":$n}"""))
+    @Test fun 내일로_미루면_오늘은_풀리고_내일_더해짐() {
+        assertNull(lock(st(10).pp("2026-12-31", 20), "2026-12-31T20:00"))
+        lock(st(0, "2027-01-01").pp("2026-12-31", 20), "2027-01-01T16:00")!!.let { assertEquals(50, it.left); assertEquals(50, it.goal); assertFalse(it.put) } // 30개 중 10개 풀고 미룸 → 50개, 연속은 안 됨
+        assertEquals(5, lock(st(45, "2027-01-01").pp("2026-12-31", 20), "2027-01-01T16:00")!!.left)
+        assertNull(lock(st(50, "2027-01-01").pp("2026-12-31", 20), "2027-01-01T16:00"))
+        lock(st(0, "2027-01-02").pp("2026-12-31", 20), "2027-01-02T16:00")!!.let { assertEquals(30, it.left); assertTrue(it.put) } // 그다음 날은 보통 날
+        assertTrue(lock(st(0), "2026-12-31T16:00")!!.put)
+        assertFalse(lock(st(0, "2027-01-15"), "2027-01-15T16:00")!!.put) // 내일이 시험이면 못 미룸
+        assertEquals("score", lock(st(0, score = 10.0).pp("2026-12-31", 30), "2026-12-31T20:00")!!.kind) // 점수 잠금은 그대로
+    }
+    @Test fun SQL_기간에_미루면_이틀치() {
+        fun w(n: Int, t: Int, e: Int, last: String?, was: Int, c: Int, q: Int = 0) = st(99, "2027-01-01", wk = 7, sq = """{"n":$n,"t":$t,"e":$e,"last":${last?.let { "\"$it\"" }}}""").pp("2026-12-31", c, 1, was).apply { getJSONObject("day").put("q", q) }
+        lock(w(2, 8, 2, "2026-12-30", 2, 14), "2027-01-01T16:00")!!.let { assertEquals(38, it.left); assertEquals(38, it.goal); assertEquals(3, it.sql) } // 어제 남은 14 + 오늘 24
+        lock(w(3, 0, 0, "2027-01-01", 2, 14), "2027-01-01T16:00")!!.let { assertEquals(24, it.left); assertEquals(4, it.sql) } // 어제 것 끝, 오늘 것 시작
+        assertEquals(4, lock(w(3, 8, 12, "2027-01-01", 2, 14), "2027-01-01T16:00")!!.left)
+        assertNull(lock(w(4, 0, 0, "2027-01-01", 2, 14), "2027-01-01T16:00"))
+        lock(w(6, 8, 2, "2026-12-30", 6, 14), "2027-01-01T16:00")!!.let { assertEquals(44, it.left); assertEquals(7, it.sql) } // 마지막 SQL 날 14 + 문제 30
+        lock(w(7, 0, 0, "2027-01-01", 6, 14, 12), "2027-01-01T16:00")!!.let { assertEquals(18, it.left); assertEquals(0, it.sql) }
+        assertNull(lock(w(7, 0, 0, "2027-01-01", 6, 14, 30), "2027-01-01T16:00"))
+    }
     @Test fun SQL_기간에는_용어와_문제로_셈() {
         fun w(n: Int, t: Int, e: Int, last: String?) = st(99, wk = 7, sq = """{"n":$n,"t":$t,"e":$e,"last":${last?.let { "\"$it\"" }}}""")
         lock(w(0, 0, 0, null), "2026-12-31T16:00")!!.let { assertEquals(24, it.left); assertEquals(1, it.sql) } // 다른 문제를 많이 풀어도 SQL을 해야 풀림

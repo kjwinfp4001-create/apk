@@ -61,6 +61,7 @@ class LockService : AccessibilityService() {
             k.button("전화", INK, -1, -1) { if (preview) hide() else { try { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {} } },
             k.button(if (help || preview) "긴급 해제" else "오늘은 다 씀", INK, if (help || preview) -1 else 0xFF8A7A82.toInt(), 0xFF8A7A82.toInt()) { if (preview) hide() else if (help) { s.help(); hide() } },
         )
+        if (study && (l.put || preview)) v += k.button("내일로 미루기", INK, -1, -1, h = 56) { if (preview) hide() else go("put") }
         v += k.text(if (preview) "미리 보기, 아무 버튼이나 누르면 닫힘" else if (help) "긴급 해제는 오늘 1번 남음, 10분 동안" else "긴급 해제는 내일 다시 생김", 15, 0xFFD5C8CE.toInt(), 14).apply { gravity = android.view.Gravity.CENTER }
         val p = WindowManager.LayoutParams(-1, -1, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS, PixelFormat.OPAQUE)
@@ -77,8 +78,8 @@ class LockService : AccessibilityService() {
         private val PHONE = setOf("com.android.server.telecom", "com.android.phone", "com.android.dialer", "com.google.android.dialer", "com.samsung.android.dialer", "com.samsung.android.incallui",
             "com.samsung.android.app.contacts", "com.android.contacts", "com.android.emergency", "com.sec.android.app.safetyassurance", "com.sec.android.app.clockpackage", "com.google.android.deskclock", "com.android.deskclock")
         fun preview(kind: String, c: android.content.Context): Boolean {
-            val s = me ?: return false; val j = Store(c).state; val t = LocalDate.now(); val g = Rules.goal(j, t)
-            s.h.post { s.hide(); s.show(if (kind == "study") Lock("study", maxOf(1, g - Rules.done(j, t)), g, sql = Rules.sqlDay(j, t)) else Lock("score", 0, score = minOf(Rules.last(j) ?: 40.0, 48.0), need = 50, days = 17), true) }
+            val s = me ?: return false; val j = Store(c).state; val t = LocalDate.now(); val w = Rules.work(j, t)
+            s.h.post { s.hide(); s.show(if (kind == "study") Lock("study", maxOf(1, w.left), w.goal, sql = Rules.sqlDay(j, t)) else Lock("score", 0, score = minOf(Rules.last(j) ?: 40.0, 48.0), need = 50, days = 17), true) }
             return true
         }
     }

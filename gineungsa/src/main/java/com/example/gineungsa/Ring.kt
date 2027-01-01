@@ -99,7 +99,7 @@ class RingActivity : Activity() {
         val body = when (kind) {
             "apply", "apply2" -> "큐넷에서 ${if (kind == "apply") "필기" else "실기"}를 접수할 시간. " + (Rules.date(j.optJSONObject(kind)?.optString("end"))?.let { it.format(DateTimeFormatter.ofPattern("M월 d일")) + " 오후 6시에 닫힌다. " } ?: "") + "가까운 시험장은 빨리 찰 수 있다."
             "eve" -> "신분증, ${if (Rules.written(j)) "" else "검은 볼펜, "}시험장 위치, 시작 시간을 확인하고 일찍 자기. 내일은 폰을 잠그지 않는다."
-            else -> { val t = LocalDate.now(); val d = Rules.sqlDay(j, t); val n = Rules.goal(j, t) - Rules.done(j, t); (if (d > 0) "SQL ${d}일차, 용어와 문제 ${n}개 남음." else "오늘은 ${n}문제 남음.") + " 다 할 때까지 다른 앱은 잠긴다." }
+            else -> { val t = LocalDate.now(); val d = Rules.sqlDay(j, t); val n = Rules.work(j, t).left; (if (d > 0) "SQL ${d}일차, 용어와 문제 ${n}개 남음." else "오늘은 ${n}문제 남음.") + " 다 할 때까지 다른 앱은 잠긴다." }
         }
         val wait = if (kind == "study") 5 else 10; val left = if (kind == "study") 2 - s.snoozed(kind) else 9
         val v = mutableListOf(

@@ -36,7 +36,7 @@ def lockbtn(n):
     im = Image.open(io.BytesIO(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)).convert('RGB'); w, h = im.size; k = 420 / 160
     y = [i for i in range(h // 3, h) if all(abs(a - b) < 6 for a, b in zip(im.getpixel((w // 6, i)), (0xFB, 0xDD, 0xE4)))]
     if not y: return ok('잠금 화면 버튼 보임', False)
-    x, y = {'main': (w // 2, (y[0] + y[-1]) // 2), 'call': (w // 4, y[-1] + int(40 * k)), 'help': (w * 3 // 4, y[-1] + int(40 * k))}[n]; sh(f'input tap {x} {y}'); time.sleep(2)
+    x, y = {'main': (w // 2, (y[0] + y[-1]) // 2), 'call': (w // 4, y[-1] + int(40 * k)), 'help': (w * 3 // 4, y[-1] + int(40 * k)), 'put': (w // 2, y[-1] + int(108 * k))}[n]; sh(f'input tap {x} {y}'); time.sleep(2)
 def top(): return sh("dumpsys activity activities | grep -E 'topResumedActivity'").strip()
 def covered(): return '기능사 잠금' in sh('dumpsys window windows | grep -E "Window #|title"')
 def ringing(): return 'RingService' in sh(f'dumpsys activity services {PKG}')
@@ -77,6 +77,10 @@ put(day=dict(d='2026-12-31', n=30, ids=[], k=0)); sh('am start -a android.settin
 # 4) 점수
 put(day=dict(d='2026-12-31', n=30, ids=[], k=0), exams=[dict(d='2026-12-31', p='w', s=42.5)]); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('42.5점이면 잠김', covered()); shot('점수잠김')
 put(day=dict(d='2026-12-31', n=30, ids=[], k=0), exams=[dict(d='2026-12-31', p='w', s=50)]); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('50점이면 안 잠김', not covered())
+# 내일로 미루기: 잠금 화면에서 → 확인 → 풀림, 다음 날은 더해지고 또 못 미룸
+put(day=dict(d='2026-12-31', n=10, q=10, ids=[], k=0)); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('미루기 전 잠김', covered()); shot('미루기잠금'); lockbtn('put'); time.sleep(3); shot('미루기'); ok('미루면 내일 50개', find('내일은 50개') is not None); tap('내일로 미루기'); time.sleep(2); shot('미룬홈'); ok('미룬 표시', find('내일로 미룸') is not None); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('미루면 풀림', not covered())
+put(pp=dict(d='2026-12-30', c=20, s=0, n=0)); sh('am start -a android.settings.SETTINGS'); time.sleep(4); shot('미룬다음날'); ok('다음 날 잠김', covered())
+put(gn={'gw-1': dict(n=2, ok=0, t=3), 'gp-9': dict(n=1, ok=1, t=5)}, gh={}); tap('기출 풀러 가기'); tap('기출 오답노트'); shot('기출오답'); ok('기출 오답노트', find('2번 틀림') is not None); tap('2번 틀림'); shot('기출오답풀기'); ok('바로 풀기', find('1 / 1') is not None)
 # SQL 기간
 put(wk=7, sq=dict(n=1, t=8, e=6, last='2026-12-30'), day=dict(d='2026-12-31', n=50, ids=[], k=0)); shot('SQL홈'); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('SQL을 덜 하면 잠김', covered()); shot('SQL잠김'); lockbtn('main'); time.sleep(3); shot('SQL문제'); ok('SQL 문제로 감', find('SQL 2일차 문제') is not None)
 put(wk=7, sq=dict(n=2, t=0, e=0, last='2026-12-31')); sh('am start -a android.settings.SETTINGS'); time.sleep(4); ok('SQL 하루치를 끝내면 풀림', not covered())

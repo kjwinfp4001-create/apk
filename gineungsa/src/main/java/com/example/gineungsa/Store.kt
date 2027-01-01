@@ -45,7 +45,7 @@ class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val k = i.getStringExtra("k") ?: return; val j = Store(c).state
         Alarms.schedule(c); LockService.poke()
-        if (k == "study" && Rules.done(j, LocalDate.now()) >= Rules.goal(j, LocalDate.now())) return // 벌써 다 했으면 안 울림
+        if (k == "study" && Rules.left(j, LocalDate.now()) == 0) return // 벌써 다 했거나 내일로 미뤘으면 안 울림
         val s = Intent(c, RingService::class.java).putExtra("k", k)
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(s) else c.startService(s)
     }

@@ -153,10 +153,40 @@ with sync_playwright() as p:
     a('back'); ok('이어서', '6 / 12 이어서' in T(), T()); a('gk:p')
     for i in range(7): ans(i > 0); a('grade')
     shot('기출실기결과'); [(a('gk:p'), [(ans(True), a('grade')) for _ in range(12)]) for _ in range(6)]; a('home'); a('view:gi'); ok('실기 40개 다 나옴', '40개 중 40개' in T() or '40개 중 39개' in T(), T()); a('back')
-    ok('SQL 기간 진행에는 안 섞임', S()['sq']['e'] == 0 and '0 / 16' in T()); a('mode:notes'); ok('기출 오답도 노트에', len(S()['notes']) >= 1); a('back')
+    ok('SQL 기간 진행에는 안 섞임', S()['sq']['e'] == 0 and '0 / 16' in T()); a('mode:notes'); ok('기출 오답은 보통 오답노트에 안 섞임', len(S()['notes']) == 0, S()['notes']); a('back')
     for id, t, want in (('gp-39', 'GREP', 0), ('gp-39', 'grep', 1), ('gp-40', '-rf', 1), ('gp-5', '3번째 줄', 1), ('gp-29', '바다,이슬', 1), ('gp-33', '/home/kim/photo/a.png', 1)):
         S_ = S(); S_['z'] = dict(title='t', ids=[id], i=0, pick={}, log=[], g=0, seed='1', mode='learn', gk='p'); g.evaluate("t=>localStorage.setItem('gineungsa',t)", json.dumps(S_)); g.reload(); a('view:gi'); a('gk:p'); shot('실기' + id); g.locator('#ans').fill(t); g.locator('#ans').press('Enter'); m = g.locator('.num svg').get_attribute('aria-label'); ok(f'답 맞추기 {id} {t!r}', (m == '맞음') == bool(want), m); a('grade'); a('home')
     for w in (320, 360): g.set_viewport_size({'width': w, 'height': 700}); g.reload(); wide(f'기출 홈 {w}'); shot(f'기출홈{w}'); a('view:gi'); shot(f'기출{w}'); a('back')
     g.set_viewport_size({'width': 390, 'height': 780}); g.clock.set_system_time(T0 + dt.timedelta(hours=7)); g.reload(); a('view:gi'); ok('SQL 기간 안내', 'SQL을 끝내야' in T()); shot('기출잠김')
+    # 기출 오답노트: 따로 모이고, 눌러서 바로 풀고, 두 번 맞히면 빠짐
+    g.evaluate('localStorage.clear()'); g.clock.set_system_time(T0); g.reload()
+    for _ in range(6): a('next')
+    a('view:gi'); ok('기출 오답 0개', '기출 오답노트' in T() and '0개' in T()); a('gk:w'); w0 = S()['z']['ids'][:6]
+    for i in range(6): ans(i % 2 == 0); i == 1 and ok('기출 오답 글', '기출 오답노트에 넣음' in T()); a('grade')
+    a('back'); a('gk:p')
+    for i in range(12): ans(i > 2); a('grade')
+    shot('기출실기틀림'); ok('결과에서 오답노트로', '기출 오답노트에 넣음, 보러 가기' in T()); a('view:gnote'); shot('기출오답'); s = S(); ok('따로 모임', len(s['gn']) == 6 and len(s['notes']) == 0 and '필기 3' in T() and '실기 3' in T(), s['gn']); wide('기출오답')
+    a('gtab:p'); shot('기출오답실기'); wide('기출오답실기'); a('gtab:w'); x = w0[1]; a('g1:' + x); ok('그 문제만 바로', S()['z']['ids'] == [x] and '정답' not in T()); ans(True); shot('기출오답맞음'); ok('한 번 더', '한 번 더 맞히면' in T()); a('grade'); ok('목록으로', '필기 3' in T() and '한 번 더' in T()); a('g1:' + x); ans(True); ok('빠짐', '오답노트에서 빠짐' in T()); a('grade'); ok('두 번 맞히면 빠짐', '필기 2' in T() and x not in S()['gn'])
+    a('g1:' + w0[3]); ans(False); a('grade'); ok('또 틀리면 그대로', S()['gn'][w0[3]]['n'] == 2 and '2번 틀림' in T()); a('gall:w'); ok('섞어서 풀기', len(S()['z']['ids']) == 2); [(ans(True), a('grade')) for _ in range(2)]; a('home')
+    a('view:gi'); ok('풀던 기출은 그대로 이어짐', '7 / 60 이어서' in T(), T()); a('gk:w'); ok('이어서 7번', '7 / 60' in T() and S()['z']['ids'][:6] == w0); a('back')
+    # 예전 버전에서 넘어올 때: 마지막에 틀린 기출만 옮겨짐
+    o = S(); o.pop('gn'); o.pop('keep'); o.pop('pp'); o['z'] = None; o['gh'] = {'gw-1': {'ok': 0, 't': 1}, 'gw-2': {'ok': 1, 't': 2}, 's1-3': {'ok': 0, 't': 3}}; o['notes'] = {'gw-1': {'s': 0, 'due': '2026-12-31', 'n': 1}, 's1-3': {'s': 0, 'due': '2026-12-31', 'n': 1}, 's2-4': {'s': 0, 'due': '2026-12-31', 'n': 1}}
+    g.evaluate("t=>localStorage.setItem('gineungsa',t)", json.dumps(o)); g.reload(); a('view:gi'); a('view:gnote'); ok('예전 기출 오답 옮김', '필기 2' in T(), T()[:60]); a('g1:gw-1'); ok('예전 것 정리', sorted(S()['gn']) == ['gw-1', 's1-3'] and list(S()['notes']) == ['s2-4'], S()['notes']); a('back'); a('back'); a('back')
+    # 내일로 미루기: SQL 기간
+    def fresh():
+        g.evaluate('localStorage.clear()'); g.clock.set_system_time(T0); g.reload()
+        for _ in range(2): a('next')
+    fresh(); [a('next') for _ in range(4)]; a('do:t'); [a('tnext') for _ in range(8)]; [(ans(True), a('grade')) for _ in range(2)]; a('back'); day(0, 7); shot('미루기버튼'); ok('미루기 버튼', '14개 더 풀면' in T() and g.locator('[data-a="view:put"]').count() == 1)
+    a('view:put'); shot('미루기'); ok('14 + 24 = 38', '남은 14개' in T() and '내일은 38개' in T(), T()); a('back'); ok('아직 잠김', '폰 잠김' in T()); a('view:put'); a('putgo'); shot('미룬홈'); ok('미루면 풀림', '폰 잠김' not in T() and '남은 14개는 내일로 미룸' in T()); a('unput'); ok('취소하면 다시 잠김', '폰 잠김' in T()); a('view:put'); a('putgo')
+    a('do:e'); ans(True); a('grade'); a('back'); ok('미룬 뒤 더 풀면 줄어듦', '남은 13개는' in T() and S()['pp']['c'] == 13); day(1, 7); shot('미룬다음날'); ok('다음 날 37개', '37개 더 풀면' in T() and '어제 미룬 13개를 더해 37개, 지금 0개' in T() and 'SQL 1일차' in T() and '또 못 미룬다' in T() and g.locator('[data-a="view:put"]').count() == 0, T()[:400])
+    ok('날짜 안 밀림', '문제 풀이는 1월 6일' in T(), T()[-400:]); a('do:e'); [(ans(True), a('grade')) for _ in range(13)]; a('home'); ok('어제 것 끝나면 오늘 것', 'SQL 2일차' in T() and '24개 더 풀면' in T() and '지금 13개' in T() and '0 / 8' in T(), T()[:400]); shot('미룬다음날2')
+    a('do:t'); [a('tnext') for _ in range(8)]; [(ans(True), a('grade')) for _ in range(16)]; a('home'); ok('둘 다 끝나면 풀림', '폰 잠김' not in T() and '8 / 8' in T() and S()['sq']['n'] == 2, T()[:300]); day(2, 7); ok('그다음 날은 보통 날, 다시 미룰 수 있음', '24개 더 풀면' in T() and 'SQL 3일차' in T() and g.locator('[data-a="view:put"]').count() == 1, T()[:300])
+    # 마지막 SQL 날을 미루면 다음 날 SQL 남은 것 + 문제 30개
+    o = S(); o['sq'] = {'n': 6, 't': 8, 'e': 2, 'last': '2027-01-04'}; o['rd'] = {'L7': {'L7-1': 1, 'L7-2': 1}}; o['pp'] = {}; g.evaluate("t=>localStorage.setItem('gineungsa',t)", json.dumps(o)); day(6, 7); a('view:put'); ok('마지막 SQL 날', '내일은 44개' in T(), T()); a('putgo'); day(7, 7); ok('SQL 먼저', 'SQL 7일차' in T() and '44개 더 풀면' in T(), T()[:300])
+    a('do:e'); [(ans(True), a('grade')) for _ in range(14)]; a('home'); ok('이어서 문제 30개', '14 / 44' in T() and '30개 더 풀면' in T() and 'SQL 7' not in T(), T()[:300]); a('do:q'); [(ans(True), a('grade')) for _ in range(30)]; a('home'); ok('다 하면 풀림', '폰 잠김' not in T() and '44 / 44' in T(), T()[:300])
+    # 문제 풀이 기간: 30개 중 10개 → 50개
+    fresh(); [a('step:wk:-1') for _ in range(7)]; [a('next') for _ in range(4)]; a('do:q'); [(ans(True), a('grade')) for _ in range(10)]; a('back'); a('view:put'); ok('20 + 30 = 50', '내일은 50개' in T()); a('putgo'); day(1, 7); ok('다음 날 50개', '0 / 50' in T() and '50개 더 풀면' in T()); a('view:set'); ok('설정은 잠김', '못 바꿈' in T()); a('back'); a('do:q'); ans(True); a('grade'); a('back'); ok('바로 움직임', '1 / 50' in T()); day(2, 7); ok('이틀 뒤는 30개', '0 / 30' in T())
+    day(23, 7); ok('시험 전날은 못 미룸', '1일 남음' in T() and g.locator('[data-a="view:put"]').count() == 0, T()[:100])
+    g.set_viewport_size({'width': 320, 'height': 640}); day(1, 7); shot('미룬320'); wide('미룬320'); a('view:gi'); shot('기출320'); a('view:gnote'); shot('오답320'); a('back'); a('back'); day(2, 7); a('view:put'); shot('미루기320')
     ok('오류 없음', not err, err[:3]); b.close()
 print('실패:', bad); sys.exit(bool(bad))

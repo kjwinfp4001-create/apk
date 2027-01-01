@@ -48,15 +48,15 @@ class Look(private val c: Context) {
     }
     /** 답안지 칸 */
     fun marks(n: Int, on: Int, color: Int) = object : View(c) {
-        val p = Paint().apply { this.color = color; strokeWidth = 2 * d }
+        val p = Paint().apply { this.color = color; strokeWidth = 2 * d }; val cols = if (n > 64) 15 else 8; val step = if (n > 64) 26 else 33 // 미룬 것까지 더해 많으면 작게
         override fun onDraw(k: Canvas) {
-            val w = (width - 7 * px(7)) / 8f
+            val gap = px(if (n > 64) 4 else 7); val w = (width - (cols - 1) * gap) / cols.toFloat()
             for (i in 0 until n) {
-                val x = (i % 8) * (w + px(7)); val y = (i / 8) * px(33).toFloat(); p.style = if (i < on) Paint.Style.FILL else Paint.Style.STROKE
-                k.drawRect(x + d, y + d, x + w - d, y + px(22), p)
+                val x = (i % cols) * (w + gap); val y = (i / cols) * px(step).toFloat(); p.style = if (i < on) Paint.Style.FILL else Paint.Style.STROKE
+                k.drawRect(x + d, y + d, x + w - d, y + px(step - 11), p)
             }
         }
-    }.apply { layoutParams = LinearLayout.LayoutParams(-1, px((n + 7) / 8 * 33)).apply { topMargin = px(24) }; contentDescription = "$n 개 중 $on 개 끝" }
+    }.apply { layoutParams = LinearLayout.LayoutParams(-1, px(if (n > 64) (n + 14) / 15 * 26 else (n + 7) / 8 * 33)).apply { topMargin = px(24) }; contentDescription = "$n 개 중 $on 개 끝" }
     fun gauge(s: Double, need: Int) = object : View(c) {
         val p = Paint()
         override fun onDraw(k: Canvas) {
