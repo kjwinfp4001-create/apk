@@ -92,7 +92,7 @@ for p in B: p.kill()
 sh('pkill -f "while :"'); s = until(lambda: len(answers()) > n, 400); ok('계속하면 끝까지 씀', s is not None, answers()[-1]['t'][-60:]); time.sleep(2)
 tap('대화 목록'); tap('답 2개 중 고르기'); ok('2개 고르기 켜짐', find('켜짐') is not None); sh('input keyevent 4'); time.sleep(1); n = len(answers()); tap('비밀 AI에게 말하기'); sh('input text "2+3=?"'); tap('보내기'); s = until(lambda: len(answers()) > n, 90); ok('켜면 2개 써서 고름', s is not None, answers()[-1])
 tap('대화 목록'); tap('답 2개 중 고르기'); shot('10-목록'); tap('배운 것'); shot('11-배운것'); tap('뒤로')
-sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(6); ok('껐다 켜도 대화가 남음', find('물은 몇 도에 끓어?') is not None); shot('12-다시켬')
+n0 = len(answers()); sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(6); ok('껐다 켜도 대화가 남음', len(answers()) == n0 and find('더하기') is not None, n0); shot('12-다시켬')
 sh('cmd uimode night yes'); time.sleep(4); shot('13-어두운화면'); sh('cmd uimode night no'); time.sleep(3)
 tap('대화 목록'); tap('전부 지우기'); time.sleep(1); shot('14-지우기확인'); b = [m for m in re.finditer(r'text="전부 지우기"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui())]
 if b: g = list(map(int, b[-1].groups())); sh(f'input tap {(g[0]+g[2])//2} {(g[1]+g[3])//2}'); time.sleep(3)
