@@ -33,10 +33,9 @@ class Scorer {
     /** 방금 누른 게 어느 쪽으로 배웠는지 */
     fun said(t: String, y: Int) = "이제 " + feat(t).take(2).mapIndexed { i, x -> if ((x > 0) == (y == 1)) AXES[i].second else AXES[i].first }.joinToString(", ") + " 쪽으로"
 
-    /** 뚜렷하게 배운 취향은 새 대화의 말투 지시로도 씀 */
-    fun style() = listOf(
-        0 to ("아주 짧게 한 문장으로 답해." to "자세히 설명해."), 1 to ("반말로 말해." to "존댓말로 말해."),
-        2 to (null to "가끔 ㅋㅋ를 섞어."), 3 to (null to "끝에 짧게 되물어 봐.")).mapNotNull { (i, s) -> if (w[i] < -LEARNED) s.first else if (w[i] > LEARNED) s.second else null }.joinToString(" ")
+    /** 뚜렷하게 배운 취향은 새 대화의 말투로도 씀. "반말 짧게|더할 지시" (talk.txt의 본보기 이름) */
+    fun style() = (if (w[1] > LEARNED) "존댓말" else "반말") + " " + (if (w[0] > LEARNED) "길게" else "짧게") + "|" +
+        listOfNotNull("가끔 ㅋㅋ를 섞어.".takeIf { w[2] > LEARNED }, "답 끝에 짧게 되물어 봐.".takeIf { w[3] > LEARNED }).joinToString(" ")
 
     fun json() = JSONObject().put("w", JSONArray(w.toList())).put("b", b).put("v", JSONArray(v.toList())).put("p", plus).put("m", minus).put("l", JSONArray(last))
     companion object {

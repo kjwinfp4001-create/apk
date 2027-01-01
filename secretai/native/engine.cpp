@@ -150,7 +150,8 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
 }
 
 bool Engine::warm(const std::vector<Msg> & m) {
-    reset(); const std::string s = format(m, false); auto tk = tokens(s, true); stop = false;
+    const std::string s = format(m, false); if (!open && cached == s) return true;
+    reset(); auto tk = tokens(s, true); stop = false;
     for (int i = 0, N = tk.size(); i < N;) { int k = std::min(64, N - i); if (stop || N > (int) llama_n_ctx(ctx) / 2 || !feed(&tk[i], k, i, 0, i + k == N)) { reset(); return false; } i += k; }
     cached = s; return true;
 }

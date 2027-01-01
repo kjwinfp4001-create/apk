@@ -29,12 +29,13 @@ object Brain {
     private lateinit var app: Context
     @Volatile private var h = 0L
     private var ready = false
+    private lateinit var talk: Talk
     private val model get() = File(dir, "model.gguf")
     private val prefs get() = app.getSharedPreferences("s", 0)
 
     fun start(c: Context) {
         if (ready) return; ready = true; app = c.applicationContext; dir = app.filesDir
-        File(dir, "model.part").delete()
+        File(dir, "model.part").delete(); talk = Talk(app.assets.open("talk.txt").readBytes().decodeToString())
         store = try { Store.of(String(AtomicFile(File(dir, "talk.json")).readFully())) } catch (e: Exception) { Store() }
         if (!Native.supported()) { state = State.BAD; why = "이 폰은 너무 오래돼서 AI를 못 돌려요"; return }
         if (model.exists()) wake()
@@ -48,7 +49,7 @@ object Brain {
             if (h != 0L) { Native.free(h); h = 0 }
             val n = prefs.getInt("threads", 0); val x = Native.load(model.path.toByteArray(), n)
             if (x != 0L && n == 0) prefs.edit().putInt("threads", Native.tune(x)).apply()   // 처음 한 번만 이 폰에 맞춤
-            ui.post { h = x; if (x == 0L) { model.delete(); state = State.BAD; why = "이 파일은 못 읽어요. 다시 받아서 넣어 주세요" } else state = State.READY; on?.invoke() }
+            ui.post { h = x; if (x == 0L) { model.delete(); state = State.BAD; why = "이 파일은 못 읽어요. 다시 받아서 넣어 주세요" } else { state = State.READY; warm() }; on?.invoke() }
         }
     }
 
@@ -75,15 +76,19 @@ object Brain {
         }
     }
 
+    private fun pack(m: List<Pair<String, String>>) = m.map { it.first.toByteArray() }.toTypedArray() to m.map { it.second.toByteArray() }.toTypedArray()
+    /** 빈 대화면 말투 본보기를 미리 읽어 둠 → 첫 답이 빨리 나옴 */
+    fun warm() { if (state == State.READY && busy == null && store.chat.log.isEmpty()) { val (r, t) = pack(talk.lead(store.scorer.style())); work.execute { Native.warm(h, r, t) } } }
+
     fun send(text: String) {
         if (busy != null || state != State.READY) return
         val c = store.chat; if (c.log.isEmpty()) c.style = store.scorer.style()
-        c.log.add(Line(true, text)); busy = c; doing = "읽는 중"; save(); on?.invoke()
-        val roles = ArrayList<ByteArray>(); val texts = ArrayList<ByteArray>()
-        fun add(r: String, t: String) { roles.add(r.toByteArray()); texts.add(t.toByteArray()) }
-        add("system", (BASE + " " + c.style).trim()); c.log.forEach { add(if (it.me) "user" else "assistant", it.t) }
+        c.log.add(Line(true, text))
+        Talk.plain(text, c.style.startsWith("존댓말"))?.let { c.log.add(Line(false, it)); save(); on?.invoke(); return }
+        busy = c; doing = "읽는 중"; save(); on?.invoke()
+        val (roles, texts) = pack(talk.lead(c.style) + c.log.map { (if (it.me) "user" else "assistant") to it.t })
         work.execute {
-            val a = Native.generate(h, roles.toTypedArray(), texts.toTypedArray(), 320, Random.nextInt()) { r, n, l ->
+            val a = Native.generate(h, roles, texts, 320, Random.nextInt(), Talk.foreign(text)) { r, n, l ->
                 ui.post { doing = if (l == 0) "읽는 중 ${r * 100 / maxOf(1, n)}%" else "답 2개 쓰는 중 · ${l}자"; tick?.invoke() } }?.map { String(it).trim() }
             ui.post {
                 busy = null
@@ -104,7 +109,5 @@ object Brain {
         if (!same) { l.ve = s.teach(l.t, y); l.v = y }; save(); return if (same) "되돌렸어요" else s.said(l.t, y)
     }
     fun forget() { store.scorer = Scorer(); store.chats.forEach { c -> c.style = ""; c.log.forEach { it.v = null; it.u = null } }; save() }
-    fun wipe() { halt(); store = Store(); save(); if (busy == null && h != 0L) work.execute { Native.reset(h) } }
-
-    const val BASE = "너는 '비밀 AI'라는 친근한 AI야. 한국어로 한두 문장으로 짧게 답해. 모르는 건 모른다고 말해. 인터넷이 없어서 오늘 날씨와 뉴스는 몰라."
+    fun wipe() { halt(); store = Store(); save(); if (busy == null && h != 0L) work.execute { Native.reset(h) }; warm() }
 }

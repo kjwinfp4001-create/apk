@@ -96,7 +96,7 @@ class MainActivity : Activity() {
     private fun send(s: String = say.text.toString().trim()) { if (s.isEmpty() || Brain.busy != null || Brain.state != Brain.State.READY) return; say.setText(""); said = null; Brain.send(s); down() }
     private fun bottom() = scroll.scrollTo(0, maxOf(0, log.height - scroll.height))   // 입력칸 초점을 뺏지 않는 맨 아래로
     private fun down() { scroll.post { bottom() } }
-    private fun fresh() { Brain.store.fresh(); Brain.save(); said = null; open(false); to("talk") }
+    private fun fresh() { Brain.store.fresh(); Brain.save(); Brain.warm(); said = null; open(false); to("talk") }
     private fun key() = getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
     private fun to(p: String) { page = p; key(); draw() }
 

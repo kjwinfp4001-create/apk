@@ -7,7 +7,8 @@ object Native {
     external fun supported(): Boolean
     external fun load(path: ByteArray, threads: Int): Long
     external fun tune(h: Long): Int
-    external fun generate(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>, max: Int, seed: Int, cb: Progress): Array<ByteArray>?
+    external fun generate(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>, max: Int, seed: Int, foreign: Boolean, cb: Progress): Array<ByteArray>?
+    external fun warm(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>): Boolean
     external fun choose(h: Long, k: Int)
     external fun stop(h: Long)
     external fun reset(h: Long)
