@@ -12,7 +12,7 @@ object Native {
     external fun generate(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>, max: Int, seed: Int, foreign: Boolean, cb: Progress): Array<ByteArray>?
     external fun warm(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>): Boolean
     external fun choose(h: Long, k: Int)
-    external fun stop(h: Long)
+    external fun stop(h: Long, on: Boolean)
     external fun reset(h: Long)
     external fun free(h: Long)
 }

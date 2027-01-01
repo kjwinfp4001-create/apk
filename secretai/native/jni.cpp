@@ -27,7 +27,7 @@ F(jlong, load)(JNIEnv * e, jobject, jbyteArray path, jint nt) {
 F(void, quitLoad)(JNIEnv *, jobject) { quit = true; }
 F(void, threads)(JNIEnv *, jobject, jlong h, jint n) { ((Engine *) h)->threads(n); }
 F(jdouble, speed)(JNIEnv *, jobject, jlong h) { auto * g = (Engine *) h; return g->gen_n >= 16 && g->gen_s > 0 ? g->gen_n / g->gen_s : 0; }
-F(void, stop)(JNIEnv *, jobject, jlong h) { ((Engine *) h)->stop = true; }
+F(void, stop)(JNIEnv *, jobject, jlong h, jboolean on) { ((Engine *) h)->stop = on; }
 F(jboolean, warm)(JNIEnv * e, jobject, jlong h, jobjectArray r, jobjectArray t) { return ((Engine *) h)->warm(msgs(e, r, t)); }
 F(void, choose)(JNIEnv *, jobject, jlong h, jint k) { ((Engine *) h)->choose(k); }
 F(void, reset)(JNIEnv *, jobject, jlong h) { ((Engine *) h)->reset(); }

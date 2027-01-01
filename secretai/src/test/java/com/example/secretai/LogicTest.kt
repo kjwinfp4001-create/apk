@@ -19,6 +19,10 @@ class LogicTest {
         for (q in listOf("오늘 날씨 어때?", "날씨 알려줘", "지금 뉴스 뭐 있어", "비트코인 얼마야")) assertTrue(q, Talk.plain(q, false, c)!!.contains("몰라"))
         for (q in listOf("날씨가 영어로 뭐야?", "비가 왜 와?", "심심해", "뉴스 관련 단어 알려줘", "물은 몇 도에 끓어?", "몇 시간 자야 해?", "공부 몇 시에 하지")) assertNull(q, Talk.plain(q, false, c))
         assertEquals("오후 8시 5분이야.", Talk.plain("지금 몇 시야?", false, c)); assertEquals("1월 1일 금요일이에요.", Talk.plain("오늘 무슨 요일이야", true, c)) }
+    @Test fun 정한_시간을_넘길_때만_한_번_물어봄() {
+        Limit(30).let { assertFalse(it.over(5.0, 0.0, 64, 64, false)); assertFalse(it.over(29.0, 0.0, 64, 64, true)); assertTrue(it.over(30.0, 0.0, 64, 64, true)); assertFalse("두 번은 안 물음", it.over(40.0, 0.0, 64, 64, true)) }
+        Limit(30).let { assertFalse("읽기 20초 예상", it.over(4.0, 0.0, 64, 320, false)); assertTrue("읽기 50초 예상이면 바로", it.over(10.0, 0.0, 64, 320, false)) }
+        assertFalse("기다린 시간은 늘려 잡지 않음", Limit(30).over(12.0, 10.0, 64, 320, false)); assertFalse(Limit(0).over(999.0, 0.0, 1, 9, true)); assertEquals("1분", Limit.name(60)) }
     @Test fun 빠른_스레드_수에_머묾() { val p = Pace(8); val got = ArrayList<Int>(); val fast = mapOf(4 to 9.0, 2 to 14.0, 3 to 12.0); repeat(6) { val n = p.next(); got.add(n); p.saw(n, fast[n]!!) }; assertEquals(listOf(4, 2, 3, 2, 2, 2), got); assertEquals(2, Pace.of(8, p.text()).next()); assertEquals(4, Pace.of(8, "이상:한,값").next()); assertEquals(2, Pace(2).next()) }
     @Test fun 외국어_물을_때만_외국_글자() { assertTrue(Talk.foreign("안녕을 러시아어로")); assertTrue(Talk.foreign("태국어 인사 알려줘")); assertFalse(Talk.foreign("배고픈데 뭐 먹지")) }
     @Test fun 다른_답으로_바꿔도_누른_게_따라감() { val l = Line(false, "가", "나"); l.v = 1; l.ve = .2; l.swap(); assertEquals("나", l.t); assertNull(l.v); assertEquals(1, l.u); l.swap(); assertEquals(1, l.v); assertEquals(.2, l.ve, 0.0) }

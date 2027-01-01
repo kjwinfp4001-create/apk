@@ -73,7 +73,7 @@ bool Engine::feed(const int * t, int n, int pos, int seq, bool logits) {
 }
 
 std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsigned seed, const Progress & on) {
-    stop = false; reused = prompt_n = gen_n = 0; prompt_s = gen_s = 0;
+    reused = prompt_n = gen_n = 0; prompt_s = gen_s = 0;
     auto mem = llama_get_memory(ctx);
     const int room = (int) llama_n_ctx(ctx) - 2 * max_new - 16;
     // 기억 칸을 넘으면 오래된 대화부터 뺌
@@ -130,7 +130,7 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
     std::vector<std::string> out;
     for (int k = 0; k < 2; k++) {
         std::string s = trim(whole(ans[k])); cut[k] = false;
-        if (live[k] && !stop && !greedy) { size_t e = s.find_last_of(".!?\n"); if (e != std::string::npos && e > s.size() / 3) { s = rtrim(s.substr(0, e + 1)); cut[k] = true; } }   // 너무 길어 끊긴 답은 마지막 문장까지만
+        if (live[k] && !greedy) { size_t e = s.find_last_of(".!?\n"); if (e != std::string::npos && (stop || e > s.size() / 3)) { s = rtrim(s.substr(0, e + 1)); cut[k] = true; } }   // 길거나 멈춰서 끊긴 답은 마지막 문장까지만
         out.push_back(s);
     }
     return out;
@@ -138,7 +138,7 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
 
 bool Engine::warm(const std::vector<Msg> & m) {
     const std::string s = format(m, false); if (!open && cached == s) return true;
-    reset(); auto tk = tokens(s, true); stop = false;
+    reset(); auto tk = tokens(s, true);
     for (int i = 0, N = tk.size(); i < N;) { int k = std::min(64, N - i); if (stop || N > (int) llama_n_ctx(ctx) / 2 || !feed(&tk[i], k, i, 0, i + k == N)) { reset(); return false; } i += k; }
     cached = s; return true;
 }

@@ -19,7 +19,7 @@ struct Engine {
     bool warm(const std::vector<Msg> & msgs);                 // 말투 본보기를 미리 읽어 둠 (첫 답이 빨라짐)
     void choose(int k);                                       // 고른 답만 기억에 남김 (다음 답이 빨라짐)
     void reset();
-    std::atomic<bool> stop{false};
+    std::atomic<bool> stop{false};                            // 부르는 쪽이 켜고 끔
     bool foreign = false;                                     // true면 아랍 글자 같은 외국 글자도 허락 (번역 물을 때)
     bool repack = false;                                      // 램을 더 쓰고 빨라지는 방식 (시험용 비교)
     bool greedy = false;                                      // 시험용: 항상 같은 답

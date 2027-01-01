@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var shade: View; private lateinit var side: LinearLayout; private lateinit var list: LinearLayout; private lateinit var count: TextView
     private lateinit var axes: LinearLayout; private lateinit var total: TextView; private lateinit var recent: TextView; private lateinit var meter: Bar
     private lateinit var pTitle: TextView; private lateinit var pText: TextView; private lateinit var pBar: Bar; private lateinit var pick: TextView; private lateinit var get: TextView; private lateinit var firstBack: View; private lateinit var again: TextView; private var wait: TextView? = null
+    private lateinit var slow: LinearLayout; private lateinit var slowText: TextView; private lateinit var limitText: TextView
     private var doing: TextView? = null; private var dot: View? = null
     private var last: Brain.State? = null
     private var page = "talk"; private var said: Pair<Line, String>? = null; private var change = false
@@ -89,8 +90,12 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI; setHorizontallyScrolling(false); maxLines = 5
             filters = arrayOf(InputFilter.LengthFilter(1500)); setOnEditorActionListener { _, _, _ -> send(); true }; layoutParams = lp(0, WC, 1f) }
         go = icon(R.drawable.ic_send, "보내기", 46, 12, R.color.bg) { if (Brain.busy != null) Brain.halt() else send() }.apply { background = press(round(R.color.ink, 23), 23) }
+        fun half(s: String, main: Boolean, i: Int, f: () -> Unit) = wide(s, if (main) 1 else 0, f).apply { id = i; layoutParams = lp(0, dp(46), 1f, if (main) 0 else 4, 0, if (main) 4 else 0, 0) }
+        slowText = text("", 14, R.color.mute)
+        slow = col(text("시간이 걸립니다. 그래도 계속?", 16, bold = true), slowText, row(half("계속", true, R.id.more) { Brain.goOn() }, half("여기서 멈추기", false, R.id.halt) { Brain.halt() }).apply { setPadding(0, dp(10), 0, 0) })
+            .apply { id = R.id.slow; visibility = View.GONE; background = round(R.color.bg, 20, R.color.line); setPadding(dp(16), dp(13), dp(16), dp(14)); layoutParams = lp(MP, WC, 0f, 12, 0, 12, 10) }
         talk = col(head(icon(R.drawable.ic_menu, "대화 목록") { open(true) }, "비밀 AI", sub, icon(R.drawable.ic_new, "새 대화") { fresh() }), scroll.apply { layoutParams = lp(MP, 0, 1f) },
-            row(say, go).apply { gravity = Gravity.BOTTOM; background = round(R.color.soft, 29); setPadding(dp(20), dp(6), dp(6), dp(6)); layoutParams = lp(MP, WC, 0f, 12, 0, 12, 0) },
+            slow, row(say, go).apply { gravity = Gravity.BOTTOM; background = round(R.color.soft, 29); setPadding(dp(20), dp(6), dp(6), dp(6)); layoutParams = lp(MP, WC, 0f, 12, 0, 12, 0) },
             text("가끔 틀려요. 중요한 건 꼭 확인하기", 13, R.color.mute).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(8)) })
     }
     private fun send(s: String = say.text.toString().trim()) { if (s.isEmpty() || Brain.busy != null || Brain.state != Brain.State.READY) return; say.setText(""); said = null; Brain.send(s); down() }
@@ -109,9 +114,13 @@ class MainActivity : Activity() {
         r.addView(text(said?.takeIf { it.first === l }?.second ?: "${if (l.o != null) "둘 중 " else ""}${Math.round(Brain.store.scorer.score(l.t) * 100)}점", 13, R.color.mute).apply { setPadding(dp(8), 0, 0, 0) })
         return col(text(pretty(l.t)).apply { setTextIsSelectable(true); setLineSpacing(0f, 1.35f) }, r.apply { layoutParams = lp(MP, WC, 0f, -11, 2, 0, 0) }).apply { clipChildren = false; layoutParams = lp(MP, WC, 0f, 0, 4, 0, 6) }
     }
+    private fun asks() { val v = if (Brain.asking && Brain.busy === Brain.store.chat) View.VISIBLE else View.GONE; if (slow.visibility != v) { slow.visibility = v; slowText.text = "정한 ${Limit.name(Brain.limit)}를 넘길 것 같아요. 묻는 동안에도 계속 쓰고 있어요."; down() } }
+    private fun limits() { val g = Dialog(this); g.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        g.setContentView(col(text("최대 답변 시간", 17, bold = true), text("넘을 것 같으면 계속할지 물어봐요", 14, R.color.mute), *Limit.CHOICES.map { (n, t) -> wide(t, if (n == Brain.limit) 1 else 0) { Brain.limit = n; g.dismiss(); draw(false) }.apply { layoutParams = lp(MP, dp(46), 0f, 0, 8, 0, 0) } }.toTypedArray()).apply { background = round(R.color.bg, 18, R.color.line); setPadding(dp(20), dp(18), dp(20), dp(20)) })
+        g.window!!.setBackgroundDrawable(ColorDrawable(0)); g.window!!.setLayout(minOf(resources.displayMetrics.widthPixels - dp(40), dp(360)), WC); g.show() }
     private fun waiting() = "AI 깨우는 중 · ${Brain.seconds}초" + if (Brain.seconds > 40) "\n\n너무 오래 걸리면 왼쪽 메뉴에서\nAI 파일을 더 작은 걸로 바꿔 보세요" else ""
     // 계속 도는 애니메이션은 AI 계산을 느리게 해서, 점은 글자가 늘 때만 깜빡임
-    private fun live() { doing?.text = Brain.doing; dot?.let { it.alpha = if (it.alpha < 1f) 1f else .3f }; if (Brain.state == Brain.State.LOADING) { sub.text = "AI 깨우는 중 ${Brain.seconds}초"; wait?.text = waiting() }; if (first.visibility == View.VISIBLE) { pText.text = Brain.why; pBar.to(Brain.part, false) } }
+    private fun live() { doing?.text = Brain.doing; asks(); dot?.let { it.alpha = if (it.alpha < 1f) 1f else .3f }; if (Brain.state == Brain.State.LOADING) { sub.text = "AI 깨우는 중 ${Brain.seconds}초"; wait?.text = waiting() }; if (first.visibility == View.VISIBLE) { pText.text = Brain.why; pBar.to(Brain.part, false) } }
 
     private fun draw(end: Boolean = true) {
         val st = Brain.state; val s = Brain.store; val setup = change || st == Brain.State.NONE || st == Brain.State.COPYING || st == Brain.State.BAD
@@ -127,6 +136,7 @@ class MainActivity : Activity() {
         else { log.gravity = Gravity.TOP; s.chat.log.forEach { log.addView(line(it)) } }
         if (busy) { val x = View(this).apply { background = round(R.color.ink, 7); layoutParams = lp(dp(13), dp(13), 0f, 0, 0, 10, 0) }; dot = x
             doing = text(Brain.doing, 15, R.color.mute); log.addView(row(x, doing!!).apply { layoutParams = lp(MP, WC, 0f, 0, 6, 0, 6) }) }
+        asks(); limitText.text = Limit.name(Brain.limit)
         go.setImageResource(if (Brain.busy != null) R.drawable.ic_stop else R.drawable.ic_send); go.contentDescription = if (Brain.busy != null) "멈추기" else "보내기"; go.alpha = if (st == Brain.State.READY) 1f else .35f
         if (end) down()
         // 왼쪽 목록
@@ -148,10 +158,10 @@ class MainActivity : Activity() {
     private fun item(res: Int, s: String, color: Int = R.color.ink, f: () -> Unit) = row(ImageView(this).apply { setImageResource(res); imageTintList = ColorStateList.valueOf(c(color)); layoutParams = lp(dp(22), dp(22), 0f, 12, 0, 12, 0) }, text(s, 16, color).apply { layoutParams = lp(0, WC, 1f) }).apply { background = press(null, 10); isClickable = true; contentDescription = s; setOnClickListener { f() }; layoutParams = lp(MP, dp(48)) }
     private fun makeSide() {
         shade = View(this).apply { setBackgroundColor(0x80000000.toInt()); visibility = View.GONE; setOnClickListener { open(false) } }; root.addView(shade, MP, MP)
-        list = col(); count = text("", 14, R.color.mute).apply { setPadding(0, 0, dp(12), 0) }
+        list = col(); count = text("", 14, R.color.mute).apply { setPadding(0, 0, dp(12), 0) }; limitText = text("", 14, R.color.mute).apply { setPadding(0, 0, dp(12), 0) }
         side = col(item(R.drawable.ic_plus, "새 대화하기") { fresh() }, text("대화", 13, R.color.mute).apply { setPadding(dp(12), dp(14), 0, dp(4)) }, ScrollView(this).apply { addView(list, MP, WC); layoutParams = lp(MP, 0, 1f) },
             View(this).apply { setBackgroundColor(c(R.color.line)); layoutParams = lp(MP, maxOf(1, dp(1)), 0f, 0, 8, 0, 8) },
-            item(R.drawable.ic_learn, "배운 것") { open(false); to("learn") }.apply { addView(count) }, item(R.drawable.ic_file, "AI 파일 바꾸기") { if (Brain.busy == null) { change = true; draw() } },
+            item(R.drawable.ic_learn, "배운 것") { open(false); to("learn") }.apply { addView(count) }, item(R.drawable.ic_time, "최대 답변 시간") { limits() }.apply { addView(limitText) }, item(R.drawable.ic_file, "AI 파일 바꾸기") { if (Brain.busy == null) { change = true; draw() } },
             item(R.drawable.ic_trash, "전부 지우기", R.color.red) { ask("대화와 배운 것을 전부 지울까요?\n되돌릴 수 없어요.", "전부 지우기") { Brain.wipe(); said = null; open(false); to("talk") } })
             .apply { setBackgroundColor(c(R.color.side)); setPadding(dp(10), dp(10), dp(10), dp(10)); visibility = View.GONE; isClickable = true }
         root.addView(side, FrameLayout.LayoutParams(minOf((resources.displayMetrics.widthPixels * .82).toInt(), dp(330)), MP))
@@ -176,8 +186,9 @@ class MainActivity : Activity() {
         firstBack = icon(R.drawable.ic_back, "뒤로") { change = false; draw() }
         first = col(row(firstBack).apply { setPadding(dp(6), dp(4), 0, 0) }, ScrollView(this).apply { isFillViewport = true; layoutParams = lp(MP, 0, 1f); addView(col(View(this@MainActivity).apply { layoutParams = lp(1, 0, 1f) },
             ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_mark); layoutParams = lp(MP, dp(104), 0f, 0, 0, 0, 20) }, pTitle, text("인터넷을 못 쓰는 앱이라,\n파일은 브라우저로 한 번만 받아요.", 16, R.color.mute).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(22)) },
-            step("AI 파일 받기", "Gemma 3 1B, 806MB, 와이파이 추천"), step("받은 파일 고르기", "그 뒤엔 비행기 모드여도 작동, 원본은 지워도 됨"), View(this@MainActivity).apply { layoutParams = lp(1, 0, 1f) }, pText, pBar, again, get, pick).apply { setPadding(dp(18), 0, dp(18), dp(18)) }) })
+            step("AI 파일 받기", "Gemma 3 1B, 806MB, 와이파이 추천"), step("받은 파일 고르기", "크기 제한 없음, 넣은 뒤 원본은 지워도 됨"), View(this@MainActivity).apply { layoutParams = lp(1, 0, 1f) }, pText, pBar, again, get, pick).apply { setPadding(dp(18), 0, dp(18), dp(18)) }) })
     }
-    @Deprecated("") override fun onActivityResult(q: Int, r: Int, i: Intent?) { val u = i?.data; if (q == 1 && r == RESULT_OK && u != null) Brain.bring(u) }
+    @Deprecated("") override fun onActivityResult(q: Int, r: Int, i: Intent?) { val u = i?.data; if (q != 1 || r != RESULT_OK || u == null) return; val n = Brain.sizeOf(u)
+        if (Brain.heavy(n)) ask("%,dMB짜리는 이 폰 램에 비해 커서\n아주 느리거나 꺼질 수 있어요.\n그래도 넣을까요?".format(n / 1_000_000), "그래도 넣기") { Brain.bring(u) } else Brain.bring(u) }
     companion object { const val URL = "https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf?download=true" }
 }
