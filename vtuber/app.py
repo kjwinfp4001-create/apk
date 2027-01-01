@@ -8,6 +8,7 @@ import pygame
 from motion import FC_STEPS, FaceCal, Motion
 from rig import CH, Rig
 from tracker import Tracker
+from hands import HandTracker
 from extras import Mic, VirtualCam
 
 IS_WIN = sys.platform == 'win32'
@@ -30,7 +31,7 @@ def settings_path():
 
 def load_settings():
     s = dict(bg=0, height=None, mirror=True, cam=0, camera=True, top=False, help=True, pos=None,
-             mic=False, vcam=False, fox=True, pad=False, full=True, face=None, keys={})
+             mic=False, vcam=False, hand=True, fox=True, pad=False, full=True, face=None, keys={})
     try:
         with open(settings_path(), encoding='utf-8') as f:
             s.update(json.load(f))
@@ -54,6 +55,7 @@ ACTIONS = [
     ('mirror', '좌우 반전', ['ctrl+5']), ('full', '전신/상반신 바꾸기', ['ctrl+6']),
     ('camera', '카메라 켜기/끄기', ['ctrl+7']), ('top', '항상 위', ['ctrl+8']),
     ('mic', '마이크 립싱크', ['ctrl+9']), ('face', '내 얼굴 맞추기', ['ctrl+-']),
+    ('hand', '손 인식 켜기/끄기', ['ctrl+=']),
     ('vcam', '가상 카메라·숨기기 (잘 안쓰는 키로 하세요)', ['ctrl+0']),
 ]
 MOD_KEYS = (pygame.K_LCTRL, pygame.K_RCTRL, pygame.K_LSHIFT, pygame.K_RSHIFT, pygame.K_LALT, pygame.K_RALT,
@@ -189,7 +191,10 @@ class App:
         self.motion.prof = self.S.get('face') if isinstance(self.S.get('face'), dict) and self.S['face'].get('v') == 1 else None
         self.motion.p['full'] = 1.0 if self.S.get('full', True) else 0.0
         self.cal = FaceCal()
-        self.tracker = Tracker(resource('face_landmarker.task'), self.S.get('cam', 0))
+        self.hands = HandTracker(resource('.'))
+        self.hands.enabled = bool(self.S.get('hand', True))
+        self.hands.start()
+        self.tracker = Tracker(resource('face_landmarker.task'), self.S.get('cam', 0), self.hands)
         self.tracker.enabled = bool(self.S.get('camera', True))
         self.tracker.start()
         self.font = None
@@ -372,6 +377,9 @@ class App:
                 self.say(self.T('마이크를 못 열었어요', 'mic failed'), 4.0)
         elif act == 'vcam':
             self.vcam_key()
+        elif act == 'hand':
+            S['hand'] = not S.get('hand', True)
+            self.say(self.T('손 인식 켜짐 — 손을 들어 보세요', 'hand tracking ON') if S['hand'] else self.T('손 인식 꺼짐', 'hand tracking OFF'))
         elif act == 'pad':
             S['pad'] = not S.get('pad', False)
             self.say(self.T('게임패드 듦', 'gamepad up') if S['pad'] else self.T('게임패드 내림', 'gamepad down'))
@@ -455,7 +463,7 @@ class App:
                 self.T('Ctrl+Shift+S 또는 Esc 닫기', 'Ctrl+Shift+S / Esc close')]
         lh = f.get_height()
         capH = lh + 8
-        rowH = capH + 8
+        rowH = capH + (8 if len(ACTIONS) * (capH + 8) + 5 * lh + 50 < self.rig.H else 3)
         W = self.rig.W - 20
         rows = []
         for i, (name, ko, _) in enumerate(ACTIONS):
@@ -528,7 +536,7 @@ class App:
         t0 = time.time()
         running = True
         selftest = os.environ.get('VTUBER_SELFTEST')
-        tracked_frames = 0
+        tracked_frames = hand_frames = 0
         frames = 0
         while running:
             dt = clock.tick(60) / 1000.0
@@ -569,6 +577,9 @@ class App:
             self.cal_step(raw, have, dt)
             mo = self.motion
             mo.pad, mo.full = bool(self.S.get('pad', False)), bool(self.S.get('full', True))
+            self.hands.enabled = bool(self.S.get('hand', True)) and not mo.pad                 # 패드를 들 땐 손을 안 찾음
+            mo.hand_in, mo.hand_front = self.hands.get()
+            hand_frames += 1 if mo.hand_in else 0
             mo.voice = self.mic.get() if self.mic.on else None
             mo.update(raw, have, t, t, dt, self.S['mirror'])
             mo.p['fox'] = 1.0 if self.S.get('fox', True) else 0.0
@@ -602,20 +613,21 @@ class App:
             if selftest and t > 12.0:
                 pygame.image.save(self.screen, selftest + '.png')
                 rep = dict(status=self.tracker.status, error=self.tracker.error, cam_fps=self.tracker.fps,
-                           frames=frames, draw_fps=frames / t, tracked_frames=tracked_frames,
+                           frames=frames, draw_fps=frames / t, tracked_frames=tracked_frames, hand_status=self.hands.status, hand_error=self.hands.error,
+                           hand_fps=self.hands.fps, hand_frames=hand_frames, hand_stat=self.hands.stat,
                            params={k: round(float(v), 3) for k, v in self.motion.p.items() if isinstance(v, (int, float))}, raw=raw)
                 with open(selftest + '.json', 'w', encoding='utf-8') as f:
                     json.dump(rep, f, ensure_ascii=False, indent=1, default=str)
                 running = False
         if selftest:
-            self.tracker.running = False
+            self.tracker.running = self.hands.running = False
             pygame.quit()
             return
         if self.hidden:
             self.win.show(True)
         self.remember_pos()
         save_settings(self.S)
-        self.tracker.running = False
+        self.tracker.running = self.hands.running = False
         self.mic.stop()
         self.vcam.stop()
         pygame.quit()

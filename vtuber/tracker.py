@@ -66,8 +66,9 @@ class _ImageCam:
 
 
 class Tracker(threading.Thread):
-    def __init__(self, model_path, cam_index=0):
+    def __init__(self, model_path, cam_index=0, hands=None):
         super().__init__(daemon=True)
+        self.hands = hands               # 손 스레드 (같은 카메라 그림을 나눠 줌)
         self.model_path = model_path
         self.cam_index = cam_index
         self.enabled = True
@@ -222,6 +223,8 @@ class Tracker(threading.Thread):
                 self.dark_since = None
             h, w = frame.shape[:2]
             rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+            if self.hands is not None:
+                self.hands.push(rgb)
             img = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
             ts = int((time.time() - t0) * 1000)
             if ts <= last_ts:
@@ -243,6 +246,8 @@ class Tracker(threading.Thread):
                 if res.face_blendshapes:
                     bs = {c.category_name: float(c.score) for c in res.face_blendshapes[0]}
                 if len(P) >= 478:
+                    if self.hands is not None:
+                        self.hands.face.update(P, w, time.time())
                     f = features(P, bs, w, h)
                     with self.lock:
                         self.latest = f

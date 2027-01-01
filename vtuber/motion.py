@@ -1,14 +1,19 @@
 # 움직임: 카메라 얼굴 값 → 캐릭터 움직임 (웹판 vachur/app.js 의 Motion 과 같은 계산)
 import math, random
 
-from rig import REST_E, REST_S, REST_W, clamp, rest_params, yaw_angle, _ss as sstep
+import hand3d as H3
+from rig import HAND_CX, HAND_CY, HAND_KX, HAND_KY, HAND_SIZE, REST_E, REST_S, REST_W, SWITCH, TKEY, clamp, rest_params, yaw_angle, _ss as sstep
 
 YAW_MAX = 0.64                                   # 고개를 좌우로 돌리는 한계 (1 = 그림이 다 돌아간 30도, 0.64면 약 21도)
 SWITCH_ON, SWITCH_OFF = 0.25, 0.19               # 돌린 그림으로 바꾸는/돌아오는 각도
 STRAND_MIX, STRAND_OWN = 110.0, 0.6
 NKEYS = ('yaw', 'pitch', 'roll', 'cx', 'cy', 'gx', 'gy', 'brow', 'earL', 'earR', 'smile', 'cornerY', 'mouthW', 'bd', 'bi')
-TAUS = dict(yaw=0.075, pitch=0.075, head_roll=0.08, head_x=0.12, head_y=0.12, gaze_x=0.045, gaze_y=0.06, brow=0.1, brow_a=0.12, mouth=0.07,
+TAUS = dict(yaw=0.05, pitch=0.05, head_roll=0.055, head_x=0.07, head_y=0.07, gaze_x=0.035, gaze_y=0.045, brow=0.08, brow_a=0.1, mouth=0.05,
             m_round=0.07, m_wide=0.07, m_smile=0.1, m_frown=0.12, m_x=0.1, m_sa=0.1, m_up=0.08, m_press=0.04)
+# 떨림 거르기 [가만히 있을 때 세기(Hz), 움직일수록 풀어 주는 정도, 이보다 빠를 때만 앞질러 봄]
+CAM_CUT = dict(yaw=(1.3, 5, 0.5), pitch=(1.1, 5, 0.5), head_roll=(1.3, 26, 0.12), head_x=(1.2, 0.16, 18), head_y=(1.2, 0.16, 18), gaze_x=(2.2, 5, 9), gaze_y=(2.0, 5, 9), brow=(1.6, 4, 9))
+CAM_FAST = ('eye_L', 'eye_R', 'mouth', 'm_press', 'm_round', 'm_wide', 'm_up')      # 깜빡임·입은 늦으면 안 되니 빨리
+LEAD = 0.75                                      # 늦음 줄이기: 다음 추적값을 이만큼 앞질러 봄
 CALM = dict(yaw=0.07, pitch=0.09, head_roll=0.022, head_x=3.0, head_y=3.0, gaze_x=0.12, gaze_y=0.14, brow=0.12)   # 이보다 작은 움직임은 떨림으로 봄
 
 
@@ -166,6 +171,15 @@ class FaceCal:
 
 
 # ------------------------------------------------------------ 움직임
+def hand_soft(T):
+    """손목이 갈 수 있는 자리: 얼굴 높이·옆 끝으로 갈수록 덜 따라가서 팔이 늘어나지 않음"""
+    if T[1] < 1040:
+        T[1] = 1040 - 235 * math.tanh((1040 - T[1]) / 300)
+    if T[0] < 470:
+        T[0] = 470 - 250 * math.tanh((470 - T[0]) / 330)
+    T[0], T[1] = min(T[0], 1010.0), min(T[1], 1640.0)
+
+
 class Motion:
     def __init__(self, strands, groups):
         self.strands, self.groups = strands, groups
@@ -179,6 +193,10 @@ class Motion:
         self.pad = self.full = False
         self.ip = self.bs = self.arm = self.fl = self.fox_t = self.sp = self.pa = None
         self.va, self.turn_on = 0.0, False
+        self.rs = self.tw = None                                   # 추적값 사이 잇기
+        self.tn, self.tn2 = [0.0, 0.0], [0.0, 0.0]                  # 고개 돌릴 때 숙임·정수리 늦음
+        self.hand_in, self.hand_front = None, 'R'                   # 카메라에서 본 손
+        self.hd = {s: dict(u=0.0, pos=None, pose=None, size=1.0, gone=9.0, two=0.0, one=False, fore=None, wait=0.0, last=None, c=None) for s in 'LR'}
         self.bird_next, self.bird_t, self.bird_hops = 3.0, -1.0, 0
         self.near = {}
         for k, L in strands.items():                               # 이웃 가닥끼리 묶이는 정도는 미리
@@ -289,10 +307,142 @@ class Motion:
                     m_press=sstep(0.2, 0.7, r('press')) * (1 - sstep(0.1, 0.3, r('jaw'))), m_round=sstep(0.15, 0.5, max(r('funnel'), r('pucker'))),
                     m_wide=sstep(0.25, 0.6, max(smile, stretch * 1.3)))
 
+    # ---- 추적값 사이 잇기: 새 값이 오면 떨림만 거르고, 다음 값이 올 때까지 남은 시간에 고르게 나눠 감 (추적이 1초에 10번이어도 안 끊겨 보임)
+    def _smooth(self, raw, cam, now, dt):
+        if self.rs is None:
+            self.rs = dict(raw=None, t=now, iv=0.05, end=0.0, f={})
+        c = self.rs
+        if raw is not c['raw'] or self.tw is None:
+            gap = now - c['t']
+            fresh = self.tw is None or gap > 0.5
+            if not fresh and c['raw'] is not None:
+                c['iv'] += (min(gap, 0.25) - c['iv']) * (0.35 if gap > c['iv'] else 0.2)
+            gap = max(gap, 1e-3)
+            for k, (lo, up, _) in CAM_CUT.items():
+                o, x = c['f'].get(k), cam[k]
+                if fresh or o is None:
+                    c['f'][k] = [x, 0.0]
+                    continue
+                o[1] += ((x - o[0]) / gap - o[1]) * (1 - math.exp(-gap * 14))
+                o[0] += (x - o[0]) * (1 - math.exp(-gap * 6.283 * (lo + up * abs(o[1]))))
+            c['raw'], c['t'], c['end'] = raw, now, now + min(c['iv'], 0.16) * 1.06
+            if fresh:
+                self.tw = dict(cam)
+        left = c['end'] - now
+        slow, fast = min(1.0, dt / max(left, dt, 1e-4)), min(1.0, dt / max(left - max(0.0, c['iv'] - 0.045), dt, 1e-4))
+        for k, v in cam.items():
+            o = c['f'].get(k)
+            if o is not None:
+                v = o[0] + o[1] * LEAD * min(c['iv'], 0.16) * (1 - math.exp(-(o[1] / CAM_CUT[k][2]) ** 2))
+            self.tw[k] += (v - self.tw[k]) * (fast if k in CAM_FAST else slow)
+        return self.tw
+
+    def _hand_sample(self, h, q, T, tg, size, now, dt):
+        if h['c'] is None:
+            h['c'] = dict(q=None, t=now, iv=0.07, end=0.0, v=[0.0, 0.0], g=None, now=None)
+        c = h['c']
+        if q is not c['q'] or c['g'] is None:
+            gap = max(now - c['t'], 1e-3)
+            fresh = c['g'] is None or gap > 0.5
+            if fresh:
+                c['g'], c['v'] = dict(T=list(T), pose=H3.copy_pose(tg), size=size), [0.0, 0.0]
+                if c['now'] is None or h['u'] <= 0:
+                    c['now'] = dict(T=list(T), pose=H3.copy_pose(tg), size=size)
+            else:
+                c['iv'] += (min(gap, 0.25) - c['iv']) * (0.35 if gap > c['iv'] else 0.2)
+                g, v = c['g'], c['v']
+                a = 1 - math.exp(-gap * 6.283 * (1.5 + 0.011 * math.hypot(*v)))
+                for i in (0, 1):
+                    v[i] += ((T[i] - g['T'][i]) / gap - v[i]) * (1 - math.exp(-gap * 14))
+                    g['T'][i] += (T[i] - g['T'][i]) * a
+                H3.filter_pose(g['pose'], tg, gap)
+                g['size'] += (size - g['size']) * (1 - math.exp(-gap / 0.3))
+            c['q'], c['t'], c['end'] = q, now, now + min(c['iv'], 0.2) * 1.06
+        g, n, v = c['g'], c['now'], c['v']
+        k = min(1.0, dt / max(c['end'] - now, dt, 1e-4))
+        ld = LEAD * min(c['iv'], 0.18) * (1 - math.exp(-(math.hypot(*v) / 120) ** 2))
+        for i in (0, 1):
+            n['T'][i] += (g['T'][i] + v[i] * ld - n['T'][i]) * k
+        n['size'] += (g['size'] - n['size']) * k
+        H3.mix_pose(n['pose'], g['pose'], k)
+        return n
+
+    def _hands(self, p, now, dt, mirror):
+        """손: 보이면 팔이 올라오고, 안 보이면 잠깐 기다렸다 내려감"""
+        show = self.hand_in if p['pad'] < 0.01 and not self.pad else None
+        top, low = 0.0, lambda d: d if d < 1.5 else 1.5 + (d - 1.5) * 0.66
+        for s in 'LR':
+            h = self.hd[s]
+            q = show.get(s if mirror else ('R' if s == 'L' else 'L')) if show else None
+            two = show.get('two') if show else None
+            pose = q.get('pose') if q else None
+            if q and pose is None and (two or q.get('heart')):
+                pose = H3.HEART['two' if two else 'one']
+            if q and pose is None and not (h['pose'] and h['u'] > 0):           # 손가락은 못 봤지만 손목이 확실히 보이면 편한 손 모양으로 올림
+                h['wait'] += dt
+                if h['wait'] > 0.5 and q.get('sure', 0) > 0.85 and q['down'] < 2.3 and q.get('dir'):
+                    pose = H3.make_pose('relax', H3.facing(q['dir']))
+            else:
+                h['wait'] = 0.0
+            if q and (pose or (h['pose'] and h['u'] > 0)):
+                h['gone'] = 0.0
+                T = [HAND_CX - HAND_KX * q['out'], HAND_CY + HAND_KY * low(q['down'])]
+                hand_soft(T)
+                if pose:
+                    tg = h['last'] = pose
+                else:                                                # 가려진 손: 손가락은 그대로, 자리와 각도만 몸을 따라감
+                    b = h['last'] or h['pose']
+                    tg = dict(R=H3.spin_z(b['R'], clamp(q.get('turn', 0.0), -1.2, 1.2)), f=b['f'], th=b['th'])
+                hk, ht = HAND_SIZE * 1.12 / 0.9, q.get('heart')
+                h['one'] = bool(ht) and not two
+                if two:                                              # 손 하트: 모양은 정해 둔 하트로, 자리와 기울기는 카메라대로
+                    H = H3.HEART['two']
+                    D, yc, ml, sg = -H['tip'][0] * hk, (H['tip'][1] + H['thumb'][1]) / 2 * hk, 1 if mirror else -1, 1 if s == 'R' else -1
+                    tl = two['tilt'] * ml
+                    c, sn = math.cos(tl), math.sin(tl)
+                    X = 864 + HAND_KX * clamp(two['x'] * ml, -1.1, 1.1) + c * D * sg - sn * yc
+                    Y = clamp(HAND_CY + HAND_KY * low(two['y']), 560, 1330) + sn * D * sg + c * yc
+                    T = [1727 - X if s == 'R' else X, Y]
+                    tg = dict(R=H3.spin_z(H['R'], -tl * sg), f=H['f'], th=H['th'])
+                elif ht:
+                    H = H3.HEART['one']
+                    T = [HAND_CX - HAND_KX * ht['out'] + (H['tip'][0] + H['thumb'][0]) / 2 * hk, min(HAND_CY + HAND_KY * low(ht['down']) + (H['tip'][1] + H['thumb'][1]) / 2 * hk, 1500.0)]
+                    hand_soft(T)
+                    tg = dict(R=H3.spin_z(H['R'], ht['roll']), f=H['f'], th=H['th'])
+                h['two'] = clamp(h['two'] + (dt if two else -dt) / 0.2, 0, 1)
+                if h['u'] <= 0 or not h['pose']:
+                    h.update(pos=list(T), pose=H3.copy_pose(tg), size=q.get('size') or 1.0, fore=None)
+                n = self._hand_sample(h, show, T, tg, 1.12 if two or h['one'] else q.get('size') or h['size'], now, dt)
+                a = 1 - math.exp(-dt / (0.08 if q.get('held') else 0.045))
+                for i in (0, 1):
+                    h['pos'][i] += (n['T'][i] - h['pos'][i]) * a
+                h['size'] += (n['size'] - h['size']) * a
+                if q.get('fore'):
+                    v = [q['fore'][0], q['fore'][1], q['foreK'], q['foreC']]
+                    if h['fore'] is None:
+                        h['fore'] = v
+                    else:
+                        k = 1 - math.exp(-dt / 0.11)
+                        h['fore'] = [x + (y - x) * k for x, y in zip(h['fore'], v)]
+                elif h['fore']:
+                    h['fore'][3] *= math.exp(-dt / 0.3)
+                H3.mix_pose(h['pose'], n['pose'], 1 - math.exp(-dt / 0.04))
+            else:
+                h['gone'] += dt
+            up = h['pose'] and h['gone'] < 0.35 and not self.pad
+            h['u'] = clamp(h['u'] + (dt / 0.42 if up else -dt / (0.3 if self.pad else 0.5)), 0, 1)
+            top = max(top, h['u'])
+        p['hands'], p['handFront'] = self.hd, self.hand_front
+        p['handK'] += clamp((1 if top > 0 and (self.hand_in or top > 0.5) else 0) - p['handK'], -dt / 0.7, dt / 0.5)
+        if top > 0 and self.pad:
+            p['pad'] = 0.0                                           # 손을 다 내린 다음에 패드를 듦
+
     def update(self, raw, have, now, t, dt, mirror=True):
         p = self.p
         idle = self._idle(have, now, t, dt)
-        cam = self._camera(raw, mirror) if have else None
+        cam = self._smooth(raw, self._camera(raw, mirror), now, dt) if have else None
+        if not have:
+            self.tw = None
         self.track_w += ((1 if have else 0) - self.track_w) * (1 - math.exp(-dt / (0.25 if have else 0.8)))
         w = self.track_w
         tgt = {k: v * (1 - w) + cam[k] * w for k, v in idle.items()} if have else dict(idle)
@@ -318,11 +468,16 @@ class Motion:
         p['hl_x'] = clamp((self.hl[0] - hx) * 0.6, -4, 4) + 0.35 * math.sin(t * 2.7)
         p['hl_y'] = clamp((self.hl[1] - hy) * 0.6, -3, 3) + 0.25 * math.sin(t * 2.1 + 1)
         # 상체: 고개보다 한 박자 늦게 따라오고, 멈출 때 살짝 지나쳤다 돌아옴
+        def hv(s):                                                   # 손을 들면 그쪽 어깨가 살짝 올라가고 몸이 손을 따라 조금 움직임
+            h = self.hd[s]
+            return (sstep(0, 1, h['u']), clamp((564 - h['pos'][0]) / 300, -1, 1), clamp((1040 - h['pos'][1]) / 235, 0, 1)) if h['pos'] and h['u'] > 0 else (0.0, 0.0, 0.0)
+        hL, hR = hv('L'), hv('R')
+        hx2, hup = hR[0] * hR[1] - hL[0] * hL[1], hL[0] * (0.6 + 0.4 * hL[2]) - hR[0] * (0.6 + 0.4 * hR[2])
         if self.bs is None:
             self.bs = {k: [0.0, 0.0] for k in ('body_x', 'body_roll', 'body_yaw', 'body_pitch', 'hip_x')}
-        for k, g, kk, cc in (('body_x', p['head_x'] * 0.85 + p['yaw'] * 8, 95, 13),
-                             ('body_roll', p['head_roll'] * 0.30 + p['yaw'] * 0.022 + p['head_x'] * 0.0016, 62, 9.5),
-                             ('body_yaw', clamp(p['yaw'] * 0.95 + p['head_x'] * 0.004, -0.9, 0.9), 52, 8.8), ('body_pitch', p['pitch'] * 0.55, 60, 10),
+        for k, g, kk, cc in (('body_x', p['head_x'] * 0.85 + p['yaw'] * 8 + hx2 * 5, 95, 13),
+                             ('body_roll', p['head_roll'] * 0.30 + p['yaw'] * 0.022 + p['head_x'] * 0.0016 + hup * 0.017, 62, 9.5),
+                             ('body_yaw', clamp(p['yaw'] * 0.95 + p['head_x'] * 0.004 + hx2 * 0.07, -0.9, 0.9), 52, 8.8), ('body_pitch', p['pitch'] * 0.55, 60, 10),
                              ('hip_x', -p['head_roll'] * 26 - p['yaw'] * 5 - p['head_x'] * 0.18, 34, 8)):
             p[k] = self._spring1(self.bs[k], g, kk, cc, dt)
         # 돌린 그림으로 바꾸기: 빨리 돌리면 미리·빠르게
@@ -334,9 +489,16 @@ class Motion:
         if p['turnW'] <= 0:
             p['turnS'] = side
         self.turn_on = side == p['turnS'] and ahead > (SWITCH_OFF if self.turn_on else SWITCH_ON)
-        p['turnW'] = clamp(p['turnW'] + (dt if self.turn_on else -dt) / 0.14 * (1 + 1.6 * abs(self.va)), 0, 1)
+        p['turnW'] = clamp(p['turnW'] + (dt if self.turn_on else -dt) / 0.42 * (1 + 2.3 * abs(self.va)), 0, 1)      # 천천히 돌리면 천천히 바뀜
+        # 바뀌는 동안은 정면 그림과 같은 모양으로 있다가, 다 바뀐 다음에 옆모습으로 서서히 변함
+        m = sstep(SWITCH, TKEY, abs(a)) if self.turn_on and p['turnW'] >= 1 else 0.0
+        p['turnM'] += (m - p['turnM']) * (1 - math.exp(-dt / (0.03 if m < p['turnM'] else 0.10)))
+        # 고개는 살짝 숙이며 아래로 둥글게 돌고, 정수리는 턱보다 조금 늦게 따라옴
+        p['dip'] = self._spring1(self.tn, 0.115 * math.tanh(abs(self.va) * 0.55), 170, 21, dt)
+        p['drag'] = self._spring1(self.tn2, clamp(-0.050 * self.va, -0.075, 0.075), 120, 13, dt)
         p['full'] += clamp((1 if self.full else 0) - p['full'], -dt / 0.5, dt / 0.5)
         p['pad'] += clamp((1 if self.pad else 0) - p['pad'], -dt / 0.6, dt / 0.6)
+        self._hands(p, now, dt, mirror)
         u = (t / 3.9) % 1                                            # 들이쉬기는 빠르게, 내쉬기는 천천히
         p['breath'] = -math.cos(math.pi * u / 0.42) if u < 0.42 else math.cos(math.pi * (u - 0.42) / 0.58)
         self._arms(p, now, t, dt)
@@ -393,7 +555,7 @@ class Motion:
 
     def _hair(self, p, t, dt):
         """머리카락 가닥마다 스프링: 머리가 움직이면 시간차로 따라옴"""
-        ax, ay = p['head_x'] + p['yaw'] * 18 + p['body_x'], p['head_y'] + p['pitch'] * 9
+        ax, ay = p['head_x'] + p['yaw'] * 30 + p['body_x'], p['head_y'] + p['pitch'] * 9
         if self.sp is None:
             self.sp = {k: [[ax, ay, 0.0, 0.0] for _ in L] for k, L in self.strands.items()}
         offs = {}

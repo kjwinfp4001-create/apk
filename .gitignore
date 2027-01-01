@@ -8,3 +8,4 @@ autoboard/src/main/assets/engine/
 vtuber/raster.so
 vtuber/raster.dll
 secretai/src/main/jniLibs/
+vtuber/*.task

@@ -5,8 +5,10 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
+import hand3d as H3
+
 CW, CH = 824, 984                                 # 화면 비율
-VIEW_BUST, VIEW_PAD, VIEW_FULL = (100, 40, 824), (-48, 48, 1120), (-301, 62, 1626)
+VIEW_BUST, VIEW_PAD, VIEW_FULL, VIEW_HAND = (100, 40, 824), (-48, 48, 1120), (-301, 62, 1626), (-148, 26, 1320)
 FX0, FY0, FW, FH = 296, 430, 432, 320            # 얼굴(눈·눈썹·입) 작업 영역
 NECK_BASE, NECK_TOP, NECK_LEN = (512.0, 790.0), (512.0, 722.0), 85.0      # 목 아래·위 관절
 TKEY, SWITCH = 0.52, 0.22                        # 돌린 그림이 그대로 나오는 각도, 정면 그림과 겹치는 각도
@@ -15,6 +17,9 @@ ARM_WRIST, ARM_HOLD = (300.0, 1850.0), (668.0, 1372.0)
 A_SH, A_EL, A_WR = (545.0, 1100.0), (478.0, 1482.0), (289.0, 1864.0)
 REST_S, REST_E, REST_W = 0.05, 0.2, 0.04         # 편하게 내린 팔 각도 (안쪽으로)
 PAD_ART, PAD_Y = 0.95, 1383
+SLEEVE = (46, 88, 104, 94, 46)                    # 옆으로 든 위팔 소매의 반 굵기: 어깨(위쪽), 가운데, 팔꿈치, 어깨(겨드랑이 쪽), 어깨 안쪽으로 겹치는 길이
+LIFT_UP, LIFT_SIDE, LIFT_FORE, LIFT_LOW = 0.90, 0.30, 0.98, 215.0         # 든 팔: 윗팔 길이 비율(옆으로 들수록 더 짧게), 아랫팔 길이 비율, 팔꿈치가 어깨보다 최소 이만큼 아래
+HAND_REACH, HAND_CUFF, HAND_SIZE, HAND_CX, HAND_CY, HAND_KX, HAND_KY = 474.0, 64.0, 2.42, 864.0, 645.0, 232.0, 285.0
 B_YAW, B_Z, B_HIP, B_DIST = 0.36, 92.0, 1400.0, 2600.0                    # 몸 돌리기
 H_CX, H_CY, H_YAW, H_PITCH, H_DIST = 512.0, 455.0, 0.52, 0.20, 1500.0     # 머리 돌리기
 STRAND_WIDE = 2.8
@@ -23,7 +28,7 @@ HAIR_FRONT = ('h_crown', 'h_sideL', 'h_sideR', 'h_bangL', 'h_bangR', 'h_bangC')
 HAIR_KEY = {'h_crown': 'crown', 'h_sideL': 'sideL', 'h_sideR': 'sideR', 'h_bangL': 'bangL', 'h_bangR': 'bangR', 'h_bangC': 'bangC'}
 MESH = {'torso': (56, 48), 'neck': (10, 24), 'collar': (24, 4), 'backhair': (36, 36), 'head': (28, 28), 'h_crown': (46, 46), 'h_sideL': (26, 26),
         'h_sideR': (26, 26), 'h_bangL': (34, 34), 'h_bangR': (34, 34), 'h_bangC': (32, 32), 'h_ahoge': (12, 12), 'h_flickL': (12, 12), 'h_flickR': (12, 12),
-        't_headL': (26, 26), 't_headR': (26, 26), 't_hairL': (52, 52), 't_hairR': (52, 52), 't_backL': (20, 20), 't_backR': (20, 20), 'bird': (30, 32)}
+        't_headL': (26, 26), 't_headR': (26, 26), 't_hairL': (52, 52), 't_hairR': (52, 52), 't_backL': (20, 20), 't_backR': (20, 20), 't_earL': (7, 7), 't_earR': (7, 7), 't_earbL': (7, 7), 't_earbR': (7, 7), 'bird': (30, 32)}
 for _s in 'LR':
     MESH.update({'arm' + _s: (14, 34), 'armU' + _s: (10, 18), 'fore' + _s: (10, 10), 'hand' + _s: (8, 10)})
 
@@ -177,6 +182,27 @@ class Rig:
             k[ry, :], k[:, rx] = 1, 1
             im[..., 3] = cv2.erode(a, k)
             self.tex[n + '_in'] = Tex(im)
+        # 든 팔: 소매 그림과 입체 손
+        self.sleeve = {}
+        dl = math.hypot(A_EL[0] - A_SH[0], A_EL[1] - A_SH[1])
+        ax, ay = (A_EL[0] - A_SH[0]) / dl, (A_EL[1] - A_SH[1]) / dl
+        for s in 'LR':
+            for n in ('foreH' + s, 'armUH' + s):
+                self.tex[n] = Tex(self._load(n))
+            px, py = P['armU' + s][:2]                                # 위팔 소매의 테두리: 어깨→팔꿈치 줄을 따라 [가운데 치우침, 반 굵기]
+            yy, xx = np.nonzero(self.tex['armUH' + s].im[0][..., 3] > 128)
+            X, Y = xx + (px + 265.6) / 0.9, yy + (py + 48.7) / 0.9
+            X = (1727 - X if s == 'R' else X) - A_SH[0]
+            Y = Y - A_SH[1]
+            k, q = np.floor((X * ax + Y * ay) / 388 * 40 + 0.5).astype(int), -X * ay + Y * ax
+            T = [(q[k == i].min(), q[k == i].max()) if (k == i).any() else (0.0, 0.0) for i in range(41)]
+            for i in range(39, -1, -1):
+                if T[i][1] - T[i][0] < 80:
+                    T[i] = T[i + 1]
+            self.sleeve[s] = (np.array([(a + b) / 2 for a, b in T]), np.array([max(30.0, (b - a) / 2) for a, b in T]))
+            self.m['paste' + s] = Mesh(0, 0, 1, 1, 2, 2)
+            self.tex['paste' + s] = Tex(np.zeros((8, 8, 4), np.uint8))
+        self.hand = H3.HandArt(self.lib, os.path.join(assets, 'hand.bin'))
         im = self._load('hands')
         self.tex['hands'] = Tex(im)
         k = PAD_ART * 0.9
@@ -196,7 +222,8 @@ class Rig:
         for s in 'LR':
             self._prep_turn(self.m['t_head' + s], 'head', s)
             self._prep_turn(self.m['t_hair' + s], 'hair', s)
-            self._prep_turn(self.m['t_back' + s], 'hair', s)
+            for n in ('t_back', 't_ear', 't_earb'):
+                self._prep_turn(self.m[n + s], 'hair', s)
         # 가닥 흔들림 비율은 미리 계산 (점마다 가닥 영향)
         sf = self._strand_prep
         for n in HAIR_FRONT:
@@ -207,7 +234,8 @@ class Rig:
         sf(self.m['bird'], 'fox')
         for s in 'LR':
             sf(self.m['t_hair' + s], 'turn' + s)
-            sf(self.m['t_back' + s], 'turn' + s)
+            for n in ('t_back', 't_ear', 't_earb'):
+                sf(self.m[n + s], 'turn' + s)
         # 볼·턱 변형도 미리
         for n in ('head', 'face'):
             m = self.m[n]
@@ -238,7 +266,7 @@ class Rig:
         T = self.m['t_hairR']
         self.flick_near = {n: int(np.argmin((T.bx - fdx(ax)) ** 2 + (T.by - fdy(ay)) ** 2)) for n, ax, ay, _, _ in FLICKS}
         self.pool = None
-        self.threads = clamp((os.cpu_count() or 2) - 1, 1, 4)
+        self.threads = clamp(max((os.cpu_count() or 2) - 1, 2), 1, 4) if (os.cpu_count() or 1) > 1 else 1
         if self.threads > 1:
             self.pool = ThreadPoolExecutor(self.threads)
         self.fs = None
@@ -309,6 +337,15 @@ class Rig:
             w = 1 / (1 + ((m.qx - Tx) ** 2 + (m.qy - Ty) ** 2) / 1400) ** 1.5
             sw, sx, sy = sw + w, sx + w * rx, sy + w * ry
         m.rx, m.ry = sx / sw, sy / sw
+        if name == 'hair':                                            # 바뀌는 순간 돌린 머리 윤곽을 정면 머리 윤곽에 맞춤
+            x, y, _ = project(name, sg * SWITCH, 0.0, m.bx, m.by, m.z)
+            X, Y = x + m.ex + m.rx - H_CX, y + m.ry - H_CY
+            r, a = np.maximum(np.hypot(X, Y), 1e-6), np.mod(np.arctan2(Y, X) / (math.pi / 36) + 72, 72)
+            i = np.floor(a).astype(int) % 72
+            j, t = (i + 1) % 72, a - np.floor(a)
+            D, Q = (np.array(v, np.float64) for v in H3.DATA['OUTLINE'][turn])
+            d = (D[i] * (1 - t) + D[j] * t) * ssv(0.62, 1, r / (Q[i] * (1 - t) + Q[j] * t))
+            m.rx, m.ry = m.rx + X / r * d, m.ry + Y / r * d
 
     def _strand_prep(self, m, key):
         L = self.strands[key]
@@ -522,7 +559,7 @@ class Rig:
         A = yaw_angle(st['yaw'])
         B = math.tanh(st['pitch'] * 0.9) / math.tanh(0.9) * H_PITCH
         if turn:
-            res = 1 - _ss(SWITCH, TKEY, abs(A))
+            res = st['res']
             x, y, _ = project(name, A, B, m.bx, m.by, m.z)
             x, y = x + m.ex + m.rx * res, y + m.ry * res
         else:
@@ -568,7 +605,7 @@ class Rig:
             return bx + (x - bx) * w, by + (y - by) * w
         return F, at, arm
 
-    def _arms(self, p, at, arm, draw):
+    def _arms(self, p, at, arm, draw, late):
         k = p.get('pad', 0.0)
         e = _ss(0, 1, k)
         ang = p.get('arm') or {s: (REST_S, REST_E, REST_W) for s in 'LR'}
@@ -583,6 +620,10 @@ class Rig:
             right = s == 'R'
             as_, ae, aw = ang[s]
             sh = lambda P, w, a=as_: _rot(P[0], P[1], A_SH, -a * (1 - e) * w)
+            hd = (p.get('hands') or {}).get(s)
+            if k <= 0.001 and hd and hd['u'] > 0.001:
+                self._raise(p, at, arm, draw, run, s, hd, as_, ae, late)
+                continue
             if k <= 0.001:
                 run(self.m['hand' + s], right, lambda X, Y: sh(_rot(*_rot(X, Y, A_WR, -aw), A_EL, -ae), 1.0))
                 draw('hand' + s)
@@ -622,15 +663,144 @@ class Rig:
         draw('foreL')
         draw('foreR')
 
+    def _raise(self, p, at, arm, draw, run, s, hd, as_, ae, late):
+        """손 들기: 카메라 속 손 자리를 따라 팔꿈치가 접히고, 소매 끝에서 손가락이 따로 움직이는 손이 나옴"""
+        right, S, E, e = s == 'R', A_SH, A_EL, _ss(0, 1, hd['u'])
+        A0 = math.atan2(ARM_WRIST[1] - E[1], ARM_WRIST[0] - E[0])
+        l0 = math.hypot(ARM_WRIST[0] - E[0], ARM_WRIST[1] - E[1])
+        L2, L1 = l0 + HAND_CUFF, math.hypot(E[0] - S[0], E[1] - S[1])
+        Er, ar = _rot(E[0], E[1], S, -as_), A0 - as_ - ae             # 내린 팔의 팔꿈치·손목
+        Wr = (Er[0] + math.cos(ar) * L2, Er[1] + math.sin(ar) * L2)
+        RE, T2, fo = HAND_REACH * (1 - (1 - LIFT_FORE) * e), hd.get('two', 0.0), hd.get('fore')
+
+        def ik(W):                                                    # 손목 자리 → 팔꿈치, 팔뚝 방향, 팔뚝 길이. 팔꿈치는 몸 옆에 낮게
+            hx = S[0] - 52 + 0.30 * clamp(W[0] - S[0], -260, 60)
+            hy = S[1] + L1 * LIFT_UP - 0.22 * clamp(1050 - W[1], 0, 300)
+            ex, ey = Er[0] + (hx - Er[0]) * e, Er[1] + (hy - Er[1]) * e
+            if fo and fo[3] > 0.01:                                   # 카메라에서 본 팔뚝 방향 쪽으로 팔꿈치를 옮김
+                fl = math.hypot(fo[0], fo[1]) or 1.0
+                c, r = 0.62 * fo[3] * e * clamp((fo[2] - 0.35) / 0.4, 0.15, 1), RE * clamp(fo[2], 0.6, 1)
+                ex += (W[0] - fo[0] / fl * r - ex) * c
+                ey += (W[1] - fo[1] / fl * r - ey) * c
+                ex = min(ex, S[0] + 60)
+            d = math.hypot(W[0] - ex, W[1] - ey)
+            if d > RE:
+                ex, ey = ex + (W[0] - ex) / d * (d - RE), ey + (W[1] - ey) / d * (d - RE)
+            ey += (max(ey, S[1] + LIFT_LOW) - ey) * e
+            r = math.hypot(ex - S[0], ey - S[1])
+            m = L1 * (1 + (LIFT_UP - LIFT_SIDE * abs(ex - S[0]) / max(r, 1) - 1) * e)
+            if r > m:
+                ex, ey = S[0] + (ex - S[0]) * m / r, S[1] + (ey - S[1]) * m / r
+            d = math.hypot(W[0] - ex, W[1] - ey)
+            return (ex, ey), math.atan2(W[1] - ey, W[0] - ex), clamp(d, L2 * (0.62 - 0.2 * T2), L2 * (1.04 - (1.04 - LIFT_FORE * 1.06) * e * (1 - T2) + 0.3 * T2))
+        T, bow = hd['pos'], math.sin(math.pi * e) * 150
+        W = (Wr[0] + (T[0] - Wr[0]) * e - bow, Wr[1] + (T[1] - Wr[1]) * e)
+        (E2, th, ln), fin = ik(W), ik(T)[1]
+        # 위팔: 어깨에서 팔꿈치 쪽으로 돌고, 앞으로 뻗으면 짧아 보임. 옆으로 들면 굵기를 정해 둔 통으로 다시 폄
+        ax, ay, rr = (E[0] - S[0]) / L1, (E[1] - S[1]) / L1, math.hypot(E2[0] - S[0], E2[1] - S[1]) / L1
+        al = math.atan2(E2[1] - S[1], E2[0] - S[0]) - math.atan2(ay, ax)
+        hi, (edc, edh) = _ss(0.12, 0.36, e), self.sleeve[s]
+        lift, shr = _ss(0.30, 0.85, abs(al)) * e, 1 - 0.17 * hi
+        bx0, by0 = math.cos(al) * ax - math.sin(al) * ay, math.sin(al) * ax + math.cos(al) * ay
+
+        def up(X, Y):
+            dx, dy = X - S[0], Y - S[1]
+            u, p0 = dx * ax + dy * ay, -dx * ay + dy * ax
+            v, u1 = p0 * (1 - 0.24 * hi * ssv(90, 380, u)), np.where(u > 0, u * rr * shr, u)
+            x, y = _rot(S[0] + u1 * ax - v * ay, S[1] + u1 * ay + v * ax, S, al * ssv(1130, 1330, Y))
+            if lift > 0:
+                k = np.clip(u / 388, 0.07, 0.97)
+                q, h = p0 - np.interp(k * 40, np.arange(41), edc), np.interp(k * 40, np.arange(41), edh)
+                b0 = np.where(q > 0, SLEEVE[0], SLEEVE[3])
+                w = q * (b0 + (SLEEVE[1] - b0) * np.where(q > 0, ssv(0.02, 0.6, k), ssv(0.02, 0.42, k)) + (SLEEVE[2] - SLEEVE[1]) * ssv(0.45, 1, k)) * (1 - 0.42 * ssv(0.62, 0.97, k)) / h
+                u2 = -SLEEVE[4] + (u - 27) * (rr * 388 * (1 - 0.32 * hi) + SLEEVE[4]) / 361
+                x, y = x + (S[0] + 8 + u2 * bx0 - w * by0 - x) * lift, y + (S[1] + 6 + u2 * by0 + w * bx0 - y) * lift
+            return x, y
+        run(self.m['armU' + s], right, up)
+        if hi < 1:
+            draw('armU' + s)
+        if hi > 0:
+            draw('armU' + s, tex=self.tex['armUH' + s], alpha=hi)
+
+        def later():                                                  # 팔뚝과 손은 맨 앞에
+            vx, vy, ux, uy = math.cos(th), math.sin(th), math.cos(A0), math.sin(A0)
+            sL, sC, nw = (ln - HAND_CUFF) / l0, 1 - 0.08 * e, _ss(0.10, 0.42, e)
+
+            def put(X, Y, g=1.0):
+                dx, dy = X - E[0], Y - E[1]
+                u, v = (dx * ux + dy * uy) * sL, (-dx * uy + dy * ux) * sC * g
+                return E2[0] + u * vx - v * vy, E2[1] + u * vy + v * vx
+            flip = lambda X, Y: put(X, Y, -1.0)
+            fore, paste = 'fore' + s, 'paste' + s
+            if e < 0.13:                                              # 내린 손 그림은 소매 안으로
+                tuck = _ss(0, 0.13, e) * 270
+                run(self.m['hand' + s], right, lambda X, Y: put(X - ux * tuck, Y - uy * tuck))
+                draw('hand' + s)
+            hand = nw > 0
+            if hand:
+                one = np.ones(1)
+                spot = lambda wx, wy: [float(v[0]) for v in arm(one * mx_(1727 - wx if right else wx), one * my_(wy), right, one)]
+                l = ln - (1 - nw) * 235
+                wx, wy = E2[0] + vx * l, E2[1] + vy * l
+                r, r1 = spot(wx, wy), spot(wx + vx * 10, wy + vy * 10)
+                if T2 > 0:                                            # 두 손 하트는 몸 한가운데에 같이 붙여서 안 벌어지게
+                    g = at(mx_(1727 - wx if right else wx), my_(wy), 512.0, 1010.0)
+                    for i in (0, 1):
+                        d = (float(g[i]) - r[i]) * T2
+                        r[i] += d
+                        r1[i] += d
+                roll = th - fin + (-1 if right else 1) * p['body_roll'] * T2          # 팔이 올라오는 동안 손도 팔뚝을 따라 돎
+                HR = hd['pose']['R']
+                hl = math.hypot(HR[1], HR[4])
+                if hl > 0.35:                                         # 손목이 꺾일 수 있는 만큼만
+                    d = math.atan2(-HR[4], -HR[1]) - fin
+                    d = math.atan2(math.sin(d), math.cos(d))
+                    over = abs(d) - (1.15 + 0.7 * (fo[3] * clamp((0.95 - fo[2]) / 0.35, 0, 1) if fo else 0.3)) - 3 * T2 - (3 if hd.get('one') else 0)
+                    if over > 0:
+                        HR = H3.spin_z(HR, -math.copysign(1, d) * over * _ss(0.35, 0.7, hl))
+                pose = dict(R=H3.spin_z(HR, roll), f=hd['pose']['f'], th=hd['pose']['th'])
+                x, y, w, h = self._hand(s, pose, r, HAND_SIZE * hd['size'], (r1[0] - r[0], r1[1] - r[1]))
+                m = self.m[paste]
+                m.put(x + w * m.qx, y + h * m.qy)
+            run(self.m[fore], right, put if hi < 1 else flip)
+            tH, tP = self.tex['foreH' + s], self.tex[paste]
+            if hi > 0:                                                # 몸에 드리우는 그림자 (캐릭터 위에만)
+                draw(fore, tex=tH, alpha=hi, mode=2.0, bias=2.6, blend=1, st=(2, 1, 0), sh=(0.80, 0.72, 0.86), ox=-4, oy=-15)
+                if hand:
+                    draw(paste, tex=tP, mode=2.0, bias=2.4, blend=1, st=(2, 1, 0), sh=(0.80, 0.70, 0.80), ox=-4, oy=-12)
+            if hand:
+                draw(paste, tex=tP, bias=-0.6)
+            if hi < 1:
+                draw(fore)
+            if hi > 0:
+                if hi < 1:
+                    run(self.m[fore], right, flip)
+                draw(fore, tex=tH, alpha=hi)
+            draw(fore, tex=tH, mode=1.0, st=(1, 1, 1), color=0)       # 다른 팔 그림자가 이 팔 위에도 지게 표시
+            if hand:
+                draw(paste, tex=tP, mode=1.0, st=(1, 1, 1), color=0)
+        late.append((s, later))
+
+    def _hand(self, s, pose, root, size, stub):
+        px = self.W / self.vw
+
+        def go():
+            im, _ = self.hand.render(s, pose, root, size, stub, 2.1, px)
+            self.tex['paste' + s].set(im, 7)
+        self.jobs.append(self.pool.submit(go) if self.pool else go())
+        return self.hand.rect(s, pose, root, size)
+
     # ------------------------------------------------------------ 한 장 그리기
     def render(self, p, bg=(0, 255, 0)):
         k, f = _ss(0, 1, p.get('pad', 0.0)), _ss(0, 1, p.get('full', 1.0))
         view = []
+        hk = _ss(0, 1, p.get('handK', 0.0)) * (1 - k)
         for i in range(3):
-            u = VIEW_BUST[i] + (VIEW_PAD[i] - VIEW_BUST[i]) * k
+            u = VIEW_BUST[i] + (VIEW_PAD[i] - VIEW_BUST[i]) * k + (VIEW_HAND[i] - VIEW_BUST[i]) * hk
             view.append(u + (VIEW_FULL[i] - u) * f)
         vx, vy, vw = view
         vh = vw * CH / CW
+        self.vw, self.jobs = vw, []
         cmds, keep = [], []
 
         def draw(name, tex=None, alpha=1.0, mode=0.0, bias=0.0, blend=0, st=(0, 0, 0), color=1, sh=None, dir_=None, yr=None, ox=0.0, oy=0.0):
@@ -658,8 +828,10 @@ class Rig:
         nbx, nby = (float(v) for v in F(*NECK_BASE))
         neck = lambda x, y: tuple(a + b for a, b in zip(_rot(x, y, NECK_BASE, broll + phi), (nbx - NECK_BASE[0], nby - NECK_BASE[1])))
         ntx, nty = neck(*NECK_TOP)
-        roll = p['head_roll'] + broll
-        st = dict(t=(ntx - NECK_TOP[0] + p['yaw'] * 3, nty - NECK_TOP[1] + p['pitch'] * 5 + p['head_y'] * 0.3), roll=roll, yaw=p['yaw'], pitch=p['pitch'])
+        dip, tm = p.get('dip', 0.0), p.get('turnM')
+        roll = p['head_roll'] + broll + p.get('drag', 0.0)
+        st = dict(t=(ntx - NECK_TOP[0] + p['yaw'] * 3, nty - NECK_TOP[1] + p['pitch'] * 5 + p['head_y'] * 0.3 + dip * 26), roll=roll, yaw=p['yaw'], pitch=p['pitch'] + dip,
+                  res=1 - (_ss(SWITCH, TKEY, abs(yaw_angle(p['yaw']))) if tm is None else tm))
         S = p.get('strands')
         hair = lambda n, name='hair', turn=False, ex=0.0, ey=0.0: (lambda d: self._warp_head(self.m[n], name, st, d[0] + ex, d[1] + ey, turn))(self._strand(self.m[n], S, roll))
         hair('backhair', 'backhair')
@@ -734,14 +906,20 @@ class Rig:
             for n in HAIR_FRONT:
                 dA(n, fA)
         if tA > 0:
+            k_ = _ss(0.004, 0.33, 1 - st['res'])                      # 귀: 고개를 돌릴수록 옆머리 뒤에서 조금씩 나옴
+            hair('t_earb' + sd, 'hair', True)
+            dA('t_earb' + sd, tA)
+            hair('t_ear' + sd, 'hair', True, ex=(-44 if sd == 'L' else 44) * (1 - k_))
+            dA('t_ear' + sd, tA * _ss(0.03, 0.12, k_))
             dA('t_hair' + sd, tA)
             if sd == 'R':
-                res = 1 - _ss(SWITCH, TKEY, abs(A))
+                res = st['res']
                 for n, _, _, ddx, ddy in FLICKS:
                     hair(n, ex=(self.m['t_hairR'].ex[self.flick_near[n]] + ddx) * (1 - res), ey=ddy * (1 - res))
                     dA(n, tA)
         draw('h_ahoge')
-        self._arms(p, at, arm, draw)
+        late = []
+        self._arms(p, at, arm, draw, late)
         if p.get('fox', 1.0) > 0.5:                                    # 여우: 발은 어깨에 붙이고 윗몸만 살짝 늦게
             x, y, w, h = self.P['bird']
             fx, fy, sq, lean = x + w * 0.42, y + h * 0.86, p.get('bird_sq', 0.0), p.get('fox_lean', 0.0)
@@ -751,6 +929,20 @@ class Rig:
             hh = np.clip((fy - uy) / (h * 0.86), 0, 1.2)
             m.put(*at(fx + (ux - fx) * (1 + sq * 0.5) + lean * hh * hh * h, fy + (uy - fy) * (1 - sq), fx, fy))
             draw('bird', tex=self.tex['bird_blink'] if p.get('fox_blink') else None)
+        if late:                                                      # 든 팔과 손은 맨 앞 (겹치면 앞 손이 나중에)
+            draw('torso', mode=9.0)                                   # 표시 지우고, 캐릭터 자리를 다시 표시
+            mark = lambda n, tex=None: draw(n, tex=tex, mode=1.0, st=(1, 1, 1), color=0)
+            for n in ('torso', 'neck', hm) + (('bird',) if p.get('fox', 1.0) > 0.5 else ()):
+                mark(n)
+            for s, _ in late:
+                mark('armU' + s, self.tex['armUH' + s])
+            for n in (('t_hair' + sd, 't_back' + sd) if tw > 0.5 else HAIR_FRONT):
+                mark(n)
+            for _, f_ in sorted(late, key=lambda a: a[0] == p.get('handFront', 'R')):
+                f_()
+            for j in self.jobs:
+                if j is not None:
+                    j.result()
         arr = (_Cmd * len(cmds))(*cmds)
         c = bg[0] | (bg[1] << 8) | (bg[2] << 16) | (255 << 24)
         go = lambda y0, y1: self.lib.render(arr, len(cmds), self.fb.ctypes.data, self.st.ctypes.data, self.W, self.H, y0, y1, c)
@@ -798,7 +990,7 @@ def _paint(buf, mask, rgb, alpha=1.0):
 
 
 def rest_params():
-    return dict(pad=0.0, full=1.0, fox=1.0, turnW=0.0, turnS='L', m_smile=0.0, m_frown=0.0, m_x=0.0, m_sa=0.0, m_up=0.0, m_press=0.0, m_round=0.0, m_wide=0.0,
+    return dict(hands=None, handFront='R', handK=0.0, turnM=0.0, dip=0.0, drag=0.0, pad=0.0, full=1.0, fox=1.0, turnW=0.0, turnS='L', m_smile=0.0, m_frown=0.0, m_x=0.0, m_sa=0.0, m_up=0.0, m_press=0.0, m_round=0.0, m_wide=0.0,
                 hl_x=0.0, hl_y=0.0, body_yaw=0.0, body_pitch=0.0, hip_x=0.0, cloth=0.0, fox_lean=0.0, fox_blink=0, arm=None, strands=None,
                 yaw=0.0, pitch=0.0, head_roll=0.0, head_x=0.0, head_y=0.0, body_x=0.0, body_roll=0.0, breath=0.0,
                 eye_L=1.0, eye_R=1.0, gaze_x=0.0, gaze_y=0.0, brow=0.0, brow_a=0.0, mouth=0.0, bird_sq=0.0)

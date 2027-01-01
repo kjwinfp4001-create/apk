@@ -32,6 +32,13 @@ turn = pic('right', yaw=0.6, turnW=1.0, turnS='R', mouth=0.7)
 pic('left', yaw=-0.6, turnW=1.0, turnS='L', eye_L=0.0)
 bust = pic('bust', yaw=0.0, turnW=0.0, turnS='L', full=0.0)
 pic('pad', full=1.0, pad=1.0)
+import hand3d as H3
+hd = lambda x, y, n, two=0.0: dict(u=1.0, pos=[x, y], pose=H3.make_pose(n) if two == 0 else H3.copy_pose(H3.HEART['two']), size=1.0, gone=0.0, two=two, one=False, fore=None, wait=0.0, last=None, c=None)
+hand = pic('hand', hands=dict(L=hd(450, 900, 'open'), R=hd(520, 860, 'two')), full=1.0, pad=0.0)
+skin = lambda im: int(((im[..., 0] > 235) & (im[..., 1] > 200) & (im[..., 2] > 180) & (im[..., 2] < 245)).sum())
+print('살색 점', skin(front), '→ 손 들면', skin(hand))
+assert np.abs(front.astype(int) - hand).mean() > 3, '손이 안 그려짐'
+mo.p.update(hands=None)
 assert np.abs(front.astype(int) - turn).mean() > 1 and np.abs(front.astype(int) - bust).mean() > 10
 h, w = front.shape[:2]
 hair, shirt = front[int(h * .09), w // 2, :3], front[int(h * .56), w // 2, :3]
@@ -93,4 +100,29 @@ if img_path and os.path.exists(img_path):
         for k in range(30):
             mo.update(f, True, 10 + k / 30, 10 + k / 30, 1 / 30)
         rig.render(mo.p)
+# 손 인식: 진짜 손 사진
+import hands
+t0 = time.time()
+hf = hands.HandFinder(here)
+print('손 모델 준비 %.1f초' % (time.time() - t0), '오류', hf.err or '없음')
+assert hf.pose and hf.crop, hf.err
+fb = hands.FaceBox()
+hf.step(np.zeros((480, 640, 3), np.uint8), 0.01, fb)
+assert hf.seen is None
+hf.clear()
+img_path = os.environ.get('VTUBER_TESTHAND')
+if img_path and os.path.exists(img_path):
+    im = cv2.cvtColor(cv2.imread(img_path), cv2.COLOR_BGR2RGB)
+    k = 640 / im.shape[1]
+    im = np.ascontiguousarray(cv2.resize(im, (640, int(im.shape[0] * k))))
+    for i in range(6):
+        t0 = time.time()
+        hf.update(im, 0.1 + i * 0.07, fb)
+    print('손 찾기 %.0f ms' % ((time.time() - t0) * 1000), {s: round(v['out'], 2) for s, v in (hf.seen or {}).items() if s in 'LR'}, hf.stat)
+    assert hf.seen and hf.stat['full'] > 0, '손을 못 찾음'
+    for k in range(40):
+        mo.hand_in = hf.seen
+        mo.update(None, False, 20 + k / 30, 20 + k / 30, 1 / 30)
+    assert max(h['u'] for h in mo.p['hands'].values()) > 0.9, '팔이 안 올라옴'
+    cv2.imwrite('ci_hand_real.png', cv2.cvtColor(rig.render(mo.p), cv2.COLOR_RGBA2BGR))
 print('ci ok')
