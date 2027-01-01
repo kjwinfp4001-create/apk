@@ -1,7 +1,7 @@
 """가상 폰에서 진짜 AI 파일로 처음부터 끝까지: 파일 넣기 → 대화 → +/− → 껐다 켜기 → 전부 지우기 (비행기 모드)"""
 import json, os, re, subprocess, time
 PKG = 'com.example.secretai'; M = 'gemma-3-1b-it-Q4_K_M.gguf'; bad = []
-def adb(*a, t=900): return subprocess.run(['adb', *a], capture_output=True, text=True, timeout=t).stdout
+def adb(*a, t=900): return subprocess.run(['adb', *a], capture_output=True, text=True, errors='replace', timeout=t).stdout
 def sh(c): return adb('shell', c)
 os.makedirs('shots', exist_ok=True)
 def shot(n): open(f'shots/{n}.png', 'wb').write(subprocess.run(['adb', 'exec-out', 'screencap', '-p'], capture_output=True).stdout)
