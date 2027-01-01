@@ -16,6 +16,7 @@ object Brain {
     var state = State.NONE; private set
     var why = ""; private set                                   // BAD 이유, COPYING 진행 글
     var part = 0f; private set
+    var runs = true; private set
     lateinit var store: Store; private set
     var busy: Chat? = null; private set
     var doing = ""; private set                                 // "읽는 중 40%" 같은 실시간 글
@@ -30,6 +31,14 @@ object Brain {
     @Volatile private var h = 0L
     private var ready = false
     private lateinit var talk: Talk
+    private lateinit var pace: Pace
+    @Volatile private var turn = 0                                        // 파일을 바꾸면 올라감: 예전 깨우기 결과는 버림
+    private var since = 0L
+    val seconds get() = (System.nanoTime() - since) / 1_000_000_000
+    val hasModel get() = model.exists()
+    /** 이 폰 램으로 무리 없는 파일 크기 */
+    private val limit get() = android.app.ActivityManager.MemoryInfo().also { app.getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(it) }.totalMem * 35 / 100
+    private fun tooBig(n: Long) = "이 폰 램에는 너무 큰 파일이에요 (${n / 1_000_000}MB).\n${limit / 1_000_000}MB보다 작은 걸로 넣어 주세요"
     private val model get() = File(dir, "model.gguf")
     private val prefs get() = app.getSharedPreferences("s", 0)
 
@@ -37,30 +46,37 @@ object Brain {
         if (ready) return; ready = true; app = c.applicationContext; dir = app.filesDir
         File(dir, "model.part").delete(); talk = Talk(app.assets.open("talk.txt").readBytes().decodeToString())
         store = try { Store.of(String(AtomicFile(File(dir, "talk.json")).readFully())) } catch (e: Exception) { Store() }
-        if (!Native.supported()) { state = State.BAD; why = "이 폰은 너무 오래돼서 AI를 못 돌려요"; return }
-        if (model.exists()) wake()
+        runs = Native.supported(); if (!runs) { state = State.BAD; why = "이 폰은 너무 오래돼서 AI를 못 돌려요"; return }
+        pace = Pace.of(Runtime.getRuntime().availableProcessors(), prefs.getString("pace", null))
+        if (!model.exists()) return
+        if (prefs.getBoolean("waking", false)) { state = State.BAD; why = "지난번에 깨우다가 멈췄어요.\n다시 깨우거나 더 작은 파일을 넣어 주세요" }
+        else if (model.length() > limit) { state = State.BAD; why = tooBig(model.length()) } else wake()
     }
     private fun say() { ui.post { on?.invoke() } }
     fun save() { val s = store.json().toByteArray(); io.execute { val f = AtomicFile(File(dir, "talk.json")); val o = f.startWrite(); try { o.write(s); f.finishWrite(o) } catch (e: Exception) { f.failWrite(o) } } }
 
-    private fun wake() {
-        state = State.LOADING
+    fun wake() {
+        state = State.LOADING; why = ""; since = System.nanoTime(); val my = ++turn; prefs.edit().putBoolean("waking", true).commit()
+        ui.post(object : Runnable { override fun run() { if (state == State.LOADING && my == turn) { tick?.invoke(); ui.postDelayed(this, 500) } } })
+        on?.invoke()
         work.execute {
             if (h != 0L) { Native.free(h); h = 0 }
-            val n = prefs.getInt("threads", 0); val x = Native.load(model.path.toByteArray(), n)
-            if (x != 0L && n == 0) prefs.edit().putInt("threads", Native.tune(x)).apply()   // 처음 한 번만 이 폰에 맞춤
-            ui.post { h = x; if (x == 0L) { model.delete(); state = State.BAD; why = "이 파일은 못 읽어요.\n다시 받아서 넣어 주세요" } else { state = State.READY; warm() }; on?.invoke() }
+            val x = if (my == turn) Native.load(model.path.toByteArray(), pace.next()) else 0L
+            ui.post { prefs.edit().putBoolean("waking", false).apply(); if (my != turn) { if (x != 0L) work.execute { Native.free(x) }; return@post }
+                h = x; if (x == 0L) { state = State.BAD; why = "이 파일은 못 읽어요.\n다른 AI 파일을 넣어 주세요" } else { state = State.READY; warm() }; on?.invoke() }
         }
     }
 
     /** 받은 파일을 앱 안으로 옮기고, 진짜 AI 파일인지 확인 */
     fun bring(u: Uri) {
-        if (busy != null || state == State.COPYING || state == State.LOADING) return
+        if (busy != null || state == State.COPYING) return
+        if (state == State.LOADING) { turn++; Native.quitLoad() }   // 깨우던 건 그만두고 새 파일로
         state = State.COPYING; part = 0f; why = "파일 확인 중"; say()
         work.execute {
             val p = File(dir, "model.part"); var err = ""
             try {
                 val size = app.contentResolver.query(u, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L } ?: 0L
+                if (size > limit) throw Exception(tooBig(size))
                 val free = dir.usableSpace
                 if (size > 0 && free < size + 200_000_000) throw Exception("저장 공간이 ${(size + 200_000_000 - free) / 1_000_000 + 1}MB 모자라요")
                 app.contentResolver.openInputStream(u)!!.use { i -> p.outputStream().use { o ->
@@ -71,8 +87,8 @@ object Brain {
                         if (System.nanoTime() - t > 60_000_000) { t = System.nanoTime(); val now = n; ui.post { part = if (size > 0) now.toFloat() / size else 0f; why = "앱 안으로 옮기는 중 ${now / 1_000_000}" + (if (size > 0) " / ${size / 1_000_000}MB" else "MB"); tick?.invoke() } } }
                     if (size > 0 && n != size) throw Exception("파일이 끝까지 안 왔어요. 다시 골라 주세요") } }
             } catch (e: Exception) { err = e.message ?: "옮기다가 멈췄어요" }
-            ui.post { if (err.isEmpty()) { if (h != 0L) { Native.free(h); h = 0 }; model.delete(); p.renameTo(model); prefs.edit().remove("threads").apply(); wake() }
-                      else { p.delete(); if (h != 0L) { state = State.READY } else state = State.BAD; why = err }; on?.invoke() }
+            ui.post { if (err.isEmpty()) { if (h != 0L) { Native.free(h); h = 0 }; model.delete(); p.renameTo(model); prefs.edit().remove("pace").apply(); pace = Pace(Runtime.getRuntime().availableProcessors()); wake() }
+                      else { p.delete(); state = if (h != 0L) State.READY else State.BAD; why = err }; on?.invoke() }
         }
     }
 
@@ -88,8 +104,10 @@ object Brain {
         busy = c; doing = "읽는 중"; save(); on?.invoke()
         val (roles, texts) = pack(talk.lead(c.style) + c.log.map { (if (it.me) "user" else "assistant") to it.t })
         work.execute {
+            val n = pace.next(); Native.threads(h, n)
             val a = Native.generate(h, roles, texts, 320, Random.nextInt(), Talk.foreign(text)) { r, n, l ->
                 ui.post { doing = if (l == 0) "읽는 중 ${r * 100 / maxOf(1, n)}%" else "답 2개 쓰는 중 · ${l}자"; tick?.invoke() } }?.map { String(it).trim() }
+            pace.saw(n, Native.speed(h)); prefs.edit().putString("pace", pace.text()).apply()
             ui.post {
                 busy = null
                 if (store.chats.none { it === c }) { work.execute { Native.reset(h) }; on?.invoke(); return@post }   // 그새 지운 대화

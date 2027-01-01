@@ -30,12 +30,13 @@ static bool odd(const std::string & s) {
     return false;
 }
 
-bool Engine::load(const char * path, int n_ctx, int nt) {
+bool Engine::load(const char * path, int n_ctx, int nt, const std::function<bool(float)> & on) {
     static bool once = false;
     if (!once) { once = true; llama_log_set([](ggml_log_level l, const char * t, void *) { if (l >= GGML_LOG_LEVEL_ERROR) fputs(t, stderr); }, nullptr); llama_backend_init(); }
     auto mp = llama_model_default_params();
     mp.load_mode = LLAMA_LOAD_MODE_MMAP;                      // 램이 모자라면 폰이 잠깐 내려놓을 수 있게
     mp.use_extra_bufts = repack;                              // 램을 두 배로 쓰지 않게 (램 4GB 폰)
+    if (on) { mp.progress_callback = [](float p, void * f) { return (*(const std::function<bool(float)> *) f)(p); }; mp.progress_callback_user_data = (void *) &on; }
     model = llama_model_load_from_file(path, mp);
     if (!model) return false;
     vocab = llama_model_get_vocab(model);
@@ -49,22 +50,8 @@ bool Engine::load(const char * path, int n_ctx, int nt) {
     return batch != nullptr;
 }
 Engine::~Engine() { if (batch) llama_batch_ext_free(batch); if (ctx) llama_free(ctx); if (model) llama_model_free(model); }
-void Engine::threads(int n) { llama_set_n_threads(ctx, n, std::max(n, (int) std::min(8u, std::thread::hardware_concurrency()))); }
+void Engine::threads(int n) { llama_set_n_threads(ctx, n, n); }
 void Engine::reset() { llama_memory_clear(llama_get_memory(ctx), true); cached.clear(); base.clear(); open = false; }
-
-int Engine::tune() {
-    reset();
-    int best = 2; double bt = 1e9; const int cores = std::max(2u, std::thread::hardware_concurrency()); llama_token t = llama_vocab_bos(vocab); if (t < 0) t = 1;
-    for (int n : {2, 3, 4, 6, 8}) {
-        if (n > cores) break;
-        llama_set_n_threads(ctx, n, n); llama_memory_clear(llama_get_memory(ctx), true);
-        double d = 0;
-        for (int i = 0; i < 6; i++) { double a = now(); if (!feed(&t, 1, i, 0, true)) return best; llama_synchronize(ctx); if (i > 1) d += now() - a; }
-        if (d < bt * .95) { bt = d; best = n; }
-    }
-    reset(); threads(best);
-    return best;
-}
 
 std::string Engine::format(const std::vector<Msg> & m, bool ask) const {
     std::vector<llama_chat_message> c; size_t len = 256;

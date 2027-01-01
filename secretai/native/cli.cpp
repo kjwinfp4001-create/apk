@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 static std::string ask(Engine & e, std::vector<Msg> & h, const char * q, int pick, int max_new) {
     h.push_back({"user", q}); auto a = e.generate(h, max_new, 11, nullptr);
     if (a.size() != 2) { printf("실패 답 없음: %s\n", q); exit(1); }
@@ -23,7 +24,9 @@ int main(int c, char ** v) {
         std::vector<Msg> big{h[0]}; for (int i = 0; i < 60; i++) { big.push_back({"user", "아주 긴 이야기를 계속 늘어놓는 중이야 정말로 길다"}); big.push_back({"assistant", "그래 계속 말해 봐 듣고 있어"}); } big.push_back({"user", "끝"});
         ok("긴 대화도 안 터짐", e.generate(big, 200, 1, nullptr).size() == 2);
         std::string l; for (int i = 0; i < 3000; i++) l += "긴글"; ok("아주 긴 말도 안 터짐", e.generate({{"user", l}}, 40, 1, nullptr).size() == 2);
-        printf("스레드 %d\n", e.tune()); ok("맞춘 뒤에도 작동", e.generate(g, 24, 1, nullptr).size() == 2);
+        const int cores = std::max(2u, std::thread::hardware_concurrency()); double t[2];
+        for (int i = 0; i < 2; i++) { e.threads(i ? cores * 2 : cores); e.reset(); e.generate(g, 24, 1, nullptr); t[i] = e.prompt_s + e.gen_s; }
+        printf("코어 %d개: 딱 맞게 %.2f초, 두 배로 %.2f초\n", cores, t[0], t[1]); ok("코어가 바빠도 안 멈춤", t[1] < t[0] * 8 + 1);
         return bad;
     }
     // 앱이 쓰는 말투 본보기(talk.txt) 그대로 확인. 파일: "# 이름" / 지시 / 말 / 답 / 말 / 답 ...

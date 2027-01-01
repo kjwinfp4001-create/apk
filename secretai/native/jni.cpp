@@ -20,10 +20,13 @@ F(jboolean, supported)(JNIEnv *, jobject) {
     return true;
 #endif
 }
+static std::atomic<bool> quit{false};
 F(jlong, load)(JNIEnv * e, jobject, jbyteArray path, jint nt) {
-    auto * g = new Engine(); if (!g->load(str(e, path).c_str(), 2048, nt > 0 ? nt : 2)) { delete g; return 0; } g->threads(nt > 0 ? nt : 2); return (jlong) g;
+    quit = false; auto * g = new Engine(); if (!g->load(str(e, path).c_str(), 2048, nt, [](float) { return !quit; })) { delete g; return 0; } return (jlong) g;
 }
-F(jint, tune)(JNIEnv *, jobject, jlong h) { return ((Engine *) h)->tune(); }
+F(void, quitLoad)(JNIEnv *, jobject) { quit = true; }
+F(void, threads)(JNIEnv *, jobject, jlong h, jint n) { ((Engine *) h)->threads(n); }
+F(jdouble, speed)(JNIEnv *, jobject, jlong h) { auto * g = (Engine *) h; return g->gen_n >= 16 && g->gen_s > 0 ? g->gen_n / g->gen_s : 0; }
 F(void, stop)(JNIEnv *, jobject, jlong h) { ((Engine *) h)->stop = true; }
 F(jboolean, warm)(JNIEnv * e, jobject, jlong h, jobjectArray r, jobjectArray t) { return ((Engine *) h)->warm(msgs(e, r, t)); }
 F(void, choose)(JNIEnv *, jobject, jlong h, jint k) { ((Engine *) h)->choose(k); }
