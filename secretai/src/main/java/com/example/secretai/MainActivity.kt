@@ -68,7 +68,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Brain.start(this); page = b?.getString("page") ?: "talk"
-        root = FrameLayout(this).apply { setBackgroundColor(c(R.color.bg)) }
+        root = FrameLayout(this).apply { setBackgroundColor(c(R.color.bg)); isFocusableInTouchMode = true }   // 켜자마자 키보드가 뜨지 않게
         makeTalk(); makeLearn(); makeFirst(); listOf(talk, learn, first).forEach { root.addView(it, MP, MP) }; makeSide(); setContentView(root)
         // 화면 글자를 폰의 추천·분석 기능이 읽어 가지 못하게
         if (Build.VERSION.SDK_INT >= 29) getSystemService(android.view.contentcapture.ContentCaptureManager::class.java)?.isContentCaptureEnabled = false
@@ -84,7 +84,7 @@ class MainActivity : Activity() {
     private fun makeTalk() {
         sub = text("", 13, R.color.mute)
         log = col().apply { setPadding(dp(18), dp(8), dp(18), dp(14)) }
-        scroll = ScrollView(this).apply { isFillViewport = true; addView(log, MP, WC); addOnLayoutChangeListener { _, _, t, _, bt, _, ot, _, ob -> if (bt - t < ob - ot) post { fullScroll(View.FOCUS_DOWN) } } }
+        scroll = ScrollView(this).apply { isFillViewport = true; addView(log, MP, WC); addOnLayoutChangeListener { _, _, t, _, bt, _, ot, _, ob -> if (bt - t < ob - ot) post { bottom() } } }
         say = EditText(this).apply { hint = "비밀 AI에게 말하기"; setHintTextColor(c(R.color.mute)); setTextColor(c(R.color.ink)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); background = null; setPadding(0, dp(10), 0, dp(10))
             inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI; setHorizontallyScrolling(false); maxLines = 5
             filters = arrayOf(InputFilter.LengthFilter(1500)); setOnEditorActionListener { _, _, _ -> send(); true }; layoutParams = lp(0, WC, 1f) }
@@ -94,7 +94,8 @@ class MainActivity : Activity() {
             text("가끔 틀려요. 중요한 건 꼭 확인하기", 13, R.color.mute).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, dp(8)) })
     }
     private fun send(s: String = say.text.toString().trim()) { if (s.isEmpty() || Brain.busy != null || Brain.state != Brain.State.READY) return; say.setText(""); said = null; Brain.send(s); down() }
-    private fun down() { scroll.post { scroll.fullScroll(View.FOCUS_DOWN); say.requestFocus() } }
+    private fun bottom() = scroll.scrollTo(0, maxOf(0, log.height - scroll.height))   // 입력칸 초점을 뺏지 않는 맨 아래로
+    private fun down() { scroll.post { bottom() } }
     private fun fresh() { Brain.store.fresh(); Brain.save(); said = null; open(false); to("talk") }
     private fun key() = getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
     private fun to(p: String) { page = p; key(); draw() }
@@ -123,7 +124,7 @@ class MainActivity : Activity() {
         if (busy) { val dot = View(this).apply { background = round(R.color.ink, 7); layoutParams = lp(dp(13), dp(13), 0f, 0, 0, 10, 0); ObjectAnimator.ofFloat(this, "alpha", 1f, .25f).apply { duration = 700; repeatMode = ObjectAnimator.REVERSE; repeatCount = -1 }.start() }
             doing = text(Brain.doing, 15, R.color.mute); log.addView(row(dot, doing!!).apply { layoutParams = lp(MP, WC, 0f, 0, 6, 0, 6) }) }
         go.setImageResource(if (Brain.busy != null) R.drawable.ic_stop else R.drawable.ic_send); go.contentDescription = if (Brain.busy != null) "멈추기" else "보내기"; go.alpha = if (st == Brain.State.READY) 1f else .35f
-        if (end) scroll.post { scroll.fullScroll(View.FOCUS_DOWN); if (!say.hasFocus()) say.requestFocus() }
+        if (end) down()
         // 왼쪽 목록
         count.text = "+${s.scorer.plus} −${s.scorer.minus}"; list.removeAllViews()
         s.chats.forEachIndexed { i, ch -> if (ch.log.isNotEmpty()) list.addView(row(text(ch.log[0].t).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(12), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(0, dp(46), 1f); setOnClickListener { s.cur = i; said = null; Brain.save(); open(false); to("talk") } },
@@ -169,8 +170,8 @@ class MainActivity : Activity() {
         pick = wide("받은 파일 고르기", 1) { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 1) }
         firstBack = icon(R.drawable.ic_back, "뒤로") { change = false; draw() }
         first = col(row(firstBack).apply { setPadding(dp(6), dp(4), 0, 0) }, ScrollView(this).apply { isFillViewport = true; layoutParams = lp(MP, 0, 1f); addView(col(View(this@MainActivity).apply { layoutParams = lp(1, 0, 1f) },
-            ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_mark); layoutParams = lp(MP, dp(104), 0f, 0, 0, 0, 20) }, pTitle, text("이 앱은 인터넷을 못 써서, 파일은 브라우저로 한 번만 받아요.", 16, R.color.mute).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(22)) },
-            step("AI 파일 받기", "Gemma 3 1B, 806MB, 와이파이 추천"), step("받은 파일 고르기", "앱 안으로 옮긴 뒤엔 비행기 모드여도 작동. 받은 원본은 지워도 돼요"), View(this@MainActivity).apply { layoutParams = lp(1, 0, 1f) }, pText, pBar, get, pick).apply { setPadding(dp(18), 0, dp(18), dp(18)) }) })
+            ImageView(this@MainActivity).apply { setImageResource(R.drawable.ic_mark); layoutParams = lp(MP, dp(104), 0f, 0, 0, 0, 20) }, pTitle, text("인터넷을 못 쓰는 앱이라,\n파일은 브라우저로 한 번만 받아요.", 16, R.color.mute).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(22)) },
+            step("AI 파일 받기", "Gemma 3 1B, 806MB, 와이파이 추천"), step("받은 파일 고르기", "그 뒤엔 비행기 모드여도 작동, 원본은 지워도 됨"), View(this@MainActivity).apply { layoutParams = lp(1, 0, 1f) }, pText, pBar, get, pick).apply { setPadding(dp(18), 0, dp(18), dp(18)) }) })
     }
     @Deprecated("") override fun onActivityResult(q: Int, r: Int, i: Intent?) { val u = i?.data; if (q == 1 && r == RESULT_OK && u != null) Brain.bring(u) }
     companion object { const val URL = "https://huggingface.co/ggml-org/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_K_M.gguf?download=true" }

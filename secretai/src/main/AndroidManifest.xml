@@ -5,7 +5,7 @@
         android:allowBackup="false" android:fullBackupContent="@xml/no_backup_old" android:dataExtractionRules="@xml/no_backup"
         android:extractNativeLibs="false" android:supportsRtl="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
-            android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize">
+            android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
