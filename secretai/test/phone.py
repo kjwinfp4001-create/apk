@@ -36,6 +36,11 @@ def wait(n, sec=420):
         if len(answers()) >= n: time.sleep(1.5); return time.time() - t
         time.sleep(2)
     return None
+def until(f, sec):
+    t = time.time()
+    while time.time() - t < sec:
+        if f(): return time.time() - t
+        time.sleep(.7)
 def pick(name):
     tap('받은 파일 고르기'); time.sleep(3)
     if not find(name):
@@ -61,9 +66,9 @@ tap('물은 몇 도에 끓어?'); time.sleep(6); shot('5-쓰는중'); s = wait(1
 for p in B: p.kill()
 sh('pkill -f "while :"'); time.sleep(3)
 if not a: shot('답없음'); print(adb('logcat', '-d')[-3000:]); raise SystemExit(1)
-ok('답이 나옴', bool(a), f'{s}초 {a}'); ok('맞는 답', bool(a) and '100' in a[0]['t'] + a[0].get('o', '')); ok('답이 한국어', bool(a) and len(re.findall('[가-힣]', a[0]['t'])) > 1); ok('답이 2개', bool(a) and 'o' in a[0])
+ok('답이 나옴', bool(a), f'{s}초 {a}'); ok('맞는 답', bool(a) and '100' in a[0]['t'] + a[0].get('o', '')); ok('답이 한국어', bool(a) and len(re.findall('[가-힣]', a[0]['t'])) > 1); ok('답 1개만 써서 빠름', bool(a) and 'o' not in a[0])
 shot('6-답'); w0 = talk()['s']['w']; tap('더하기'); ok('누르면 바로 배움', find('이제 ') is not None); time.sleep(1); ok('배운 게 저장됨', talk()['s']['w'] != w0 and talk()['s']['p'] == 1); shot('7-더하기')
-if find('다른 답 보기'): x = answers()[0]['t']; tap('다른 답 보기'); time.sleep(1); ok('다른 답으로 바뀜', answers()[0]['t'] != x); tap('빼기'); ok('두 답 따로 배움', talk()['s']['p'] == 1 and talk()['s']['m'] == 1)
+x = answers()[0]['t']; tap('다른 답 쓰기'); s = until(lambda: 'o' in answers()[0], 60); ok('누르면 다른 답을 씀', s is not None and answers()[0]['t'] != x, (s, answers()[0]['t'][:80])); time.sleep(2); tap('빼기'); ok('두 답 따로 배움', talk()['s']['p'] == 1 and talk()['s']['m'] == 1)
 tap('비밀 AI에게 말하기'); time.sleep(1); shot('8-키보드'); sh('input text "1+1=?"'); tap('보내기'); s = wait(2); ok('이어서 답함', s is not None, answers()[1:]); shot('9-이어서')
 
 def views():  # 글자가 계속 바뀌면 uiautomator가 못 읽어서, 화면 구조를 직접 읽음
@@ -75,11 +80,6 @@ def views():  # 글자가 계속 바뀌면 uiautomator가 못 읽어서, 화면 
         st.append((d, ox + x0, oy + y0, vis)); i = re.search(r'id/(\w+)', m[7])
         if i: o[i[1]] = (vis, ox + (x0 + x1) // 2, oy + (y0 + y1) // 2)
     return o
-def until(f, sec):
-    t = time.time()
-    while time.time() - t < sec:
-        if f(): return time.time() - t
-        time.sleep(.7)
 tap('대화 목록'); tap('최대 답변 시간'); shot('9.1-시간고르기'); tap('10초'); ok('시간을 고르면 보임', find('10초') is not None); sh('input keyevent 4'); time.sleep(1)
 B = [subprocess.Popen(['adb', 'shell', 'while :; do :; done']) for _ in range(6)]; Q = 'Tell%sme%sa%svery%slong%sstory%sabout%sa%sfox%sin%stwenty%ssentences'
 def ask_long(): tap('비밀 AI에게 말하기'); sh(f'input text "{Q}"'); time.sleep(1); tap('보내기')
@@ -90,18 +90,30 @@ n = len(answers()); ask_long(); until(seen, 90); v = views().get('more')
 if v: sh(f'input tap {v[1]} {v[2]}'); time.sleep(3); ok('계속 누르면 물음이 사라짐', not seen() and len(answers()) == n)
 for p in B: p.kill()
 sh('pkill -f "while :"'); s = until(lambda: len(answers()) > n, 400); ok('계속하면 끝까지 씀', s is not None, answers()[-1]['t'][-60:]); time.sleep(2)
-tap('대화 목록'); shot('10-목록'); tap('배운 것'); shot('11-배운것'); tap('뒤로')
+tap('대화 목록'); tap('답 2개 중 고르기'); ok('2개 고르기 켜짐', find('켜짐') is not None); sh('input keyevent 4'); time.sleep(1); n = len(answers()); tap('비밀 AI에게 말하기'); sh('input text "2+3=?"'); tap('보내기'); s = until(lambda: len(answers()) > n, 90); ok('켜면 2개 써서 고름', s is not None, answers()[-1])
+tap('대화 목록'); tap('답 2개 중 고르기'); shot('10-목록'); tap('배운 것'); shot('11-배운것'); tap('뒤로')
 sh(f'am force-stop {PKG}; am start -W -n {PKG}/.MainActivity'); time.sleep(6); ok('껐다 켜도 대화가 남음', find('물은 몇 도에 끓어?') is not None); shot('12-다시켬')
 sh('cmd uimode night yes'); time.sleep(4); shot('13-어두운화면'); sh('cmd uimode night no'); time.sleep(3)
 tap('대화 목록'); tap('전부 지우기'); time.sleep(1); shot('14-지우기확인'); b = [m for m in re.finditer(r'text="전부 지우기"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui())]
 if b: g = list(map(int, b[-1].groups())); sh(f'input tap {(g[0]+g[2])//2} {(g[1]+g[3])//2}'); time.sleep(3)
 sh("sh -c 'printf GGUF > /sdcard/Download/big.gguf; truncate -s 1700M /sdcard/Download/big.gguf'")
-tap('대화 목록'); tap('AI 파일 바꾸기'); pick('big.gguf'); time.sleep(1); ok('큰 파일은 물어보고', find('1,7') is not None); shot('16-큰파일'); tap('그래도 넣기')
+sh(f'mv /sdcard/Download/{M} /sdcard/Download/second.gguf'); time.sleep(1)
+def woke(sec=200):
+    t = time.time()
+    while time.time() - t < sec:
+        x = ui()
+        if '인터넷 권한 없음' in x and '비밀 AI에게 말하기' in x: return round(time.time() - t)
+        time.sleep(2)
+active = lambda: re.findall(r'name="model">([^<]*)', sh(f'run-as {PKG} cat shared_prefs/s.xml'))
+tap('대화 목록'); tap('AI 모델'); time.sleep(1); shot('15.1-모델목록'); tap('새 AI 파일 넣기'); pick('second.gguf'); s = woke(); ok('둘째 모델을 넣고 씀', s is not None and active() == ['second.gguf'], (s, active()))
+tap('대화 목록'); tap('AI 모델'); time.sleep(1); x = ui(); ok('모델 2개가 목록에', 'second' in x and 'gemma' in x.lower()); shot('15.2-모델둘'); tap('모델 gemma-3-1b-it-Q4_K_M'); time.sleep(1); s = woke(); ok('누르면 바꿔 씀', s is not None and active() == [M], (s, active()))
+n = len(answers()); tap('비밀 AI에게 말하기'); sh('input text "3+4=?"'); tap('보내기'); s = until(lambda: len(answers()) > n, 90); ok('바꾼 모델로 답함', s is not None, answers()[-1])
+tap('대화 목록'); tap('AI 모델'); time.sleep(1); tap('second 지우기'); tap('지우기'); time.sleep(1); ok('안 쓰는 모델 지우기', 'second' not in sh(f'run-as {PKG} ls files/models')); sh('input keyevent 4'); time.sleep(1)
+sh('rm /sdcard/Download/second.gguf'); tap('대화 목록'); tap('AI 모델'); tap('새 AI 파일 넣기'); pick('big.gguf'); time.sleep(1); ok('큰 파일은 물어보고', find('1,7') is not None); shot('16-큰파일'); tap('그래도 넣기')
 t = time.time(); x = ''
 while time.time() - t < 200 and '되돌렸어요' not in x: x = ui(); time.sleep(2)
-ok('못 읽는 파일이면 전에 쓰던 걸로', '되돌렸어요' in x); shot('17-되돌림'); tap('다시 깨우기'); t = time.time(); x = ''
-while time.time() - t < 120 and not ('인터넷 권한 없음' in x and '무슨 얘기 할까?' in x): x = ui(); time.sleep(2)
-ok('전에 쓰던 파일로 다시 깨어남', '무슨 얘기 할까?' in x); print(sh(f'run-as {PKG} ls -la files'))
+ok('못 읽는 파일이면 전에 쓰던 걸로', '되돌렸어요' in x and active() == [M], active()); shot('17-되돌림'); tap('다시 깨우기'); t = time.time(); x = ''
+ok('전에 쓰던 파일로 다시 깨어남', woke() is not None); print(sh(f'run-as {PKG} ls -la files files/models'))
 r = sh(f'run-as {PKG} sh -c "cat files/talk.json*; ls files"'); ok('전부 지우면 글이 안 남음', '끓' not in r and '"p":0' in r, r[-120:]); shot('15-지운뒤')
 ok('튕긴 적 없음', 'FATAL EXCEPTION' not in adb('logcat', '-d') and 'Fatal signal' not in adb('logcat', '-d', '-b', 'crash'), adb('logcat', '-d', '-b', 'crash')[-1500:])
 print('실패:', bad); raise SystemExit(len(bad))

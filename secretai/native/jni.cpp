@@ -31,11 +31,12 @@ F(void, stop)(JNIEnv *, jobject, jlong h, jboolean on) { ((Engine *) h)->stop = 
 F(jboolean, warm)(JNIEnv * e, jobject, jlong h, jobjectArray r, jobjectArray t) { return ((Engine *) h)->warm(msgs(e, r, t)); }
 F(void, choose)(JNIEnv *, jobject, jlong h, jint k) { ((Engine *) h)->choose(k); }
 F(void, reset)(JNIEnv *, jobject, jlong h) { ((Engine *) h)->reset(); }
+F(jbyteArray, name)(JNIEnv * e, jobject, jlong h) { return arr(e, ((Engine *) h)->name()); }
 F(void, free)(JNIEnv *, jobject, jlong h) { delete (Engine *) h; }
-F(jobjectArray, generate)(JNIEnv * e, jobject, jlong h, jobjectArray roles, jobjectArray texts, jint max, jint seed, jboolean foreign, jobject cb) {
+F(jobjectArray, generate)(JNIEnv * e, jobject, jlong h, jobjectArray roles, jobjectArray texts, jint max, jint seed, jboolean foreign, jint count, jboolean wild, jobject cb) {
     auto m = msgs(e, roles, texts); ((Engine *) h)->foreign = foreign;
-    jmethodID on = e->GetMethodID(e->GetObjectClass(cb), "on", "(III)V");
-    auto a = ((Engine *) h)->generate(m, max, (unsigned) seed, [&](int x, int y, int z) { e->CallVoidMethod(cb, on, x, y, z); });
+    jmethodID on = e->GetMethodID(e->GetObjectClass(cb), "on", "(III[B)V");
+    auto a = ((Engine *) h)->generate(m, max, (unsigned) seed, [&](int x, int y, int z, const std::string & s) { auto b = s.empty() ? nullptr : arr(e, s); e->CallVoidMethod(cb, on, x, y, z, b); if (b) e->DeleteLocalRef(b); }, count, wild);
     if (a.size() != 2 || e->ExceptionCheck()) return nullptr;
     jobjectArray o = e->NewObjectArray(2, e->FindClass("[B"), nullptr);
     for (int i = 0; i < 2; i++) { auto b = arr(e, a[i]); e->SetObjectArrayElement(o, i, b); e->DeleteLocalRef(b); }

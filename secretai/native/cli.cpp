@@ -21,6 +21,12 @@ int main(int c, char ** v) {
         for (int i = 0; i < 3; i++) { e.reset(); g.push_back(h[1 + 2 * i]); auto a = e.generate(g, 24, 1, nullptr); y[i] = a[0] + "\n" + a[1]; g.push_back(h[2 + 2 * i]); same += x[i] == y[i]; if (x[i] != y[i]) printf("  처음부터 읽으면: %s\n", a[0].c_str()); }
         ok("재사용해도 같은 답 (소수점 오차로 하나쯤은 갈릴 수 있음)", same >= 2);
         ok("재사용이 일어남", used > 0);
+        {   // 답 1개 쓰기, 그리고 같은 물음에 다른 답 쓰기(읽기 건너뜀)도 처음부터 읽은 것과 같은지
+            std::vector<Msg> q1{h[0], h[1], h[2], h[3]}; std::string seen; e.reset(); auto a = e.generate(q1, 24, 1, [&](int, int, int, const std::string & s) { seen = s; }, 1);
+            ok("답 1개만 씀", a.size() == 2 && a[1].empty() && !a[0].empty()); ok("쓰는 대로 보여 줌", seen.find(a[0]) != std::string::npos); e.choose(0);
+            auto b = e.generate(q1, 24, 1, nullptr, 1, true); ok("다른 답은 다시 안 읽음", e.prompt_n == 1); ok("기억이 안 섞임", a[0] == b[0]); e.choose(0);
+            q1.push_back({"assistant", b[0]}); q1.push_back(h[5]); auto x1 = e.generate(q1, 24, 1, nullptr, 1); int r = e.reused; e.reset(); auto y1 = e.generate(q1, 24, 1, nullptr, 1); ok("이어서도 정상", r > 0 && x1[0].substr(0, 9) == y1[0].substr(0, 9));
+        }
         std::vector<Msg> big{h[0]}; for (int i = 0; i < 60; i++) { big.push_back({"user", "아주 긴 이야기를 계속 늘어놓는 중이야 정말로 길다"}); big.push_back({"assistant", "그래 계속 말해 봐 듣고 있어"}); } big.push_back({"user", "끝"});
         ok("긴 대화도 안 터짐", e.generate(big, 200, 1, nullptr).size() == 2);
         std::string l; for (int i = 0; i < 3000; i++) l += "긴글"; ok("아주 긴 말도 안 터짐", e.generate({{"user", l}}, 40, 1, nullptr).size() == 2);
@@ -28,6 +34,11 @@ int main(int c, char ** v) {
         for (int i = 0; i < 2; i++) { e.threads(i ? cores * 2 : cores); e.reset(); e.generate(g, 24, 1, nullptr); t[i] = e.prompt_s + e.gen_s; }
         printf("코어 %d개: 딱 맞게 %.2f초, 두 배로 %.2f초\n", cores, t[0], t[1]); ok("코어가 바빠도 안 멈춤", t[1] < t[0] * 8 + 1);
         return bad;
+    }
+    if (!strcmp(v[2], "speed")) {                             // 빨라지는 방법 비교
+        std::vector<Msg> h{{"system", "한국어 반말로 짧게 답해."}, {"user", "옛날 이야기 하나 길게 해줘"}}; e.threads(nt); e.generate(h, 32, 1, nullptr, 1);
+        for (int n : {2, 1}) { e.reset(); e.generate(h, 60, 7, nullptr, n); printf("%s 스레드 %d, 답 %d개: 읽기 %.0f조각/초, 답마다 쓰기 %.1f조각/초\n", e.repack ? "램 더 씀" : "기본", nt, n, e.prompt_n / e.prompt_s, e.gen_n / e.gen_s / n); }
+        return 0;
     }
     // 앱이 쓰는 말투 본보기(talk.txt) 그대로 확인. 파일: "# 이름" / 지시 / 말 / 답 / 말 / 답 ...
     FILE * f = fopen(v[2], "r"); if (!f) return 1; char l[4000]; std::vector<std::pair<std::string, std::vector<Msg>>> sets;
