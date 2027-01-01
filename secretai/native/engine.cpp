@@ -120,11 +120,12 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
         llama_sampler_chain_add(sm[k], llama_sampler_init_temp(k ? .8f : .35f));   // 하나는 얌전하게, 하나는 자유롭게
         llama_sampler_chain_add(sm[k], llama_sampler_init_dist(seed + k * 7919));
     }
-    bool good = true;
+    bool good = true; llama_token head = -1;
     for (int i = 0; i < max_new && (live[0] || live[1]) && !stop; i++) {
         llama_batch_ext_clear(batch); int nx[2] = {-1, -1};
         for (int k = 0; k < 2; k++) if (live[k]) {
             llama_token t = llama_sampler_sample(sm[k], ctx, at[k]);
+            if (i == 0) { if (k == 0) head = t; else for (int r = 0; r < 12 && t == head && !greedy; r++) t = llama_sampler_sample(sm[k], ctx, at[k]); }   // 두 답이 똑같아지지 않게 첫마디를 다르게
             if (llama_vocab_is_eog(vocab, t)) { live[k] = false; continue; }
             char b[256]; int n = llama_token_to_piece(vocab, t, b, sizeof b, 0, false); if (n > 0) ans[k].append(b, n);
             pend[k] = t; gen_n++;
@@ -139,7 +140,19 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
     llama_synchronize(ctx); gen_s = now() - a;
     for (auto s : sm) llama_sampler_free(s);
     if (!good) { reset(); return {}; }
-    return {trim(whole(ans[0])), trim(whole(ans[1]))};
+    std::vector<std::string> out;
+    for (int k = 0; k < 2; k++) {
+        std::string s = trim(whole(ans[k])); cut[k] = false;
+        if (live[k] && !stop && !greedy) { size_t e = s.find_last_of(".!?\n"); if (e != std::string::npos && e > s.size() / 3) { s = rtrim(s.substr(0, e + 1)); cut[k] = true; } }   // 너무 길어 끊긴 답은 마지막 문장까지만
+        out.push_back(s);
+    }
+    return out;
+}
+
+bool Engine::warm(const std::vector<Msg> & m) {
+    reset(); const std::string s = format(m, false); auto tk = tokens(s, true); stop = false;
+    for (int i = 0, N = tk.size(); i < N;) { int k = std::min(64, N - i); if (stop || N > (int) llama_n_ctx(ctx) / 2 || !feed(&tk[i], k, i, 0, i + k == N)) { reset(); return false; } i += k; }
+    cached = s; return true;
 }
 
 void Engine::choose(int k) {
@@ -149,6 +162,6 @@ void Engine::choose(int k) {
     llama_memory_seq_rm(mem, 1, -1, -1); open = false;
     if (pend[k] >= 0 && !feed(&pend[k], 1, llama_memory_seq_pos_max(mem, 0) + 1, 0, true)) { reset(); return; }
     std::string t = trim(ans[k]);
-    if (whole(ans[k]) != ans[k] || t.empty()) { reset(); return; }   // 글자가 중간에 잘렸으면 처음부터 다시 읽음
+    if (cut[k] || whole(ans[k]) != ans[k] || t.empty()) { reset(); return; }   // 글자가 중간에 잘렸으면 처음부터 다시 읽음
     cached = base + t;
 }

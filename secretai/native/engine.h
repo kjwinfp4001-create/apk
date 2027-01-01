@@ -17,6 +17,7 @@ struct Engine {
     void threads(int n);
     // 답 2개를 한꺼번에 씀. 실패하면 빈 목록
     std::vector<std::string> generate(std::vector<Msg> msgs, int max_new, unsigned seed, const Progress & on);
+    bool warm(const std::vector<Msg> & msgs);                 // 말투 본보기를 미리 읽어 둠 (첫 답이 빨라짐)
     void choose(int k);                                       // 고른 답만 기억에 남김 (다음 답이 빨라짐)
     void reset();
     std::atomic<bool> stop{false};
@@ -26,7 +27,7 @@ struct Engine {
     int  reused = 0, prompt_n = 0, gen_n = 0; double prompt_s = 0, gen_s = 0;
 private:
     llama_model * model = nullptr; llama_context * ctx = nullptr; const llama_vocab * vocab = nullptr; llama_batch_ext * batch = nullptr;
-    std::vector<int> ban; std::string base, cached; std::string ans[2]; int pend[2] = {-1, -1}; bool open = false;
+    std::vector<int> ban; std::string base, cached; std::string ans[2]; int pend[2] = {-1, -1}; bool cut[2] = {false, false}; bool open = false;
     std::string format(const std::vector<Msg> & m, bool ask) const;
     std::vector<int> tokens(const std::string & s, bool first) const;
     bool feed(const int * t, int n, int pos, int seq, bool logits);

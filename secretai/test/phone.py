@@ -9,8 +9,10 @@ def ok(n, c, more=''):
     print(('통과 ' if c else '실패 ') + n, more, flush=True)
     if not c: bad.append(n)
 def ui():
-    for _ in range(4):
+    for _ in range(6):
         sh('rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml'); x = sh('cat /sdcard/u.xml')
+        m = "isn't responding" in x.replace('&apos;', "'") and re.search(r'text="(?:Wait|Close app)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+        if m: g = list(map(int, m.groups())); sh(f'input tap {(g[0]+g[2])//2} {(g[1]+g[3])//2}'); time.sleep(2); continue   # 가상 폰의 다른 앱이 멈췄다는 창 닫기
         if '<hierarchy' in x: return x
         time.sleep(1)
     return ''
@@ -41,7 +43,7 @@ def pick(name):
     tap(name)
 
 print(adb('install', '-r', 'phone.apk'))
-open('memo.txt', 'w').write('hello'); adb('push', 'memo.txt', '/sdcard/Download/memo.txt'); print(adb('push', M, f'/sdcard/Download/{M}')[-200:])
+open('memo.txt', 'w').write('hello'); adb('push', 'memo.txt', '/sdcard/Download/memo.txt'); print(adb('push', M, f'/sdcard/Download/{M}')[-200:]); time.sleep(20)
 sh('settings put global hide_error_dialogs 1; svc power stayon true; input keyevent 82; cmd connectivity airplane-mode enable')
 p = sh(f'dumpsys package {PKG}'); ok('인터넷 권한 없음', 'android.permission.INTERNET' not in p); ok('권한 0개', 'requested permissions' not in p, re.findall(r'requested permissions:.*?(?=\n\s*\w+ permissions|\Z)', p, re.S)[:1])
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(4); shot('1-첫실행'); ok('켜자마자 키보드 안 뜸', 'mInputShown=true' not in sh('dumpsys input_method'))

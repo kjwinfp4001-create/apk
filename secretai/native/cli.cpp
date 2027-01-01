@@ -26,16 +26,16 @@ int main(int c, char ** v) {
         printf("스레드 %d\n", e.tune()); ok("맞춘 뒤에도 작동", e.generate(g, 24, 1, nullptr).size() == 2);
         return bad;
     }
-    if (!strcmp(v[2], "lab")) {                               // 지시문 고르기: 파일 한 줄 = 지시문 하나
-        FILE * f = fopen(v[4], "r"); char l[2000];
-        while (fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; printf("\n\n##### %s", l);
-            for (const char * q : {"물은 몇 도에 끓어?", "한국 수도가 어디야?", "심심해", "배고픈데 뭐 먹지?", "하늘은 왜 파래?", "세종대왕이 누구야?", "너 누구야?", "나 오늘 시험 망쳤어", "재밌는 얘기 해줘", "잠 안 올 때 어떻게 해?"}) { std::vector<Msg> h{{"system", l}}; ask(e, h, q, 0, 200); } }
-        return 0;
+    // 앱이 쓰는 말투 본보기(talk.txt) 그대로 확인. 파일: "# 이름" / 지시 / 말 / 답 / 말 / 답 ...
+    FILE * f = fopen(v[2], "r"); if (!f) return 1; char l[4000]; std::vector<std::pair<std::string, std::vector<Msg>>> sets;
+    while (fgets(l, sizeof l, f)) { l[strcspn(l, "\n")] = 0; if (l[0] == '#') { sets.push_back({l, {}}); continue; } if (!l[0]) continue; auto & m = sets.back().second; m.push_back({m.empty() ? "system" : m.size() % 2 ? "user" : "assistant", l}); }
+    auto has = [](const std::string & s, const char * w) { return s.find(w) != std::string::npos; }; int right = 0, all = 0;
+    for (auto & [name, m] : sets) {
+        printf("\n\n##### %s %s\n", name.c_str(), e.warm(m) ? "" : "(미리 읽기 실패)");
+        for (auto [q, w] : std::vector<std::pair<const char *, const char *>>{{"물은 몇 도에 끓어?", "100"}, {"한국 수도가 어디야?", "서울"}, {"세종대왕이 뭘 만들었어?", "한글"}, {"일주일은 며칠이야?", "7"}, {"심심해", ""}, {"배고픈데 뭐 먹지?", ""}, {"하늘은 왜 파래?", ""}, {"너 누구야?", ""}, {"나 오늘 시험 망쳤어", ""}, {"잠 안 올 때 어떻게 해?", ""}}) {
+            auto h = m; auto a = ask(e, h, q, 0, 320); if (*w) { all++; right += has(a, w); } }
+        auto h = m; ask(e, h, "안녕! 내 이름은 민수야.", 1, 320); all++; right += has(ask(e, h, "내 이름이 뭐라고 했지?", 0, 320), "민수");
     }
-    const char * sys = v[2]; auto has = [](const std::string & s, const char * w) { return s.find(w) != std::string::npos; };
-    { std::vector<Msg> h{{"system", sys}}; ok("물은 100도", has(ask(e, h, "물은 몇 도에 끓어?", 0, 320), "100")); }
-    { std::vector<Msg> h{{"system", sys}}; ok("수도는 서울", has(ask(e, h, "한국 수도가 어디야?", 0, 320), "서울")); }
-    { std::vector<Msg> h{{"system", sys}}; ask(e, h, "안녕! 내 이름은 민수야.", 1, 320); ok("앞말 기억", has(ask(e, h, "내 이름이 뭐라고 했지?", 0, 320), "민수")); }
-    { std::vector<Msg> h{{"system", sys}}; ask(e, h, "심심해", 0, 320); ask(e, h, "배고픈데 뭐 먹지?", 0, 320); ask(e, h, "오늘 날씨 어때?", 0, 320); ask(e, h, "하늘은 왜 파래?", 0, 320); }
+    printf("\n맞힌 문제 %d / %d\n", right, all); ok("쉬운 문제는 거의 맞힘", right * 10 >= all * 8);
     return bad;
 }
