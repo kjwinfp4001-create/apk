@@ -48,12 +48,15 @@ sh('settings put global hide_error_dialogs 1; svc power stayon true; input keyev
 p = sh(f'dumpsys package {PKG}'); ok('인터넷 권한 없음', 'android.permission.INTERNET' not in p); ok('권한 0개', 'requested permissions' not in p, re.findall(r'requested permissions:.*?(?=\n\s*\w+ permissions|\Z)', p, re.S)[:1])
 sh(f'am start -W -n {PKG}/.MainActivity'); time.sleep(4); shot('1-첫실행'); ok('켜자마자 키보드 안 뜸', 'mInputShown=true' not in sh('dumpsys input_method'))
 pick('memo.txt'); time.sleep(3); ok('엉뚱한 파일은 거절', find('AI 파일이 아니에요') is not None); shot('2-엉뚱한파일')
+B = [subprocess.Popen(['adb', 'shell', 'while :; do :; done']) for _ in range(6)]   # 코어를 전부 바쁘게: 여기서도 안 멈춰야 함
 pick(M); time.sleep(1); shot('3-옮기는중')
 t = time.time(); up = False
 while time.time() - t < 300 and not up: x = ui(); up = '인터넷 권한 없음' in x and '무슨 얘기 할까?' in x; time.sleep(2)
-ok('AI가 깨어남', up, f'{time.time()-t:.0f}초'); shot('4-새대화')
+ok('바쁜 폰에서도 AI가 깨어남', up and time.time() - t < 120, f'{time.time()-t:.0f}초'); shot('4-새대화')
 if not up: raise SystemExit(1)
-tap('물은 몇 도에 끓어?'); time.sleep(6); shot('5-쓰는중'); s = wait(1); a = answers()
+tap('물은 몇 도에 끓어?'); time.sleep(6); shot('5-쓰는중'); s = wait(1, 240); a = answers(); ok('바쁜 폰에서도 답함', s is not None and s < 200, s)
+for p in B: p.kill()
+sh('pkill -f "while :"'); time.sleep(3)
 if not a: shot('답없음'); print(adb('logcat', '-d')[-3000:]); raise SystemExit(1)
 ok('답이 나옴', bool(a), f'{s}초 {a}'); ok('맞는 답', bool(a) and '100' in a[0]['t'] + a[0].get('o', '')); ok('답이 한국어', bool(a) and len(re.findall('[가-힣]', a[0]['t'])) > 1); ok('답이 2개', bool(a) and 'o' in a[0])
 shot('6-답'); w0 = talk()['s']['w']; tap('더하기'); ok('누르면 바로 배움', find('이제 ') is not None); time.sleep(1); ok('배운 게 저장됨', talk()['s']['w'] != w0 and talk()['s']['p'] == 1); shot('7-더하기')

@@ -19,6 +19,7 @@ class LogicTest {
         for (q in listOf("오늘 날씨 어때?", "날씨 알려줘", "지금 뉴스 뭐 있어", "비트코인 얼마야")) assertTrue(q, Talk.plain(q, false, c)!!.contains("몰라"))
         for (q in listOf("날씨가 영어로 뭐야?", "비가 왜 와?", "심심해", "뉴스 관련 단어 알려줘", "물은 몇 도에 끓어?", "몇 시간 자야 해?", "공부 몇 시에 하지")) assertNull(q, Talk.plain(q, false, c))
         assertEquals("오후 8시 5분이야.", Talk.plain("지금 몇 시야?", false, c)); assertEquals("1월 1일 금요일이에요.", Talk.plain("오늘 무슨 요일이야", true, c)) }
+    @Test fun 빠른_스레드_수에_머묾() { val p = Pace(8); val got = ArrayList<Int>(); val fast = mapOf(4 to 9.0, 2 to 14.0, 3 to 12.0); repeat(6) { val n = p.next(); got.add(n); p.saw(n, fast[n]!!) }; assertEquals(listOf(4, 2, 3, 2, 2, 2), got); assertEquals(2, Pace.of(8, p.text()).next()); assertEquals(4, Pace.of(8, "이상:한,값").next()); assertEquals(2, Pace(2).next()) }
     @Test fun 외국어_물을_때만_외국_글자() { assertTrue(Talk.foreign("안녕을 러시아어로")); assertTrue(Talk.foreign("태국어 인사 알려줘")); assertFalse(Talk.foreign("배고픈데 뭐 먹지")) }
     @Test fun 다른_답으로_바꿔도_누른_게_따라감() { val l = Line(false, "가", "나"); l.v = 1; l.ve = .2; l.swap(); assertEquals("나", l.t); assertNull(l.v); assertEquals(1, l.u); l.swap(); assertEquals(1, l.v); assertEquals(.2, l.ve, 0.0) }
     @Test fun 대화_지우기() { val s = Store(); s.chat.log.add(Line(true, "1")); s.fresh(); s.chat.log.add(Line(true, "2")); s.fresh(); assertEquals(3, s.chats.size); s.cur = 1; s.remove(2); assertEquals("2", s.chat.log[0].t); s.remove(s.cur); assertTrue(s.chat.log.isEmpty()); assertEquals(1, s.chats.size) }

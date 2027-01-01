@@ -6,7 +6,9 @@ object Native {
     fun interface Progress { fun on(read: Int, total: Int, letters: Int) }
     external fun supported(): Boolean
     external fun load(path: ByteArray, threads: Int): Long
-    external fun tune(h: Long): Int
+    external fun quitLoad()
+    external fun threads(h: Long, n: Int)
+    external fun speed(h: Long): Double
     external fun generate(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>, max: Int, seed: Int, foreign: Boolean, cb: Progress): Array<ByteArray>?
     external fun warm(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>): Boolean
     external fun choose(h: Long, k: Int)

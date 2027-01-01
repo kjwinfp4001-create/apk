@@ -11,9 +11,8 @@ struct Msg { std::string role, text; };                       // role: system / 
 using Progress = std::function<void(int read, int total, int letters)>;
 
 struct Engine {
-    bool load(const char * path, int n_ctx, int threads);
+    bool load(const char * path, int n_ctx, int threads, const std::function<bool(float)> & on = nullptr);   // on이 false를 주면 그만둠
     ~Engine();
-    int  tune();                                              // 이 폰에서 가장 빠른 스레드 수 찾기
     void threads(int n);
     // 답 2개를 한꺼번에 씀. 실패하면 빈 목록
     std::vector<std::string> generate(std::vector<Msg> msgs, int max_new, unsigned seed, const Progress & on);
