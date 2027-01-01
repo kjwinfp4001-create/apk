@@ -27,6 +27,10 @@ int main(int c, char ** v) {
             auto b = e.generate(q1, 24, 1, nullptr, 1, true); ok("다른 답은 다시 안 읽음", e.prompt_n == 1); ok("기억이 안 섞임", a[0] == b[0]); e.choose(0);
             q1.push_back({"assistant", b[0]}); q1.push_back(h[5]); auto x1 = e.generate(q1, 24, 1, nullptr, 1); int r = e.reused; e.reset(); auto y1 = e.generate(q1, 24, 1, nullptr, 1); ok("이어서도 정상", r > 0 && x1[0].substr(0, 9) == y1[0].substr(0, 9));
         }
+        {   // 중간에 잘린 답 뒤에 이어 물어도, 다시 안 읽고 제대로 이어지는지
+            std::vector<Msg> c1{{"system", "짧게 답해."}, {"user", "1부터 30까지 세면서 숫자마다 마침표를 찍어 줘."}}; e.reset(); auto a = e.generate(c1, 40, 1, nullptr, 1); e.choose(0); c1.push_back({"assistant", a[0]}); c1.push_back({"user", "방금 어디까지 셌어?"});
+            auto b = e.generate(c1, 30, 1, nullptr, 1); int r = e.reused; e.reset(); auto d = e.generate(c1, 30, 1, nullptr, 1); printf("  잘린 답: %s\n  이어서: %s / 처음부터: %s\n", a[0].c_str(), b[0].c_str(), d[0].c_str()); ok("잘린 답 뒤에도 기억 재사용", r > 0 && !b[0].empty());
+        }
         std::vector<Msg> big{h[0]}; for (int i = 0; i < 60; i++) { big.push_back({"user", "아주 긴 이야기를 계속 늘어놓는 중이야 정말로 길다"}); big.push_back({"assistant", "그래 계속 말해 봐 듣고 있어"}); } big.push_back({"user", "끝"});
         ok("긴 대화도 안 터짐", e.generate(big, 200, 1, nullptr).size() == 2);
         std::string l; for (int i = 0; i < 3000; i++) l += "긴글"; ok("아주 긴 말도 안 터짐", e.generate({{"user", l}}, 40, 1, nullptr).size() == 2);

@@ -116,20 +116,22 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
         llama_sampler_chain_add(sm[k], llama_sampler_init_temp(k || wild ? .8f : .35f));   // 하나는 얌전하게, 하나는 자유롭게
         llama_sampler_chain_add(sm[k], llama_sampler_init_dist(seed + k * 7919));
     }
-    bool good = true; llama_token head = -1;
-    for (int i = 0; i < max_new && (live[0] || live[1]) && !stop; i++) {
+    bool good = true; llama_token head = -1; from = pos; int until = max_new; ends[0].clear(); ends[1].clear();
+    for (int i = 0; i < until && (live[0] || live[1]) && !stop; i++) {
+        if (count > 1 && live[0] != live[1] && until == max_new) until = std::min(max_new, i + std::max(40, i));   // 한쪽이 끝났으면 다른 쪽도 오래 끌지 않음
         llama_batch_ext_clear(batch); int nx[2] = {-1, -1};
         for (int k = 0; k < 2; k++) if (live[k]) {
             llama_token t = llama_sampler_sample(sm[k], ctx, at[k]);
             if (i == 0) { if (k == 0) head = t; else for (int r = 0; r < 12 && t == head && !greedy; r++) t = llama_sampler_sample(sm[k], ctx, at[k]); }   // 두 답이 똑같아지지 않게 첫마디를 다르게
             if (llama_vocab_is_eog(vocab, t)) { live[k] = false; continue; }
             char b[256]; int n = llama_token_to_piece(vocab, t, b, sizeof b, 0, false); if (n > 0) ans[k].append(b, n);
+            ends[k].push_back(ans[k].size());
             pend[k] = t; gen_n++;
             int j = llama_batch_ext_add_token(batch, k, t); llama_pos q = p[k]; llama_batch_ext_set_pos(batch, j, &q); llama_batch_ext_set_output_logits(batch, j, true); nx[k] = j;
         }
         if (on) on(N, N, letters(ans[0]) + letters(ans[1]), count > 1 ? "" : whole(ans[0]));
         if (nx[0] < 0 && nx[1] < 0) break;
-        if (i + 1 == max_new) break;
+        if (i + 1 >= until) break;
         if (llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch) != 0) { good = false; break; }
         for (int k = 0; k < 2; k++) if (nx[k] >= 0) { at[k] = nx[k]; p[k]++; pend[k] = -1; }
     }
@@ -138,8 +140,10 @@ std::vector<std::string> Engine::generate(std::vector<Msg> m, int max_new, unsig
     if (!good) { reset(); return {}; }
     std::vector<std::string> out;
     for (int k = 0; k < 2; k++) {
-        std::string s = trim(whole(ans[k])); cut[k] = false;
-        if (live[k] && !greedy) { size_t e = s.find_last_of(".!?\n"); if (e != std::string::npos && (stop || e > s.size() / 3)) { s = rtrim(s.substr(0, e + 1)); cut[k] = true; } }   // 길거나 멈춰서 끊긴 답은 마지막 문장까지만
+        std::string s = trim(whole(ans[k])); keep[k] = -1;
+        if (live[k]) { size_t e = s.find_last_of(".!?\n"); if (e != std::string::npos && (stop || e > s.size() / 3)) {
+            s = rtrim(s.substr(0, e + 1)); const size_t end = ans[k].find(s) + s.size(); size_t j = 0; while (j < ends[k].size() && ends[k][j] < end) j++;
+            keep[k] = j + 1; } }   // 길거나 멈춰서 끊긴 답은 마지막 문장까지만
         out.push_back(s);
     }
     return out;
@@ -157,8 +161,12 @@ void Engine::choose(int k) {
     auto mem = llama_get_memory(ctx);
     if (k == 1) { llama_memory_seq_rm(mem, 0, -1, -1); llama_memory_seq_cp(mem, 1, 0, -1, -1); }
     llama_memory_seq_rm(mem, 1, -1, -1); open = false;
+    if (keep[k] >= 0 && keep[k] < (int) ends[k].size()) {     // 잘라 낸 꼬리만 기억에서 지움 (다음 물음 때 처음부터 다시 안 읽게)
+        if (!llama_memory_seq_rm(mem, 0, from + keep[k], -1)) { reset(); return; }
+        ans[k].resize(ends[k][keep[k] - 1]); pend[k] = -1;
+    }
     if (pend[k] >= 0 && !feed(&pend[k], 1, llama_memory_seq_pos_max(mem, 0) + 1, 0, true)) { reset(); return; }
     std::string t = trim(ans[k]);
-    if (cut[k] || whole(ans[k]) != ans[k] || t.empty()) { reset(); return; }   // 글자가 중간에 잘렸으면 처음부터 다시 읽음
+    if (whole(ans[k]) != ans[k] || t.empty()) { reset(); return; }   // 글자가 중간에 잘렸으면 처음부터 다시 읽음
     cached = base + t;
 }

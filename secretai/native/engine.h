@@ -28,7 +28,7 @@ struct Engine {
 private:
     llama_model * model = nullptr; llama_context * ctx = nullptr; const llama_vocab * vocab = nullptr; llama_batch_ext * batch = nullptr;
     std::vector<int> ban; std::string base, cached, snap; int last = -1;             // snap = 셋째 칸에 남겨 둔 "답 쓰기 직전" 기억 (다른 답을 바로 쓰려고)
-    std::string ans[2]; int pend[2] = {-1, -1}; bool cut[2] = {false, false}; bool open = false;
+    std::string ans[2]; int pend[2] = {-1, -1}; int keep[2] = {-1, -1}, from = 0; std::vector<size_t> ends[2]; bool open = false;
     std::string format(const std::vector<Msg> & m, bool ask) const;
     std::vector<int> tokens(const std::string & s, bool first) const;
     bool feed(const int * t, int n, int pos, int seq, bool logits);
