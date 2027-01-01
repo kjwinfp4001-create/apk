@@ -1,0 +1,15 @@
+package com.example.secretai
+
+/** C++ 엔진으로 가는 문. 전부 폰 안에서만 돎 */
+object Native {
+    init { System.loadLibrary("secretai") }
+    fun interface Progress { fun on(read: Int, total: Int, letters: Int) }
+    external fun supported(): Boolean
+    external fun load(path: ByteArray, threads: Int): Long
+    external fun tune(h: Long): Int
+    external fun generate(h: Long, roles: Array<ByteArray>, texts: Array<ByteArray>, max: Int, seed: Int, cb: Progress): Array<ByteArray>?
+    external fun choose(h: Long, k: Int)
+    external fun stop(h: Long)
+    external fun reset(h: Long)
+    external fun free(h: Long)
+}
