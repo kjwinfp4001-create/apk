@@ -173,11 +173,14 @@ object Wall {
     private const val NAME = "SecretAI offline"
     private val exe: String? = ProcessHandle.current().info().command().orElse(null)?.takeIf { it.endsWith("SecretAI.exe", true) }
     val possible get() = exe != null
-    private fun run(vararg c: String): String = try { ProcessBuilder(*c).redirectErrorStream(true).start().let { p -> p.outputStream.close(); val s = String(p.inputStream.readBytes(), java.nio.charset.Charset.forName(System.getProperty("sun.jnu.encoding"))); p.waitFor(); s } } catch (e: Exception) { "" }
+    private val local = java.nio.charset.Charset.forName(System.getProperty("sun.jnu.encoding"))
+    /** input은 표준 입력으로 줌: 따옴표가 든 명령을 인자로 주면 윈도우가 망가뜨려서 */
+    private fun run(vararg c: String, input: String = ""): String = try { ProcessBuilder(*c).redirectErrorStream(true).start().let { p -> p.outputStream.use { it.write(input.toByteArray(local)) }; val s = String(p.inputStream.readBytes(), local); p.waitFor(); s } } catch (e: Exception) { "$e" }
     fun up() = exe != null && run("netsh", "advfirewall", "firewall", "show", "rule", "name=$NAME", "verbose").contains(exe, true)
     /** 관리자 허락 창이 한 번 뜸 */
     fun build(): Boolean { val e = exe ?: return false
         fun add(d: String) = "netsh advfirewall firewall add rule name=\"$NAME\" dir=$d action=block program=\"$e\" enable=yes profile=any"
         val all = "/c \"netsh advfirewall firewall delete rule name=\"$NAME\" & ${add("out")} & ${add("in")}\""
-        run("powershell", "-NoProfile", "-Command", "Start-Process cmd -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '${all.replace("'", "''")}'"); return up() }
+        log = run("powershell", "-NoProfile", "-Command", "-", input = "Start-Process cmd -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '${all.replace("'", "''")}'\r\n"); return up() }
+    var log = ""; private set
 }

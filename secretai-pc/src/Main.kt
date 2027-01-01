@@ -38,7 +38,7 @@ class Window : JFrame("비밀 AI") {
         iconImages = listOf(16, 24, 32, 48, 64, 128, 256).map { s -> BufferedImage(s, s, BufferedImage.TYPE_INT_ARGB).also { val g = smooth(it.createGraphics()); g.color = Color.WHITE; g.fillRoundRect(0, 0, s, s, s / 3, s / 3); Pics.mark(g, s * .04, s * .04, s * .92, Color(0x111111), Color.WHITE); g.dispose() } }
         contentPane.background = Look.bg; contentPane.layout = BorderLayout(); contentPane.add(sidebar(), BorderLayout.WEST)
         pages.isOpaque = false; pages.add(talk(), "talk"); pages.add(framed("배운 것", "이 PC 안에만 저장", scroll(learn)), "learn"); pages.add(scroll(first), "first"); contentPane.add(pages, BorderLayout.CENTER)
-        glassPane = veil; minimumSize = Dimension(760, 560); size = Dimension(1020, 740); setLocationRelativeTo(null)
+        glassPane = veil; minimumSize = Dimension(760, 560); GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.let { size = Dimension(minOf(1020, it.width - 20), minOf(760, it.height - 20)) }; setLocationRelativeTo(null)
         defaultCloseOperation = DO_NOTHING_ON_CLOSE; addWindowListener(object : WindowAdapter() { override fun windowClosing(e: WindowEvent) { isVisible = false; B.close(); dispose(); Runtime.getRuntime().halt(0) } })
         transferHandler = object : TransferHandler() { override fun canImport(s: TransferSupport) = s.isDataFlavorSupported(DataFlavor.javaFileListFlavor)
             override fun importData(s: TransferSupport): Boolean { @Suppress("UNCHECKED_CAST") val f = (s.transferable.getTransferData(DataFlavor.javaFileListFlavor) as List<File>).firstOrNull() ?: return false; put(f); return true } }
