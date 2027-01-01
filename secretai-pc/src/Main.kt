@@ -98,10 +98,10 @@ class Window : JFrame("비밀 AI") {
             if (B.busy === s.chat) { draft = Rich().show(B.draft).apply { isVisible = B.draft.isNotEmpty() }; log.put(draft!!, 16); dot = Dot(); doing = label(B.doing, 15, Look.mute); log.put(Flow(10, false, false, dot!!, doing!!), 10) } }
         go.set(if (B.busy != null) Pics.stop else Pics.send, if (B.busy != null) "멈추기" else "보내기"); go.isEnabled = st == Brain.State.READY
         list.clear(); s.chats.forEachIndexed { i, c -> if (c.log.isNotEmpty()) list.put(entry(i, c)) }
-        cLearn.value = "+${s.scorer.plus} −${s.scorer.minus}"; cLearn.picked = page == "learn" && !setup; cTime.value = Limit.name(B.limit); cTwo.value = if (B.two) "켜짐" else "꺼짐"; cModel.value = if (B.active.isEmpty()) "" else B.label(B.active)
+        cLearn.value = "+${s.scorer.plus} -${s.scorer.minus}"; cLearn.picked = page == "learn" && !setup; cTime.value = Limit.name(B.limit); cTwo.value = if (B.two) "켜짐" else "꺼짐"; cModel.value = if (B.active.isEmpty()) "" else B.label(B.active)
         drawLearn(); drawFirst(); cards.show(pages, if (setup) "first" else page); asks(); list.revalidate(); log.revalidate(); hello.revalidate(); learn.revalidate(); first.revalidate(); contentPane.revalidate(); repaint(); if (down) end()
     }
-    private fun entry(i: Int, c: Chat): JComponent { val it1 = Item(null, c.log[0].t.replace('\n', ' ')) { B.store.cur = i; B.save(); said = null; page = "talk"; change = false; draw() }.apply { picked = i == B.store.cur && page == "talk" && !change }
+    private fun entry(i: Int, c: Chat): JComponent { val it1 = Item(null, c.log[0].t.replace('\n', ' ')) { B.store.cur = i; B.save(); said = null; page = "talk"; change = false; draw() }.apply { tail = 30; picked = i == B.store.cur && page == "talk" && !change }
         val x = Tap(Pics.close, "이 대화 지우기", 30, 14) { ask("이 대화를 지울까요?\n배운 건 남아요.", "지우기") { if (B.busy === c) B.halt(); B.store.remove(B.store.chats.indexOf(c)); B.save(); draw() } }
         return object : JPanel(null) { init { isOpaque = false; add(x); add(it1) }; override fun getPreferredSize() = Dimension(100, 42); override fun isOptimizedDrawingEnabled() = false; override fun doLayout() { it1.setBounds(0, 0, width, 42); x.setBounds(width - 36, 6, 30, 30) } } }
 
@@ -110,8 +110,8 @@ class Window : JFrame("비밀 AI") {
     private fun drawLearn() { learn.clear(); val s = B.store.scorer
         Scorer.AXES.forEachIndexed { i, (a, z) -> val v = (s.w[i] * .76).coerceIn(-1.0, 1.0); fun t(x: String, on: Boolean) = label(x, 16, if (on) Look.ink else Look.mute, on)
             learn.put(JPanel(BorderLayout()).apply { isOpaque = false; add(t(a, v < -.06), BorderLayout.WEST); add(t(z, v > .06), BorderLayout.EAST) }, if (i > 0) 18 else 0).put(Bar(true).apply { to(v) }, 4) }
-        val n = s.last.size; val g = s.last.count { it == 1 }; learn.put(Rich(34).show("+ ${s.plus}   − ${s.minus}", true), 28).put(Rich(16, Look.mute).show(if (n > 0) "최근 ${n}번 중 ${g}번이 +" else "아직 안 배움", true), 2).put(Bar(false).apply { to(if (n > 0) g.toDouble() / n else 0.0) }, 10)
-            .put(Rich(15, Look.mute).show("같은 쪽으로 여러 번 누르면, 새 대화부터 아예 그 말투로 말해요.", true), 18).put(Pill("배운 것만 지우기", 2) { ask("+/−로 가르친 걸 지울까요?\n대화는 남아요.", "지우기") { B.forget(); said = null; draw() } }, 16) }
+        val n = s.last.size; val g = s.last.count { it == 1 }; learn.put(Rich(34).show("+ ${s.plus}   - ${s.minus}", true), 28).put(Rich(16, Look.mute).show(if (n > 0) "최근 ${n}번 중 ${g}번이 +" else "아직 안 배움", true), 2).put(Bar(false).apply { to(if (n > 0) g.toDouble() / n else 0.0) }, 10)
+            .put(Rich(15, Look.mute).show("같은 쪽으로 여러 번 누르면, 새 대화부터 아예 그 말투로 말해요.", true), 18).put(Pill("배운 것만 지우기", 2) { ask("+/-로 가르친 걸 지울까요?\n대화는 남아요.", "지우기") { B.forget(); said = null; draw() } }, 16) }
 
     // ---- 파일 넣기 ----
     private fun drawFirst() { first.clear(); val gb = Math.round(B.ram / 1e9).toInt(); val best = OFFERS.take(2).last { it.need <= gb + 1 }

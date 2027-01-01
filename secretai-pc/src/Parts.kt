@@ -86,10 +86,10 @@ class Tap(private var pic: Pic, name: String, private val size: Int = 38, privat
 }
 /** 왼쪽 메뉴 한 줄 */
 class Item(private val pic: Pic?, private val s: String, private val color: Color = Look.ink, f: () -> Unit) : Press(s, f) {
-    var value = ""; var picked = false
+    var value = ""; var picked = false; var tail = 0   // tail = 오른쪽 단추 자리
     override fun getPreferredSize() = Dimension(100, 42)
     override fun paintComponent(g0: Graphics) { val g = smooth(g0); if (picked || model.isRollover) { g.color = if (picked || Look.dark) Look.soft else Color(0xEFEFEF); g.fill(RoundRectangle2D.Double(0.0, 0.0, width.toDouble(), height.toDouble(), 20.0, 20.0)) }
-        var x = 12; pic?.let { it.draw(g, 22, height / 2, color, 20); x = 42 }; g.font = Look.f(15); val m = g.fontMetrics; val y = (height - m.height) / 2 + m.ascent; var right = width - 12
+        var x = 12; pic?.let { it.draw(g, 22, height / 2, color, 20); x = 42 }; g.font = Look.f(15); val m = g.fontMetrics; val y = (height - m.height) / 2 + m.ascent; var right = width - 12 - tail
         if (value.isNotEmpty()) { g.color = Look.mute; g.font = Look.f(13); val v = cut(value, g.fontMetrics, 120); right -= g.fontMetrics.stringWidth(v); g.drawString(v, right, y); right -= 8 }
         g.font = Look.f(15); g.color = color; g.drawString(cut(s, m, right - x), x, y); focus(g, 10) }
 }
