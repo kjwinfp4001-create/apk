@@ -16,8 +16,8 @@ class Scorer {
     private fun feat(t: String) = doubleArrayOf(
         ((ln(max(1, t.length).toDouble()) - ln(45.0)) / 1.1).coerceIn(-1.0, 1.0),
         if (POLITE.containsMatchIn(t)) 1.0 else -1.0,
-        if (LAUGH.containsMatchIn(t)) 1.0 else -1.0,
-        if (ASKS.containsMatchIn(t)) 1.0 else -1.0)
+        if (LAUGH.containsMatchIn(t)) 1.0 else -.25,
+        if (ASKS.containsMatchIn(t)) 1.0 else -.25)   // 없는 게 보통이라, 없다고 크게 배우진 않음
     private fun bits(t: String): Map<Int, Double> {
         val s = t.filter { it.isLetterOrDigit() }; if (s.length < 2) return emptyMap()
         val ids = (0 until s.length - 1).map { (s[it].code * 31 + s[it + 1].code).let { h -> (h xor (h ushr 10)) and 1023 } }.toSet()
@@ -39,7 +39,7 @@ class Scorer {
 
     fun json() = JSONObject().put("w", JSONArray(w.toList())).put("b", b).put("v", JSONArray(v.toList())).put("p", plus).put("m", minus).put("l", JSONArray(last))
     companion object {
-        const val LEARNED = .45
+        const val LEARNED = .65   // 같은 쪽으로 4번쯤 눌러야 말투가 바뀜
         val AXES = listOf("짧은 답" to "긴 답", "반말" to "존댓말", "담백하게" to "ㅋㅋ 섞어서", "답만" to "되물어 보기")
         private val POLITE = Regex("(요|니다|세요|죠|니까)[.?!~ ]*(\$|\n|[.?!])")
         private val LAUGH = Regex("ㅋㅋ|ㅎㅎ")

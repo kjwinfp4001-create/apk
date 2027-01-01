@@ -83,7 +83,7 @@ class MainActivity : Activity() {
     // ---- 대화 화면 ----
     private fun makeTalk() {
         sub = text("", 13, R.color.mute)
-        log = col().apply { setPadding(dp(18), dp(8), dp(18), dp(14)) }
+        log = col().apply { clipChildren = false; clipToPadding = false; setPadding(dp(18), dp(8), dp(18), dp(14)) }
         scroll = ScrollView(this).apply { isFillViewport = true; addView(log, MP, WC); addOnLayoutChangeListener { _, _, t, _, bt, _, ot, _, ob -> if (bt - t < ob - ot) post { bottom() } } }
         say = EditText(this).apply { hint = "비밀 AI에게 말하기"; setHintTextColor(c(R.color.mute)); setTextColor(c(R.color.ink)); setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); background = null; setPadding(0, dp(10), 0, dp(10))
             inputType = InputType.TYPE_CLASS_TEXT; imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or EditorInfo.IME_FLAG_NO_EXTRACT_UI; setHorizontallyScrolling(false); maxLines = 5
@@ -107,7 +107,7 @@ class MainActivity : Activity() {
         val r = row(key(R.drawable.ic_plus, "더하기", l.v == 1) { vote(1) }, key(R.drawable.ic_minus, "빼기", l.v == 0) { vote(0) })
         if (l.o != null) r.addView(key(R.drawable.ic_swap, "다른 답 보기", false) { l.swap(); said = null; Brain.save(); draw(false) })
         r.addView(text(said?.takeIf { it.first === l }?.second ?: "${if (l.o != null) "둘 중 " else ""}${Math.round(Brain.store.scorer.score(l.t) * 100)}점", 13, R.color.mute).apply { setPadding(dp(8), 0, 0, 0) })
-        return col(text(pretty(l.t)).apply { setTextIsSelectable(true); setLineSpacing(0f, 1.35f) }, r.apply { layoutParams = lp(MP, WC, 0f, -11, 2, 0, 0) }).apply { layoutParams = lp(MP, WC, 0f, 0, 4, 0, 6) }
+        return col(text(pretty(l.t)).apply { setTextIsSelectable(true); setLineSpacing(0f, 1.35f) }, r.apply { layoutParams = lp(MP, WC, 0f, -11, 2, 0, 0) }).apply { clipChildren = false; layoutParams = lp(MP, WC, 0f, 0, 4, 0, 6) }
     }
     private fun live() { doing?.text = Brain.doing; if (first.visibility == View.VISIBLE) { pText.text = Brain.why; pBar.to(Brain.part, false) } }
 
@@ -119,7 +119,7 @@ class MainActivity : Activity() {
         // 대화
         log.removeAllViews(); doing = null; val busy = Brain.busy === s.chat
         if (s.chat.log.isEmpty()) { log.gravity = Gravity.CENTER; log.addView(text("무슨 얘기 할까?", 28).apply { gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(18)) })
-            log.addView(row(*listOf("심심해", "하늘은 왜 파래?", "배고파").map { q -> text(q, 15).apply { background = press(round(R.color.bg, 22, R.color.line), 22); gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); isClickable = true; setOnClickListener { send(q) }; layoutParams = lp(WC, dp(44), 0f, 4, 0, 4, 0) } }.toTypedArray()).apply { gravity = Gravity.CENTER }) }
+            log.addView(row(*listOf("심심해", "배고파", "물은 몇 도에 끓어?").map { q -> text(q, 15).apply { background = press(round(R.color.bg, 22, R.color.line), 22); gravity = Gravity.CENTER; setPadding(dp(16), 0, dp(16), 0); isClickable = true; setOnClickListener { send(q) }; layoutParams = lp(WC, dp(44), 0f, 4, 0, 4, 0) } }.toTypedArray()).apply { gravity = Gravity.CENTER }) }
         else { log.gravity = Gravity.TOP; s.chat.log.forEach { log.addView(line(it)) } }
         if (busy) { val dot = View(this).apply { background = round(R.color.ink, 7); layoutParams = lp(dp(13), dp(13), 0f, 0, 0, 10, 0); ObjectAnimator.ofFloat(this, "alpha", 1f, .25f).apply { duration = 700; repeatMode = ObjectAnimator.REVERSE; repeatCount = -1 }.start() }
             doing = text(Brain.doing, 15, R.color.mute); log.addView(row(dot, doing!!).apply { layoutParams = lp(MP, WC, 0f, 0, 6, 0, 6) }) }
@@ -128,7 +128,7 @@ class MainActivity : Activity() {
         // 왼쪽 목록
         count.text = "+${s.scorer.plus} −${s.scorer.minus}"; list.removeAllViews()
         s.chats.forEachIndexed { i, ch -> if (ch.log.isNotEmpty()) list.addView(row(text(ch.log[0].t).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(12), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL; layoutParams = lp(0, dp(46), 1f); setOnClickListener { s.cur = i; said = null; Brain.save(); open(false); to("talk") } },
-            icon(R.drawable.ic_close, "이 대화 지우기", 44, 14, R.color.mute) { ask("이 대화를 지울까요? 배운 건 남아요.", "지우기") { if (Brain.busy === ch) Brain.halt(); s.remove(s.chats.indexOf(ch)); Brain.save(); draw() } }).apply { if (i == s.cur) background = round(R.color.soft, 10) }) }
+            icon(R.drawable.ic_close, "이 대화 지우기", 44, 14, R.color.mute) { ask("이 대화를 지울까요?\n배운 건 남아요.", "지우기") { if (Brain.busy === ch) Brain.halt(); s.remove(s.chats.indexOf(ch)); Brain.save(); draw() } }).apply { if (i == s.cur) background = round(R.color.soft, 10) }) }
         // 배운 것
         Scorer.AXES.forEachIndexed { i, (a, z) -> val v = (s.scorer.w[i] * .76).coerceIn(-1.0, 1.0).toFloat(); val r = axes.getChildAt(i) as LinearLayout; val t = r.getChildAt(0) as LinearLayout
             fun mark(x: TextView, on: Boolean) { x.setTextColor(c(if (on) R.color.ink else R.color.mute)); x.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT }
@@ -148,7 +148,7 @@ class MainActivity : Activity() {
         side = col(item(R.drawable.ic_plus, "새 대화하기") { fresh() }, text("대화", 13, R.color.mute).apply { setPadding(dp(12), dp(14), 0, dp(4)) }, ScrollView(this).apply { addView(list, MP, WC); layoutParams = lp(MP, 0, 1f) },
             View(this).apply { setBackgroundColor(c(R.color.line)); layoutParams = lp(MP, maxOf(1, dp(1)), 0f, 0, 8, 0, 8) },
             item(R.drawable.ic_learn, "배운 것") { open(false); to("learn") }.apply { addView(count) }, item(R.drawable.ic_file, "AI 파일 바꾸기") { if (Brain.busy == null) { change = true; draw() } },
-            item(R.drawable.ic_trash, "전부 지우기", R.color.red) { ask("대화와 배운 것을 전부 지울까요? 되돌릴 수 없어요.", "전부 지우기") { Brain.wipe(); said = null; open(false); to("talk") } })
+            item(R.drawable.ic_trash, "전부 지우기", R.color.red) { ask("대화와 배운 것을 전부 지울까요?\n되돌릴 수 없어요.", "전부 지우기") { Brain.wipe(); said = null; open(false); to("talk") } })
             .apply { setBackgroundColor(c(R.color.side)); setPadding(dp(10), dp(10), dp(10), dp(10)); visibility = View.GONE; isClickable = true }
         root.addView(side, FrameLayout.LayoutParams(minOf((resources.displayMetrics.widthPixels * .82).toInt(), dp(330)), MP))
     }
@@ -159,7 +159,7 @@ class MainActivity : Activity() {
         axes = col(*Scorer.AXES.map { (a, z) -> col(row(text(a).apply { layoutParams = lp(0, WC, 1f) }, text(z)), Bar(true).apply { layoutParams = lp(MP, dp(18), 0f, 0, 4, 0, 18) }) }.toTypedArray())
         total = text("", 34); recent = text("", 16, R.color.mute); meter = Bar(false).apply { layoutParams = lp(MP, dp(10), 0f, 0, 10, 0, 16) }
         learn = col(head(icon(R.drawable.ic_back, "뒤로") { to("talk") }, "배운 것", text("폰 안에만 저장", 13, R.color.mute), gap()), ScrollView(this).apply { layoutParams = lp(MP, 0, 1f); addView(col(axes, total, recent, meter,
-            text("뚜렷하게 배운 말투는 새 대화부터 AI가 처음부터 그렇게 말해요.", 15, R.color.mute), wide("배운 것만 지우기", 2) { ask("+/−로 가르친 걸 지울까요? 대화는 남아요.", "지우기") { Brain.forget(); said = null; draw() } }).apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }) })
+            text("같은 쪽으로 여러 번 누르면,\n새 대화부터 아예 그 말투로 말해요.", 15, R.color.mute), wide("배운 것만 지우기", 2) { ask("+/−로 가르친 걸 지울까요?\n대화는 남아요.", "지우기") { Brain.forget(); said = null; draw() } }).apply { setPadding(dp(18), dp(10), dp(18), dp(24)) }) })
     }
 
     // ---- 파일 넣기 ----

@@ -49,7 +49,7 @@ object Brain {
             if (h != 0L) { Native.free(h); h = 0 }
             val n = prefs.getInt("threads", 0); val x = Native.load(model.path.toByteArray(), n)
             if (x != 0L && n == 0) prefs.edit().putInt("threads", Native.tune(x)).apply()   // 처음 한 번만 이 폰에 맞춤
-            ui.post { h = x; if (x == 0L) { model.delete(); state = State.BAD; why = "이 파일은 못 읽어요. 다시 받아서 넣어 주세요" } else { state = State.READY; warm() }; on?.invoke() }
+            ui.post { h = x; if (x == 0L) { model.delete(); state = State.BAD; why = "이 파일은 못 읽어요.\n다시 받아서 넣어 주세요" } else { state = State.READY; warm() }; on?.invoke() }
         }
     }
 
@@ -66,7 +66,7 @@ object Brain {
                 app.contentResolver.openInputStream(u)!!.use { i -> p.outputStream().use { o ->
                     val b = ByteArray(1 shl 20); var n = 0L; var first = true; var t = 0L
                     while (true) { val k = i.read(b); if (k < 0) break
-                        if (first) { first = false; if (k < 4 || String(b, 0, 4, Charsets.US_ASCII) != "GGUF") throw Exception("AI 파일이 아니에요. 이름이 .gguf로 끝나는 파일을 골라 주세요") }
+                        if (first) { first = false; if (k < 4 || String(b, 0, 4, Charsets.US_ASCII) != "GGUF") throw Exception("AI 파일이 아니에요.\n이름이 .gguf로 끝나는 파일을 골라 주세요") }
                         o.write(b, 0, k); n += k
                         if (System.nanoTime() - t > 60_000_000) { t = System.nanoTime(); val now = n; ui.post { part = if (size > 0) now.toFloat() / size else 0f; why = "앱 안으로 옮기는 중 ${now / 1_000_000}" + (if (size > 0) " / ${size / 1_000_000}MB" else "MB"); tick?.invoke() } } }
                     if (size > 0 && n != size) throw Exception("파일이 끝까지 안 왔어요. 다시 골라 주세요") } }
