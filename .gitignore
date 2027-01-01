@@ -9,3 +9,4 @@ vtuber/raster.so
 vtuber/raster.dll
 secretai/src/main/jniLibs/
 vtuber/*.task
+secretai-pc/out/
