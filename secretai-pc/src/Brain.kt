@@ -65,7 +65,7 @@ object Brain {
     fun heavy(f: File) = f.length() > ram * 6 / 10
 
     fun start() {
-        talk = Talk(Brain::class.java.getResource("/talk.txt")!!.readText())
+        talk = Talk(Brain::class.java.getResourceAsStream("/talk.txt")!!.readBytes().decodeToString())
         set = try { JSONObject(File(dir, "settings.json").readText()) } catch (e: Exception) { JSONObject() }
         store = try { Store.of(File(dir, "talk.json").readText()) } catch (e: Exception) { Store() }
         if (active.isEmpty()) return
