@@ -30,7 +30,7 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** 카메라로 포즈를 보고, 비슷한 사진이 2초 이어지면 그 사진을 화면 가득 띄운다 */
-class CameraScreen(a: MainActivity) : Screen(a) {
+class CameraScreen(a: MainActivity, private val set: String? = null) : Screen(a) {
     private val ui = Handler(Looper.getMainLooper())
     private val loader = Executors.newSingleThreadExecutor()
     private val col = a.column()
@@ -73,7 +73,7 @@ class CameraScreen(a: MainActivity) : Screen(a) {
         put(col, MATCH, MATCH)
         val head = a.row(); col.put(head, MATCH, dp(52))
         head.put(a.icon(R.drawable.ic_back, "뒤로") { a.goBack() }.apply { translationX = -dp(14).toFloat() }, dp(48), dp(48))
-        head.put(a.text("카메라", 17, bold = true).apply { gravity = Gravity.CENTER }, 0, WRAP, 1f)
+        head.put(a.text(set?.let { Library.group(it)?.name } ?: "카메라", 17, bold = true).apply { gravity = Gravity.CENTER; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END }, 0, WRAP, 1f)
         head.put(a.icon(R.drawable.ic_tune, "설정") { a.open(SettingsScreen(a)) }.apply { translationX = dp(12).toFloat() }, dp(48), dp(48))
 
         finder.setBackgroundColor(C.dark); finder.round(20); col.put(finder, MATCH, 0, 1f, 8)
@@ -171,7 +171,7 @@ class CameraScreen(a: MainActivity) : Screen(a) {
         @Volatile var saw = false
         private var t: Tracker? = null
         private val session = Session(); private var holdId: String? = null; private var holdAt = 0L
-        private var from: List<Photo>? = null; private var keys: List<Session.Photo> = emptyList()
+        private var from = -1; private var keys: List<Session.Photo> = emptyList()
 
         fun load() { if (on) try { t = Tracker(a, true) } catch (e: Throwable) { Log.e("PoseMatch", "인식 실패", e); fail("포즈 인식을 못 켬") } }
         fun close() { runCatching { t?.close() }; t = null }
@@ -182,7 +182,7 @@ class CameraScreen(a: MainActivity) : Screen(a) {
             try {
                 val pose = t.track(b, SystemClock.elapsedRealtime())
                 val now = SystemClock.elapsedRealtime()
-                Library.photos.let { if (it !== from) { from = it; keys = it.map { p -> p.key } } }
+                Library.version.let { if (it != from) { from = it; keys = Library.of(set).map { p -> p.key } } }
                 val need = Prefs.need; val wait = Prefs.wait * 1000L
                 val hit = session.step(now, pose, keys, need, wait, Prefs.flip, open)
                 val best = session.bestId; val s = session.best; val hold = session.holdId; val left = session.left; val prog = session.progress; val hs = session.hitScore

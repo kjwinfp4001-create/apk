@@ -17,6 +17,8 @@ with zipfile.ZipFile(f'{O}/photos.zip', 'w') as z:
         else: add(z, f'포즈/{n}.jpg', jpg(im[k]))
     add(z, '포즈/하늘.png', (lambda b: (Image.linear_gradient('L').convert('RGB').resize((600, 400)).save(b, 'PNG'), b.getvalue())[1])(io.BytesIO()))
     add(z, '포즈/깨짐.jpg', b'\xff\xd8 not a photo'); add(z, '__MACOSX/포즈/._공 받기.jpg', b'x'); add(z, '메모.txt', b'hi')
+with zipfile.ZipFile(f'{O}/two.zip', 'w') as z: # 첫 ZIP과 겹치는 사진 둘
+    for k in (474, 294): add(z, f'{P[k]}.jpg', jpg(im[k]))
 open(f'{O}/broken.zip', 'wb').write(b'PK\x03\x04 nope')
 HALF = {294: (0, .08, .58, .95), 474: (0, .03, 1, .62), 564: (.25, .48, .78, .78), 589: (.55, .25, .9, .58), 395: (.1, .15, .9, 1)}
 def frame(i): return ImageOps.pad(i, (480, 640), color=(120, 120, 120)) # 폰 카메라와 같은 3:4

@@ -21,47 +21,60 @@ import kotlin.math.roundToInt
 object Importer {
     class State(val running: Boolean, val from: String, val readMb: Int, val done: Int, val total: Int,
                 val added: Int, val noPose: Int, val broken: Int, val same: Int, val error: String?)
-    @Volatile var state: State? = null; private set
+    private val states = java.util.concurrent.ConcurrentHashMap<String, State>()
+    @Volatile var running = false; private set
+    /** 그 묶음의 등록 상황 */
+    fun of(set: String): State? = states[set]
     var listener: (() -> Unit)? = null
     private val ui = Handler(Looper.getMainLooper())
     private val pool = Executors.newSingleThreadExecutor()
     @Volatile private var stop = false
 
     fun cancel() { stop = true }
-    fun clearNote() { if (state?.running != true) state = null }
+    fun clearNote(set: String) { if (!running) states.remove(set) }
 
-    fun start(c: Context, uris: List<Uri>, zip: Boolean) {
-        if (uris.isEmpty() || state?.running == true) return
-        val app = c.applicationContext
-        stop = false
-        Run(app, zip).let { r -> r.post(true); pool.execute { r.go(uris) } }
+    /** sets: ZIP마다 들어갈 묶음. 하나뿐이면 전부 거기에 넣는다 */
+    fun start(c: Context, uris: List<Uri>, zip: Boolean, sets: List<String>) {
+        if (uris.isEmpty() || running) return
+        running = true; stop = false; states.clear()
+        Run(c.applicationContext, zip, sets).let { r -> r.post(true); pool.execute { r.go(uris) } }
     }
 
-    private class Run(val c: Context, val zip: Boolean) {
+    /** 여러 ZIP 중 못 넣은 것 */
+    fun failed(): String? = states.values.filter { it.added == 0 && it.same == 0 }.takeIf { it.isNotEmpty() && states.size > 1 }?.joinToString("\n") { "${it.from}: ${it.error ?: "포즈 보이는 사진 없음"}" }
+
+    fun nameOf(c: Context, u: Uri): String {
+        if (u.scheme == "content") runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> return n } } }
+        return Names.last(u.path ?: "사진")
+    }
+
+    private class Run(val c: Context, val zip: Boolean, val sets: List<String>) {
+        var set = sets.first()
         var from = ""; var mb = 0; var done = 0; var total = 0
         var added = 0; var noPose = 0; var broken = 0; var same = 0; var error: String? = null
         val tmp = File(c.cacheDir, "one.tmp"); val zipTmp = File(c.cacheDir, "in.zip")
 
-        fun post(running: Boolean) { state = State(running, from, mb, done, total, added, noPose, broken, same, error); ui.post { listener?.invoke() } }
+        fun post(run: Boolean) { states[set] = State(run, from, mb, done, total, added, noPose, broken, same, error); ui.post { listener?.invoke() } }
+        fun next(s: String) { if (s == set) return; post(false); set = s; mb = 0; done = 0; total = 0; added = 0; noPose = 0; broken = 0; same = 0; error = null }
 
         fun go(uris: List<Uri>) {
             try {
                 Library.load(c)
                 if (Build.VERSION.SDK_INT >= 34) dalvik.system.ZipPathValidator.clearCallback() // 이름대로 저장하지 않으니 안전
                 Tracker(c, false).use { t ->
-                    if (zip) for (u in uris) { if (!stop) zip(u, t) }
+                    if (zip) uris.forEachIndexed { i, u -> if (!stop) { next(sets.getOrElse(i) { sets.last() }); zip(u, t) } }
                     else {
                         from = "갤러리"; total = uris.size; post(true)
-                        for (u in uris) { if (stop) break; one(name(u), t) { c.contentResolver.openInputStream(u)!! } }
+                        for (u in uris) { if (stop) break; one(nameOf(c, u), t) { c.contentResolver.openInputStream(u)!! } }
                     }
                 }
             } catch (e: Throwable) { Log.e("PoseMatch", "등록 실패", e); error = "등록하다 멈춤" }
-            runCatching { Library.save() }
-            tmp.delete(); zipTmp.delete(); post(false)
+            runCatching { Library.sweep(sets) }
+            tmp.delete(); zipTmp.delete(); running = false; post(false)
         }
 
         fun zip(u: Uri, t: Tracker) {
-            from = name(u); mb = 0; post(true)
+            from = nameOf(c, u); mb = 0; post(true)
             try {
                 c.contentResolver.openInputStream(u)!!.use { i -> zipTmp.outputStream().use { o ->
                     val b = ByteArray(1 shl 16); var n = 0L
@@ -88,7 +101,8 @@ object Importer {
                     while (true) { val k = i.read(b); if (k < 0) break; md.update(b, 0, k); o.write(b, 0, k) }
                 } }
                 val id = md.digest().take(10).joinToString("") { "%02x".format(it) }
-                if (Library.has(id)) same++ else {
+                if (Library.find(id) != null) { if (Library.link(set, id)) added++ else same++ } // 다른 묶음에 이미 있으면 다시 안 읽고 잇기만
+                else {
                     val b = decode(tmp, 1600)
                     val small = scale(b, 1024)
                     val poses = t.find(small)
@@ -96,18 +110,13 @@ object Importer {
                         Library.full(id).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 90, it) }
                         val th = scale(b, 480)
                         Library.small(id).outputStream().use { th.compress(Bitmap.CompressFormat.JPEG, 85, it) }
-                        Library.add(Photo(id, name.take(120), poses)); added++
+                        Library.add(Photo(id, name.take(120), poses), set); added++
                         if (added % 20 == 0) Library.save()
                     }
                 }
-            } catch (e: Exception) { Log.w("PoseMatch", "못 읽음 $name", e); broken++ }
+            } catch (e: Exception) { Log.w("PoseMatch", "못 읽음", e); broken++ }
             catch (e: OutOfMemoryError) { broken++ }
             done++; post(true)
-        }
-
-        fun name(u: Uri): String {
-            if (u.scheme == "content") runCatching { c.contentResolver.query(u, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0)?.let { n -> return n } } }
-            return Names.last(u.path ?: "사진")
         }
     }
 
