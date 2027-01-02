@@ -126,10 +126,11 @@ class Ring(c: Context) : View(c) {
 class Skeleton(c: Context) : View(c) {
     private val p = Paint(1).apply { strokeCap = Paint.Cap.ROUND }
     private var pose: Pose? = null; private var iw = 3; private var ih = 4; private var mirror = false; private var hot = false
+    var fit = false // 사진 전체가 보이게 맞춘 화면 위에 그릴 때
     fun show(q: Pose?, w: Int, h: Int, m: Boolean, on: Boolean) { pose = q; iw = w; ih = h; mirror = m; hot = on; invalidate() }
     override fun onDraw(g: Canvas) {
         val q = pose ?: return
-        val k = max(width / iw.toFloat(), height / ih.toFloat()); val ox = (width - iw * k) / 2; val oy = (height - ih * k) / 2
+        val kx = width / iw.toFloat(); val ky = height / ih.toFloat(); val k = if (fit) min(kx, ky) else max(kx, ky); val ox = (width - iw * k) / 2; val oy = (height - ih * k) / 2
         fun x(i: Int) = (if (mirror) 1 - q.p[i * 2] else q.p[i * 2]) * iw * k + ox
         fun y(i: Int) = q.p[i * 2 + 1] * ih * k + oy
         p.color = if (hot) Color.parseColor("#E8845F") else Color.parseColor("#F0A98C"); p.strokeWidth = dp(if (hot) 6 else 4).toFloat()

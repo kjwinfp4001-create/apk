@@ -131,7 +131,10 @@ class PhotoScreen(a: MainActivity, p: Photo) : Screen(a) {
     private val del = a.button("삭제", false) { Library.delete(setOf(p.id)); Importer.clearNote(); a.goBack() }.apply { setPadding(dp(28), 0, dp(28), 0) }
     init {
         setBackgroundColor(C.dark); isClickable = true
-        put(ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(BitmapFactory.decodeFile(Library.full(p.id).path)); contentDescription = p.name }, MATCH, MATCH)
+        val b = BitmapFactory.decodeFile(Library.full(p.id).path)
+        put(ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(b); contentDescription = p.name }, MATCH, MATCH)
+        // 앱이 누구의 포즈로 알아봤는지 보여 준다 (엉뚱한 사람이면 지우면 됨)
+        if (b != null) put(Skeleton(a).apply { fit = true; show(p.poses.first(), b.width, b.height, false, false) }, MATCH, MATCH)
         put(close, dp(48), dp(48)); put(del, WRAP, dp(52))
     }
     override fun shown() = a.darkTop(true)
