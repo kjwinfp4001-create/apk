@@ -1,0 +1,64 @@
+name: 딸깍 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["ttalkkak/**", ".github/workflows/ttalkkak.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - run: gradle :ttalkkak:testDebugUnitTest :ttalkkak:assembleDebug :ttalkkakplayer:assembleDebug --no-daemon
+      - run: cp ttalkkak/build/outputs/apk/debug/ttalkkak-debug.apk Ttalkkak.apk; cp ttalkkak/player/build/outputs/apk/debug/*-debug.apk player.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Ttalkkak-apk, path: Ttalkkak.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: player-apk, path: player.apk }
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { api: [34, 36] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: "${{ matrix.api }}", arch: x86_64, target: google_apis, profile: pixel_6, cores: 4, script: python3 ttalkkak/test/phone.py }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "phone-shots-${{ matrix.api }}", path: shots }
+      - name: 화면 모아 보기
+        if: always() && github.ref != 'refs/heads/main'
+        run: |
+          python3 -c "import PIL" || pip install -q pillow
+          python3 - <<'P'
+          import glob, base64, io, re
+          from PIL import Image
+          f = sorted(glob.glob('shots/*.png'), key=lambda n: (not n[6].isdigit(), int((re.findall(r'\d+', n) or [0])[0]), n))[:24]; W = 300; H = 667
+          s = Image.new('RGB', (W * 6, H * 4), 'gray')
+          for i, n in enumerate(f): s.paste(Image.open(n).convert('RGB').resize((W - 8, H - 8)), (i % 6 * W, i // 6 * H))
+          b = io.BytesIO(); s.save(b, 'JPEG', quality=72); t = base64.b64encode(b.getvalue()).decode()
+          for i in range(0, len(t), 4000): print('SHOT:' + t[i:i + 4000])
+          P
+  release:
+    needs: [build, phone]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Ttalkkak-apk }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "ttalkkak-${{ github.run_number }}"
+          name: "딸깍 ${{ github.run_number }}"
+          files: Ttalkkak.apk

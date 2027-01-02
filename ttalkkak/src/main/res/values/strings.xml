@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">딸깍</string>
+    <string name="a11y_desc">이어폰 버튼을 누르면 정해 둔 앱을 열거나, 화면의 정한 위치를 대신 누르거나, 저장한 행동을 실행해요. 화면 내용은 읽지 않아요.</string>
+</resources>
