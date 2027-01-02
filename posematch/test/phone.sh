@@ -2,7 +2,7 @@
 # 가상 폰에 깔고 AppTest를 돌린 뒤 화면 사진을 꺼낸다
 P=com.example.posematch; R=$P.test/androidx.test.runner.AndroidJUnitRunner
 adb shell settings put global hide_error_dialogs 1
-adb install -r -g --abi arm64-v8a PoseMatch.apk || exit 1
+adb install -r -g emu.apk || exit 1
 adb install -r -t test.apk || exit 1
 adb shell am force-stop com.google.android.apps.nexuslauncher
 adb logcat -c
