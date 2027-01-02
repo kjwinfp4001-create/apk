@@ -72,6 +72,7 @@ class AppTest {
             val m = p?.mirror(); val best = keys.map { q -> q.id to (p?.let { x -> q.poses.maxOf { Matcher.score(it, x, m) } } ?: 0f) }.maxBy { it.second }; val got = Library.find(best.first)!!.name.removeSuffix(".jpg")
             say("$k $v → $got ${best.second.toInt()}% (한 장 ${ms}ms)")
             if (want == "") { if (best.second >= 60) wrong++ } else { n++; if (got == want && best.second >= 60) ok++ else if (got != want && best.second >= 60) wrong++ }
+            Unit
         }
         say("맞음 $ok/$n, 엉뚱한 사진 $wrong"); assertTrue("맞음 $ok/$n", ok >= n * .8); assertTrue("엉뚱 $wrong", wrong <= 2)
     }
