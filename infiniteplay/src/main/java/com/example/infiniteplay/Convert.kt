@@ -72,7 +72,7 @@ object Converter {
             val total = if (f.containsKey(MediaFormat.KEY_DURATION)) f.getLong(MediaFormat.KEY_DURATION) else item.dur * 1000
 
             out = cr.insert(MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
-                put(MediaStore.Audio.Media.DISPLAY_NAME, item.title + ".mp3")
+                put(MediaStore.Audio.Media.DISPLAY_NAME, item.title.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".mp3")
                 put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
                 put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/무한재생")
                 put(MediaStore.Audio.Media.IS_PENDING, 1)

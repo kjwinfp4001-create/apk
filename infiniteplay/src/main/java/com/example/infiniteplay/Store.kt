@@ -12,7 +12,8 @@ import java.util.UUID
 
 data class Item(
     val id: String, val uri: String, val name: String,
-    val video: Boolean, val mp3: Boolean, val dur: Long
+    val video: Boolean, val mp3: Boolean, val dur: Long,
+    val orig: String = name // 파일의 원래 이름 (name은 앱에서 바꿀 수 있다)
 ) {
     val title: String get() = name.substringBeforeLast('.', name)
 }
@@ -43,7 +44,8 @@ object Store {
         val a = JSONArray(sp.getString("items", "[]"))
         for (i in 0 until a.length()) a.getJSONObject(i).run {
             items += Item(getString("id"), getString("uri"), getString("name"),
-                getBoolean("video"), getBoolean("mp3"), getLong("dur"))
+                getBoolean("video"), getBoolean("mp3"), getLong("dur"),
+                optString("orig").ifEmpty { getString("name") })
         }
         val l = JSONArray(sp.getString("lists", "[]"))
         for (i in 0 until l.length()) l.getJSONObject(i).run {
@@ -109,6 +111,17 @@ object Store {
         return new
     }
 
+    /** 앱 안에서 보이는 이름만 바꾼다. 확장자는 그대로 붙인다. 빈칸이면 원래 이름으로 */
+    fun rename(id: String, to: String) {
+        val i = items.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val o = items[i].orig
+        val ext = o.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
+        val base = to.trim().let { if (ext.isNotEmpty() && it.endsWith(ext, true)) it.dropLast(ext.length).trim() else it }
+        items[i] = items[i].copy(name = if (base.isEmpty()) o else base + ext)
+        save()
+    }
+
     fun remove(ids: Set<String>) {
         items.removeAll { it.id in ids }
         for (i in lists.indices) lists[i] = lists[i].copy(songs = lists[i].songs - ids)
@@ -119,7 +132,7 @@ object Store {
         val a = JSONArray()
         items.forEach {
             a.put(JSONObject().put("id", it.id).put("uri", it.uri).put("name", it.name)
-                .put("video", it.video).put("mp3", it.mp3).put("dur", it.dur))
+                .put("video", it.video).put("mp3", it.mp3).put("dur", it.dur).put("orig", it.orig))
         }
         val l = JSONArray()
         lists.forEach { l.put(JSONObject().put("id", it.id).put("name", it.name).put("songs", JSONArray(it.songs))) }

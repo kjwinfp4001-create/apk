@@ -33,6 +33,48 @@ class ResumeTest : Phone() {
         assertEquals(12, ui { Live.laps })
     }
 
+    /** 이름 바꾸기: 듣는 중에 바꿔도 안 끊기고, 어디서나 새 이름, 파일은 그대로 */
+    @Test
+    fun s_rename() {
+        val a = open()
+        val pid = ui { Store.plists()[0].id }
+        val s = ui { Store.ordered().first { it.name == "빗소리.mp3" } }
+        ui { a.play(ALL, s.id, 20_000, 7); a.openList() }
+        until(10, "재생 시작") { a.ctl!!.isPlaying && Live.laps == 7 }
+        Thread.sleep(800)
+        d.findObject(By.text("빗소리.mp3")).longClick()
+        assertTrue(tap(By.text("이름 바꾸기"), 10))
+        Thread.sleep(800)
+        d.findObject(By.clazz("android.widget.EditText")).text = "비 오는 밤 Vol.2"
+        shot("s1-name")
+        assertTrue(tap(By.text("저장"), 10))
+        until(5, "새 이름") { Store.find(s.id)!!.name == "비 오는 밤 Vol.2.mp3" && a.ctl!!.mediaMetadata.title.toString() == "비 오는 밤 Vol.2" }
+        assertTrue("재생목록에도", ui { Store.list(pid).any { it.name == "비 오는 밤 Vol.2.mp3" } })
+        assertTrue("파일은 그대로", File(app.filesDir, "빗소리.mp3").exists())
+        assertTrue("안 끊김", ui { a.ctl!!.isPlaying && a.song() == s.id && a.ctl!!.currentPosition > 20_500 && Live.laps == 7 })
+        Thread.sleep(1500)
+        assertTrue("알림창", sh("dumpsys media_session").contains("비 오는 밤 Vol.2"))
+
+        // 파일 이름에 못 쓰는 글자가 있어도 변환된다
+        val film = ui { Store.ordered().first { it.name == "학교 축제 공연.mp4" } }
+        val made = Converter.run(app, film.copy(name = "1부/2부: 공연?.mp4"), {}, { false })
+        println("못 쓰는 글자 자리: ${made.name}")
+        assertTrue(made.name, made.name.startsWith("1부_2부_ 공연_") && Kill.now(app, made))
+
+        // 카세트 이름표 → 원래 이름으로
+        ui { a.openPlay() }
+        shot("s2-play")
+        val b = d.findObject(By.descStartsWith("비 오는 밤")).visibleBounds
+        val k = minOf(b.width() / 312f, b.height() / 384f)
+        d.click(b.centerX(), (b.top + (b.height() - 384 * k) / 2 + 43 * k).toInt())
+        Thread.sleep(800)
+        shot("s3-back")
+        assertTrue(tap(By.text("원래 이름으로"), 10))
+        until(5, "원래 이름") { Store.find(s.id)!!.name == "빗소리.mp3" && a.ctl!!.mediaMetadata.title.toString() == "빗소리" }
+        ui { a.resume(pid) }
+        until(10, "재생목록") { a.queueKey() == pid && a.ctl!!.isPlaying }
+    }
+
     /** 삭제: 재생목록에서 빼기, 목록에서만 빼기, 폰에서 파일까지 삭제, 재생목록 지우기 */
     @Test
     fun z_delete() {

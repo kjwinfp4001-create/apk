@@ -210,8 +210,9 @@ class Playlists(private val a: MainActivity) {
             }
             setOnLongClickListener {
                 if (a.cut != null) a.flip(s.id)
-                else AlertDialog.Builder(a).setTitle(s.name).setItems(arrayOf("이 재생목록에서 빼기")) { _, _ ->
-                    Store.plist(p.id)?.let { Store.putPlist(it.copy(songs = it.songs - s.id)) }
+                else AlertDialog.Builder(a).setTitle(s.name).setItems(arrayOf("이름 바꾸기", "이 재생목록에서 빼기")) { _, w ->
+                    if (w == 0) a.askName(s)
+                    else Store.plist(p.id)?.let { Store.putPlist(it.copy(songs = it.songs - s.id)) }
                 }.setNegativeButton("닫기", null).show()
                 true
             }

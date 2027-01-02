@@ -19,10 +19,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.text.InputFilter
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -527,6 +530,7 @@ class MainActivity : Activity() {
             if (c != null && c.mediaItemCount > 0) c.seekTo(ms)
             else now()?.let { Store.setPlace(Store.cur, Place(it.id, ms, Store.place(Store.cur)?.laps ?: 1)) }
         }
+        deck.onName = { now()?.let { askName(it) } }
         p.addView(deck, lp(-1, 0, 1f, t = 14, b = 16))
 
         val keys = row().apply { gravity = Gravity.CENTER }
@@ -647,18 +651,53 @@ class MainActivity : Activity() {
 
     private fun menu(it: Item) {
         val busy = it.id in Conv.state
-        val names = ArrayList<String>()
+        val names = arrayListOf("이름 바꾸기")
         if (busy) names += "변환 취소" else if (!it.mp3) names += "mp3로 변환"
         names += "재생목록에 담기"
         if (!busy) names += "삭제"
         AlertDialog.Builder(this).setTitle(it.name).setItems(names.toTypedArray()) { _, i ->
             when (names[i]) {
+                "이름 바꾸기" -> askName(it)
                 "변환 취소" -> Conv.stop += it.id
                 "mp3로 변환" -> convert(it)
                 "재생목록에 담기" -> pl.askAdd(it)
                 else -> askFiles(listOf(it))
             }
         }.setNegativeButton("닫기", null).show()
+    }
+
+    fun askName(it: Item) {
+        val box = EditText(this).apply {
+            setText(it.title)
+            setSingleLine()
+            textSize = 20f
+            filters = arrayOf(InputFilter.LengthFilter(100))
+            contentDescription = "새 이름"
+            selectAll()
+        }
+        val pad = FrameLayout(this).apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(box)
+        }
+        val b = AlertDialog.Builder(this).setTitle("이름 바꾸기").setView(pad)
+            .setPositiveButton("저장") { _, _ -> if (box.text.isBlank()) say("이름을 적으세요") else rename(it.id, box.text.toString()) }
+            .setNegativeButton("취소", null)
+        if (it.name != it.orig) b.setMessage("원래 이름: ${it.orig}").setNeutralButton("원래 이름으로") { _, _ -> rename(it.id, "") }
+        b.create().apply {
+            window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+            show()
+        }
+        box.requestFocus()
+    }
+
+    private fun rename(id: String, to: String) {
+        Store.rename(id, to)
+        // 알림창 이름도 바로. 같은 파일이라 재생은 끊기지 않는다
+        val c = ctl ?: return
+        for (i in 0 until c.mediaItemCount) {
+            val m = c.getMediaItemAt(i).mediaId
+            if (songOf(m) == id) c.replaceMediaItem(i, MediaItem.Builder().setMediaId(m).build())
+        }
     }
 
     private fun askTimer() {

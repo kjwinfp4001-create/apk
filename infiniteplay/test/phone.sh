@@ -3,7 +3,7 @@
 P=com.example.infiniteplay
 adb shell settings put global hide_error_dialogs 1
 # 먼저 나온 버전 위에 지우지 않고 덮어 깔리는지
-curl -sL -o old.apk https://github.com/kjwinfp4001-create/apk/releases/download/play-7/InfinitePlay.apk
+curl -sL -o old.apk https://github.com/kjwinfp4001-create/apk/releases/download/play-9/InfinitePlay.apk
 adb install old.apk
 adb install -r -g InfinitePlay.apk || exit 1
 adb install -r -t test.apk
@@ -21,4 +21,4 @@ adb shell am instrument -w -e class $P.ResumeTest $R | tee result2.txt
 mkdir -p shots
 for f in $(adb shell run-as $P ls files | tr -d '\r' | grep '^shot-'); do adb exec-out run-as $P cat files/$f > shots/$f; done
 adb logcat -d | grep -E "바퀴:|변환 결과|자리:|AndroidRuntime|FATAL|ExoPlayer.*rror" | tail -40
-grep -q "OK (3 tests)" result.txt && grep -q "OK (2 tests)" result2.txt
+grep -q "OK (3 tests)" result.txt && grep -q "OK (3 tests)" result2.txt

@@ -22,6 +22,8 @@ class DeckView(c: Context, private val label: Typeface) : View(c) {
     var laps = 0; set(v) { if (field != v) { field = v; describe(); invalidate() } }
     var spin = false; set(v) { if (field != v) { field = v; seen = 0; invalidate() } }
     var onSeek: ((Long) -> Unit)? = null
+    var onName: (() -> Unit)? = null // 이름표를 누르면
+    private var onLabel = false
     private var pos = 0L
     private var dur = 0L
     private var drag = -1f
@@ -165,12 +167,16 @@ class DeckView(c: Context, private val label: Typeface) : View(c) {
         val y = (e.y - oy) / k
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                onLabel = x in 0f..W && y in 0f..78f
+                if (onLabel) return true
                 if (dur <= 0 || y < Y0) return false
                 drag = near(x, y, 30f)
                 if (drag < 0) return false
             }
             MotionEvent.ACTION_MOVE -> if (drag >= 0) drag = near(x, y, 9999f)
-            MotionEvent.ACTION_UP -> if (drag >= 0) {
+            MotionEvent.ACTION_UP -> if (onLabel) {
+                if (x in 0f..W && y in -10f..90f) onName?.invoke()
+            } else if (drag >= 0) {
                 pos = (drag * dur).toLong()
                 onSeek?.invoke(pos)
                 drag = -1f
