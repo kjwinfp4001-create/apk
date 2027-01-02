@@ -4,9 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.*
 import android.media.session.MediaSession
-import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -14,8 +12,9 @@ import android.view.KeyEvent
 
 /**
  * 이어폰 버튼을 이 앱이 받게 함.
- * 안드로이드는 "가장 최근에 소리를 낸 앱"에 이어폰 버튼을 보낸다 →
- * 다른 앱(영상)이 소리를 내기 시작할 때마다 들리지 않는 소리를 0.6초 내서 이 앱이 맨 앞에 서게 한다.
+ * 안드로이드는 "가장 최근에 소리를 내기 시작한 앱"에 이어폰 버튼을 보낸다 →
+ * 다른 앱(영상)이 소리를 내기 시작할 때마다 들리지 않는 소리를 새로 틀어 이 앱이 맨 앞에 선다.
+ * 먼저 멈추면 영상 앱이 다시 맨 앞이 되므로, 다른 소리가 나는 동안은 계속 틀어 둔다.
  * 소리 차지(오디오 포커스)는 하지 않으므로 영상은 멈추지 않는다.
  */
 class Claimer(private val c: Context, private val store: Store, private val onKey: (Int) -> Unit) {
@@ -24,8 +23,8 @@ class Claimer(private val c: Context, private val store: Store, private val onKe
     private var session: MediaSession? = null
     private var track: AudioTrack? = null
     private var before: Set<AudioPlaybackConfiguration> = emptySet()
-    private var busy = false
-    private val later = Runnable { claim(0) }
+    private val later = Runnable { claim() }
+    private val quiet = Runnable { if (before.isEmpty()) hush() }
 
     private val sounds = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(l: MutableList<AudioPlaybackConfiguration>) { changed(media(l)) }
@@ -38,8 +37,10 @@ class Claimer(private val c: Context, private val store: Store, private val onKe
         }
     }
 
+    /** 다른 앱이 내는 영상·음악·게임 소리. 이 앱 소리는 종류를 SONIFICATION으로 달아서 구별함 */
     private fun media(l: List<AudioPlaybackConfiguration>) = l.filter {
-        it.audioAttributes.usage in listOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN)
+        it.audioAttributes.usage in listOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN) &&
+            it.audioAttributes.contentType != AudioAttributes.CONTENT_TYPE_SONIFICATION
     }.toSet()
 
     fun start() {
@@ -58,30 +59,29 @@ class Claimer(private val c: Context, private val store: Store, private val onKe
         state(false)
         before = media(am.activePlaybackConfigurations)
         am.registerAudioPlaybackCallback(sounds, h); am.registerAudioDeviceCallback(devices, h)
-        if (store.video || before.isEmpty()) claim(0)
+        if (store.video || before.isEmpty()) claim()
     }
 
     fun stop() {
         h.removeCallbacksAndMessages(null)
         if (session == null) return
         am.unregisterAudioPlaybackCallback(sounds); am.unregisterAudioDeviceCallback(devices)
-        track?.release(); track = null; busy = false
-        session?.release(); session = null
+        hush(); session?.release(); session = null
     }
 
     /** "영상 볼 때도 쓰기"를 바꿨을 때 */
-    fun refresh() { if (session != null && store.video) soon(0) }
+    fun refresh() { if (session != null) { if (store.video) soon(0) else if (before.isNotEmpty()) { h.removeCallbacks(later); hush() } } }
 
     private fun soon(ms: Long) { h.removeCallbacks(later); h.postDelayed(later, ms) }
 
     private fun changed(now: Set<AudioPlaybackConfiguration>) {
-        if (busy) return
         val r = Logic.claim((now - before).isNotEmpty(), now.isNotEmpty(), before.isNotEmpty(), store.video)
         before = now
+        if (now.isEmpty()) { h.removeCallbacks(quiet); h.postDelayed(quiet, 1000) }
         when (r) {
             Logic.Claim.NOW -> soon(250)
             Logic.Claim.LATER -> soon(20_000)   // 이어폰으로 멈춘 걸 이어폰으로 다시 켤 시간
-            Logic.Claim.CANCEL -> h.removeCallbacks(later)
+            Logic.Claim.CANCEL -> { h.removeCallbacks(later); hush() }
             Logic.Claim.NONE -> {}
         }
     }
@@ -92,31 +92,20 @@ class Claimer(private val c: Context, private val store: Store, private val onKe
             .setState(if (play) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED, 0, if (play) 1f else 0f).build())
     }
 
-    private fun claim(tries: Int) {
-        if (session == null || busy) return
-        busy = true
-        try {
-            val n = 44100 * 6 / 10
-            track = AudioTrack.Builder()
-                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
-                .setAudioFormat(AudioFormat.Builder().setSampleRate(44100).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
-                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(n * 2).build()
-                .apply { write(ShortArray(n), 0, n) }
-            state(true); track?.play()
-        } catch (e: Exception) { Log.w("Ttalkkak", "claim", e) }
-        h.postDelayed({
-            track?.release(); track = null; state(false)
-            h.postDelayed({
-                busy = false
-                val now = media(am.activePlaybackConfigurations); val fresh = (now - before).isNotEmpty(); before = now
-                val who = owner(); Log.i("Ttalkkak", "claim owner=$who")
-                if (who != null && who != c.packageName && tries < 3 && (store.video || now.isEmpty())) h.postDelayed({ claim(tries + 1) }, 400)
-                else if (fresh && store.video) soon(250)   // 나서는 사이에 새 소리가 시작됨
-            }, 300)
-        }, 600)
-    }
+    private fun hush() { track?.release(); track = null; state(false) }
 
-    /** 지금 버튼을 받는 앱 (안드로이드 13부터 알 수 있음) */
-    private fun owner(): String? = if (Build.VERSION.SDK_INT < 33) null else
-        runCatching { (c.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager).mediaKeyEventSessionPackageName.ifEmpty { null } }.getOrNull()
+    private fun claim() {
+        if (session == null) return
+        h.removeCallbacks(later); h.removeCallbacks(quiet); track?.release(); track = null
+        try {
+            val n = 44100
+            track = AudioTrack.Builder()
+                .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                .setAudioFormat(AudioFormat.Builder().setSampleRate(n).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                .setTransferMode(AudioTrack.MODE_STATIC).setBufferSizeInBytes(n * 2).build()
+                .apply { write(ShortArray(n), 0, n); setLoopPoints(0, n, -1) }
+            state(true); track?.play(); Log.i("Ttalkkak", "claim others=${before.size}")
+        } catch (e: Exception) { Log.w("Ttalkkak", "claim", e) }
+        h.postDelayed(quiet, 800)   // 다른 소리가 없으면 바로 쉼
+    }
 }

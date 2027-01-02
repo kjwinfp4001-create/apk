@@ -151,7 +151,8 @@ class BudService : AccessibilityService() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
     }
 
-    private fun chip(s: String, bg: Int, fg: Int, f: () -> Unit) = button(s, bg, fg, 12, 15, f).apply { setPadding(dp(14), 0, dp(14), 0); minHeight = dp(44); minimumHeight = dp(44) }
+    private fun chip(s: String, bg: Int, fg: Int, f: () -> Unit) = button(s, bg, fg, 12, 15, f).apply { setPadding(dp(14), 0, dp(14), 0); minHeight = dp(44); minimumHeight = dp(44)
+        addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> v.post { val l = IntArray(2); v.getLocationOnScreen(l); Log.d("TtalkkakChip", "$s ${l[0] + v.width / 2} ${l[1] + v.height / 2}") } } }
 
     /** 1단계: 원하는 화면으로 가는 동안 떠 있는 작은 막대 (끌어서 옮길 수 있음) */
     @SuppressLint("ClickableViewAccessibility")
