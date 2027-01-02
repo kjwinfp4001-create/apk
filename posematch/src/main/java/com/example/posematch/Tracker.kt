@@ -10,13 +10,13 @@ import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarkerResult
 import kotlin.math.max
 
 /** 사람 관절 찾기. live = 카메라용(빠름), 아니면 사진용(정확함) */
-class Tracker(c: Context, private val live: Boolean) : AutoCloseable {
+class Tracker(c: Context, live: Boolean, model: String = if (live) "lite" else "full", sure: Float = if (live) .5f else .35f) : AutoCloseable {
     private val lm = PoseLandmarker.createFromOptions(c.applicationContext, PoseLandmarker.PoseLandmarkerOptions.builder()
-        .setBaseOptions(BaseOptions.builder().setModelAssetPath(if (live) "pose_landmarker_lite.task" else "pose_landmarker_full.task").build())
+        .setBaseOptions(BaseOptions.builder().setModelAssetPath("pose_landmarker_$model.task").build())
         .setRunningMode(if (live) RunningMode.VIDEO else RunningMode.IMAGE)
         .setNumPoses(if (live) 1 else 3)
-        .setMinPoseDetectionConfidence(if (live) .5f else .35f)
-        .setMinPosePresenceConfidence(.5f).setMinTrackingConfidence(.5f)
+        .setMinPoseDetectionConfidence(sure)
+        .setMinPosePresenceConfidence(sure).setMinTrackingConfidence(.5f)
         .build())
     private var last = 0L
 

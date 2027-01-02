@@ -134,6 +134,8 @@ class PhotoScreen(a: MainActivity, p: Photo) : Screen(a) {
         put(ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_CENTER; setImageBitmap(BitmapFactory.decodeFile(Library.full(p.id).path)); contentDescription = p.name }, MATCH, MATCH)
         put(close, dp(48), dp(48)); put(del, WRAP, dp(52))
     }
+    override fun shown() = a.darkTop(true)
+    override fun hidden() = a.darkTop(false)
     override fun insets(top: Int, bottom: Int) {
         (close.layoutParams as FrameLayout.LayoutParams).apply { gravity = Gravity.TOP or Gravity.START; leftMargin = dp(16); topMargin = top + dp(12) }
         (del.layoutParams as FrameLayout.LayoutParams).apply { gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL; bottomMargin = bottom + dp(24) }

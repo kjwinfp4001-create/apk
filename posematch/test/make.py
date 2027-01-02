@@ -18,10 +18,12 @@ with zipfile.ZipFile(f'{O}/photos.zip', 'w') as z:
     add(z, '포즈/하늘.png', (lambda b: (Image.linear_gradient('L').convert('RGB').resize((600, 400)).save(b, 'PNG'), b.getvalue())[1])(io.BytesIO()))
     add(z, '포즈/깨짐.jpg', b'\xff\xd8 not a photo'); add(z, '__MACOSX/포즈/._공 받기.jpg', b'x'); add(z, '메모.txt', b'hi')
 open(f'{O}/broken.zip', 'wb').write(b'PK\x03\x04 nope')
+HALF = {294: (0, .08, .58, .95), 474: (0, .03, 1, .62), 564: (.25, .48, .78, .78), 589: (.55, .25, .9, .58), 395: (.1, .15, .9, 1)}
 def frame(i): return ImageOps.pad(i, (480, 640), color=(120, 120, 120)) # 폰 카메라와 같은 3:4
 def small(i): w, h = i.size; c = Image.new('RGB', (w * 3 // 2, h * 3 // 2), (110, 120, 110)); c.paste(i, (w // 2, h // 4)); return c
 for k, i in im.items():
     v = dict(o=i, dark=ImageEnhance.Brightness(i).enhance(.5), far=small(i), tiltl=i.rotate(8, fillcolor=(120, 120, 120)), tiltr=i.rotate(-8, fillcolor=(120, 120, 120)), flip=ImageOps.mirror(i))
+    if k in HALF: a, b, c, d = HALF[k]; w, h = i.size; v['half'] = i.crop((int(w*a), int(h*b), int(w*c), int(h*d))).resize((int(w*(c-a)*2), int(h*(d-b)*2))) # 셀카처럼 윗몸만
     for n, x in v.items(): open(f'{O}/f_{k}_{n}.jpg', 'wb').write(jpg(frame(x)))
 open(f'{O}/f_none.jpg', 'wb').write(jpg(Image.linear_gradient('L').convert('RGB').resize((480, 640))))
 print(sorted(os.listdir(O)))

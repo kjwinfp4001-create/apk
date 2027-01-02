@@ -57,6 +57,13 @@ class MainActivity : ComponentActivity() {
         decorView.systemUiVisibility = decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
     }
 
+    /** 어두운 사진 위에서는 시계·배터리 글자를 밝게 */
+    @Suppress("DEPRECATION")
+    fun darkTop(dark: Boolean) {
+        val f = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.run { systemUiVisibility = if (dark) systemUiVisibility and f.inv() else systemUiVisibility or f }
+    }
+
     private fun pad(s: Screen) = s.insets(insetTop, insetBottom)
 
     fun open(s: Screen) {

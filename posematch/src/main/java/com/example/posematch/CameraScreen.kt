@@ -105,6 +105,7 @@ class CameraScreen(a: MainActivity) : Screen(a) {
     override fun shown() {
         if (running) return
         if (!a.canCamera()) { ask.visibility = View.VISIBLE; askText.text = "포즈를 보려면 카메라가 필요함"; idle("카메라 꺼짐", ""); if (!asked) { asked = true; a.askCamera() }; return }
+        if (open) a.darkTop(true)
         ask.visibility = View.GONE; running = true; failed = null; smooth = 0f; began = SystemClock.elapsedRealtime(); mirror = Prefs.front
         val w = Executors.newSingleThreadExecutor()
         val loop = Loop(w); tick(loop)
@@ -169,7 +170,7 @@ class CameraScreen(a: MainActivity) : Screen(a) {
         @Volatile var on = true
         @Volatile var saw = false
         private var t: Tracker? = null
-        private val session = Session()
+        private val session = Session(); private var holdId: String? = null; private var holdAt = 0L
         private var from: List<Photo>? = null; private var keys: List<Session.Photo> = emptyList()
 
         fun load() { if (on) try { t = Tracker(a, true) } catch (e: Throwable) { Log.e("PoseMatch", "인식 실패", e); fail("포즈 인식을 못 켬") } }
@@ -187,6 +188,8 @@ class CameraScreen(a: MainActivity) : Screen(a) {
                 val best = session.bestId; val s = session.best; val hold = session.holdId; val left = session.left; val prog = session.progress; val hs = session.hitScore
                 if (hold != null || hit != null) preload((hit ?: hold)!!)
                 saw = true
+                if (hold != holdId) { holdId = hold; if (hold != null) holdAt = now }
+                if (hit != null) Log.i("PoseMatch", "세기 시작 → 띄우기 ${now - holdAt}ms")
                 ui.post { if (on && failed == null) draw(pose, b.width, b.height, best, s, hold, left, prog, hit, hs, need) }
             } catch (e: Exception) { Log.e("PoseMatch", "인식 중 오류", e); fail("포즈 인식이 멈춤") }
         }
@@ -233,10 +236,10 @@ class CameraScreen(a: MainActivity) : Screen(a) {
             ui.post {
                 if (!open) return@post
                 big.setImageBitmap(b); big.contentDescription = "띄운 사진 ${p.name}"; chipName.text = p.name; chipPct.text = "${s.roundToInt()}%"
-                photo.visibility = View.VISIBLE; big.alpha = .2f; big.animate().alpha(1f).setDuration(160).start()
+                photo.visibility = View.VISIBLE; a.darkTop(true); big.alpha = .2f; big.animate().alpha(1f).setDuration(160).start()
             }
         }
     }
-    private fun closePhoto() { open = false; photo.visibility = View.GONE; big.setImageBitmap(null) }
+    private fun closePhoto() { open = false; a.darkTop(false); photo.visibility = View.GONE; big.setImageBitmap(null) }
     override fun back(): Boolean { if (!open) return false; closePhoto(); return true }
 }
