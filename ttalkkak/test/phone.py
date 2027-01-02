@@ -15,11 +15,11 @@ def ui():
         if '<hierarchy' in x: return x
         time.sleep(1)
     return ''
-def find(t, i=0):
+def find(t, i=-1):  # 겹치면 맨 위에 뜬 창 것
     r = [list(map(int, re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', m.group(0)).groups())) for m in re.finditer(r'<node [^>]*>', ui()) if f'text="{t}"' in m.group(0) or f'content-desc="{t}"' in m.group(0)]
-    return r[i] if len(r) > i else None
+    return r[i] if r and len(r) > i else None
 def at(x, y, w=1.2): sh(f'input tap {int(x)} {int(y)}'); time.sleep(w)
-def tap(t, i=0):
+def tap(t, i=-1):
     b = find(t, i)
     if not b: ok('버튼 있음: ' + t, False); return
     at((b[0]+b[2])/2, (b[1]+b[3])/2)
@@ -48,8 +48,8 @@ home(); clear(); bud(); ok('1번 → 카메라', 'amera' in top(), top()); shot(
 ok('실행 기록', 'fire 1 app' in log('Ttalkkak'))
 
 # 2번: 앱 고르기
-app(); tap('정하기'); shot('6-2번'); tap('앱 열기'); tap('앱 고르기'); time.sleep(2); shot('7-앱목록')
-b = find('앱 이름 찾기'); at((b[0]+b[2])/2, (b[1]+b[3])/2); sh('input text Settings'); time.sleep(1.5); shot('7b-찾기'); tap('Settings', -1); ok('2번 정해짐', find('Settings 열기') is not None); shot('8-정한뒤')
+app(); tap('정하기', 0); shot('6-2번'); tap('앱 열기'); tap('앱 고르기'); time.sleep(2); shot('7-앱목록')
+b = find('앱 이름 찾기'); at((b[0]+b[2])/2, (b[1]+b[3])/2); sh('input text Settings'); time.sleep(1.5); shot('7b-찾기'); tap('Settings'); ok('2번 정해짐', find('Settings 열기') is not None); shot('8-정한뒤')
 home(); clear(); bud('next'); ok('2번(다음 곡 신호) → 설정 앱', 'com.android.settings' in top(), top())
 home(); clear(); bud('play-pause', 2); ok('빠르게 두 번 → 2번', 'fire 2' in log('Ttalkkak'), log('Ttalkkak')[-200:])
 

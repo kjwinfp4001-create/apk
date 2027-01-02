@@ -148,7 +148,9 @@ class MainActivity : Activity() {
     }
 
     // ───────── 아래에서 올라오는 창 ─────────
-    private fun close() { sheet?.let { root.removeView(it) }; sheet = null; sheetPad = null; refresh() }
+    /** 창이 떠 있는 동안 뒤 화면은 화면 읽기에서 숨김 */
+    private fun cover(on: Boolean) { root.getChildAt(0).importantForAccessibility = if (on) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
+    private fun close() { sheet?.let { root.removeView(it) }; sheet = null; sheetPad = null; cover(false); refresh() }
     private fun open(tag: String, title: String, fill: (LinearLayout) -> Unit) {
         sheet?.let { root.removeView(it) }
         val dim = FrameLayout(this).apply { setBackgroundColor(0x8C17303F.toInt()); setOnClickListener { close() }; this.tag = tag }
@@ -158,7 +160,7 @@ class MainActivity : Activity() {
         }
         box.put(text(title, 24, INK, 3).apply { if (Build.VERSION.SDK_INT >= 28) isAccessibilityHeading = true }, MATCH, WRAP, b = 14); fill(box)
         dim.addView(ScrollView(this).apply { isVerticalScrollBarEnabled = false; addView(box) }, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).apply { topMargin = padTop + dp(20) })
-        root.addView(dim, MATCH, MATCH); sheet = dim
+        root.addView(dim, MATCH, MATCH); sheet = dim; cover(true)
         box.translationY = dp(60).toFloat(); box.animate().translationY(0f).setDuration(160).start()
     }
 
@@ -208,7 +210,7 @@ class MainActivity : Activity() {
         sheetPad = { lv.setPadding(0, 0, 0, padBottom + dp(12)) }; sheetPad?.invoke()
         val wait = text("앱 목록 불러오는 중", 16, SUB).apply { gravity = Gravity.CENTER }
         val f = FrameLayout(this); f.addView(lv, MATCH, MATCH); f.addView(wait, MATCH, dp(120)); page.put(f, MATCH, 0, 1f)
-        root.addView(page, MATCH, MATCH); sheet = page
+        root.addView(page, MATCH, MATCH); sheet = page; cover(true)
 
         var all = emptyList<App>(); var shown = emptyList<App>(); val icons = HashMap<String, android.graphics.drawable.Drawable>()
         val ad = object : BaseAdapter() {
