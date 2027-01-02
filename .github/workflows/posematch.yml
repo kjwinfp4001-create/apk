@@ -1,0 +1,70 @@
+name: 포즈 매칭 빌드
+on:
+  workflow_dispatch:
+  push:
+    paths: ["posematch/**", ".github/workflows/posematch.yml"]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - name: 포즈 인식 모델과 시험 사진 받기
+        run: |
+          for m in lite full; do curl -fsSL --retry 5 -o posematch/src/main/assets/pose_landmarker_$m.task --create-dirs https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
+          ls -la posematch/src/main/assets; pip install -q pillow; python3 posematch/test/make.py
+      - run: gradle :posematch:testDebugUnitTest :posematch:assembleDebug :posematch:assembleDebugAndroidTest --no-daemon
+      - run: |
+          cp posematch/build/outputs/apk/debug/posematch-debug.apk PoseMatch.apk
+          cp posematch/build/outputs/apk/androidTest/debug/posematch-debug-androidTest.apk test.apk
+          ls -la *.apk; unzip -l PoseMatch.apk | grep -E "task|\.so"
+          $ANDROID_HOME/build-tools/34.0.0/aapt2 dump permissions PoseMatch.apk
+          ! $ANDROID_HOME/build-tools/34.0.0/aapt2 dump permissions PoseMatch.apk | grep -q permission.INTERNET
+      - uses: actions/upload-artifact@v4
+        with: { name: PoseMatch-apk, path: "*.apk" }
+  phone:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: PoseMatch-apk }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with: { api-level: 34, arch: x86_64, target: google_apis, profile: pixel_6, cores: 2, ram-size: 4096M, emulator-options: "-no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back emulated -camera-front emulated", script: bash posematch/test/phone.sh }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: phone-shots, path: shots }
+      - name: 화면 모아 보기
+        if: always()
+        run: |
+          pip install -q pillow
+          python3 - <<'P'
+          import glob, base64, io
+          from PIL import Image
+          f = sorted(glob.glob('shots/*.png')); W = 400; H = 890
+          s = Image.new('RGB', (W * 6, H * 2), 'gray')
+          for i, n in enumerate(f[-12:]): s.paste(Image.open(n).convert('RGB').resize((W - 8, H - 8)), (i % 6 * W, i // 6 * H))
+          b = io.BytesIO(); s.save(b, 'JPEG', quality=72); t = base64.b64encode(b.getvalue()).decode()
+          for i in range(0, len(t), 4000): print('SHOT:' + t[i:i + 4000])
+          P
+  release:
+    needs: [build, phone]
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/posematch'
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: PoseMatch-apk }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: "pose-${{ github.run_number }}"
+          target_commitish: ${{ github.sha }}
+          make_latest: false
+          name: "포즈 매칭 ${{ github.run_number }}"
+          files: PoseMatch.apk

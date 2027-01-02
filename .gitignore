@@ -10,3 +10,5 @@ vtuber/raster.dll
 secretai/src/main/jniLibs/
 vtuber/*.task
 secretai-pc/out/
+posematch/src/main/assets/*.task
+posematch/src/androidTest/assets/
