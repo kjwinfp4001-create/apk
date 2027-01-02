@@ -13,4 +13,4 @@ for f in $(adb shell run-as $P ls files | tr -d '\r' | grep '^shot-'); do adb ex
 for i in 1 2 3; do adb shell 'timeout 240 sh -c "while :; do :; done"' & done
 adb shell am instrument -w -e class $P.AppTest#b_장면마다_맞는사진을찾는지,$P.AppTest#c_이초뒤에_사진이뜬다 $R | tee result2.txt
 adb logcat -d | grep -E "시험결과|PoseMatch|AndroidRuntime|FATAL" | cut -c1-400 | tail -150
-grep -q "OK (7 tests)" result.txt && grep -q "OK (2 tests)" result2.txt
+grep -q "OK (6 tests)" result.txt && grep -q "OK (2 tests)" result2.txt

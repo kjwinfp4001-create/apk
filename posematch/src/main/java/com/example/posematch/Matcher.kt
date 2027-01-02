@@ -26,7 +26,7 @@ class Pose(val w: FloatArray, val v: FloatArray, val p: FloatArray) {
     /** 사진에서 차지하는 키 */
     fun size(): Float {
         var lo = 9f; var hi = -9f
-        for (i in 0..32) if (v[i] >= .3f) { lo = min(lo, p[i * 2 + 1]); hi = maxOf(hi, p[i * 2 + 1]) }
+        for (i in 0..32) if (v[i] >= .3f) { val y = p[i * 2 + 1].coerceIn(0f, 1f); lo = min(lo, y); hi = maxOf(hi, y) }
         return hi - lo
     }
 
