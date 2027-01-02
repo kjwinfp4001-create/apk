@@ -16,6 +16,9 @@ jobs:
         run: |
           for m in lite full; do curl -fsSL --retry 5 -o posematch/src/main/assets/pose_landmarker_$m.task --create-dirs https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_$m/float16/1/pose_landmarker_$m.task; done
           ls -la posematch/src/main/assets; pip install -q pillow; python3 posematch/test/make.py
+      - name: 라이브러리 판별로 들어 있는 칩 종류
+        continue-on-error: true
+        run: for v in 0.10.0 0.10.5 0.10.9 0.10.11 0.10.15 0.10.20 0.10.21 0.10.26 0.10.29 0.10.33; do curl -fsSL -o t.aar https://dl.google.com/dl/android/maven2/com/google/mediapipe/tasks-vision/$v/tasks-vision-$v.aar && echo "판 $v $(unzip -l t.aar | grep -oE 'jni/[^/]+' | sort -u | tr '\n' ' ')" || echo "판 $v 없음"; done
       - run: gradle :posematch:testDebugUnitTest :posematch:assembleDebug :posematch:assembleDebugAndroidTest --no-daemon
       - run: |
           cp posematch/build/outputs/apk/debug/posematch-debug.apk PoseMatch.apk

@@ -12,7 +12,7 @@ android {
         versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") // 포즈 인식 라이브러리가 ARM(폰)용만 있음 }
     }
     // 처음부터 고정 서명 → 지우지 않고 업데이트
     signingConfigs {
